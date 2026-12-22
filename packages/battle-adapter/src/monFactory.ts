@@ -89,7 +89,7 @@ const MAX_TOTAL_EVS = 510;
  * Awards post-trainer nature-aligned EVs to a single Pokémon and recalculates its Max HP
  * (mirrors MonGainRewardEVs in src/rogue_controller.c:6339-6415).
  */
-export function applyPostTrainerNatureEvGain(mon: RogueMonInstance): number {
+export function applyPostTrainerNatureEvGain(mon: RogueMonInstance, patchMode = false): number {
   const table = NATURE_EV_REWARD_TABLE[mon.nature] ?? NATURE_EV_REWARD_TABLE.Hardy;
   const evs: StatBlock = {
     hp: mon.evs?.hp ?? 0,
@@ -127,7 +127,8 @@ export function applyPostTrainerNatureEvGain(mon: RogueMonInstance): number {
     mon.evs = evs;
     const sp = Dex.species.get(mon.speciesId);
     if (sp.exists) {
-      const nextMaxHp = calcMaxHp(sp.baseStats.hp, mon.ivs.hp, evs.hp, mon.level);
+      const effectiveBase = getEffectiveSpeciesBaseStats(mon.speciesId, patchMode);
+      const nextMaxHp = calcMaxHp(effectiveBase.hp, mon.ivs.hp, evs.hp, mon.level);
       const hpDiff = Math.max(0, nextMaxHp - mon.maxHp);
       mon.maxHp = nextMaxHp;
       if (mon.currentHp > 0) {
@@ -546,7 +547,7 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
     shiny: Boolean(opts.shiny),
     ivs,
     evs,
-    moves: moves.length > 0 ? moves : pickDefaultMovesForSpecies('pikachu', opts.level),
+    moves: moves.length > 0 ? moves : pickDefaultMovesForSpecies('pikachu', opts.level, patchMode),
     pokeball: opts.pokeball ?? 'poke-ball',
     teraType:
       species.id === 'terapagos'
@@ -559,10 +560,10 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
               ? 'Rock'
               : species.id === 'ogerpon'
                 ? 'Grass'
-                : opts.teraType || species.types[0] || 'Normal',
+                : opts.teraType || effectiveTypes[0] || species.types[0] || 'Normal',
     ...(opts.gigantamax ? { gigantamax: true } : {}),
     ...(() => {
-      const evos = getEligibleEvolutionIds(species.id, opts.level);
+      const evos = getEligibleEvolutionIds(species.id, opts.level, undefined, patchMode);
       return evos.length > 0
         ? { pendingEvoSpeciesId: evos[0], pendingEvoSpeciesIds: evos }
         : {};

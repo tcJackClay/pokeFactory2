@@ -285,14 +285,15 @@ export function BattleArena({
   }, [initialParty]);
   const preBattlePendingEvosByUid = useMemo(() => {
     const map = new Map<string, Set<string>>();
+    const isPatch = Boolean(config.patchMode);
     for (const m of initialParty) {
-      const targets = getMonPendingEvoIds(m);
+      const targets = getMonPendingEvoIds(m, isPatch);
       if (targets.length > 0) {
         map.set(m.uid, new Set(targets));
       }
     }
     return map;
-  }, [initialParty]);
+  }, [initialParty, config.patchMode]);
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const [bag, setBag] = useState<RunBag>(() => structuredClone(initialBag));
   const [selectedTargetSlot, setSelectedTargetSlot] = useState(1);
@@ -2901,7 +2902,7 @@ export function BattleArena({
                     .filter((m) => m.currentHp > 0 && !m.suppressEvoPrompt)
                     .map((m) => {
                       const prevSet = preBattlePendingEvosByUid.get(m.uid);
-                      const targets = getMonPendingEvoIds(m).filter((id) => !prevSet?.has(id));
+                      const targets = getMonPendingEvoIds(m, Boolean(config.patchMode)).filter((id) => !prevSet?.has(id));
                       return { mon: m, targets };
                     })
                     .filter((x) => x.targets.length > 0)
@@ -2914,7 +2915,7 @@ export function BattleArena({
                       const prevSet = preBattlePendingMovesByUid.get(m.uid);
                       const newlyUnlocked = (m.pendingLearnMoves ?? []).filter((mvId) => !prevSet?.has(mvId));
                       const moveNames = newlyUnlocked.map((mvId) => {
-                        const prev = getMoveLearnPreview(mvId);
+                        const prev = getMoveLearnPreview(mvId, Boolean(config.patchMode));
                         return getMoveZh(mvId, prev?.name ?? mvId);
                       });
                       return { mon: m, moveNames };

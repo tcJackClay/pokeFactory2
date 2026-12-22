@@ -95,7 +95,7 @@ export function MobileViewportShell({
               aria-current={!settingsActive && !leaderboardActive && activeTab === 'profile' ? 'page' : undefined}
             >
               <span
-                className={`wf-keep-white relative flex h-[34px] w-[34px] shrink-0 flex-col items-center justify-center rounded-xl border border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_1px_3px_rgba(15,23,42,0.18)] ${
+                className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_1px_3px_rgba(15,23,42,0.18)] ${
                   rankBadgeClass ?? ''
                 } ${
                   !settingsActive && !leaderboardActive && activeTab === 'profile'
@@ -142,7 +142,7 @@ export function MobileViewportShell({
                 {topBarMeta?.inRunMoney !== undefined ? (
                   <>
                     <div className="wf-pill shrink-0 whitespace-nowrap border-[#f59e0b]/60 px-1.5 py-0.5 leading-none" title="本局冒险资金">
-                      <span className="shrink-0 whitespace-nowrap text-[9.5px] font-black text-[#e0760c]">局内₽</span>
+                      <span className="shrink-0 whitespace-nowrap text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">₽</span>
                       <span className="font-pixel-num shrink-0 whitespace-nowrap font-black text-[var(--wf-ink)]">
                         {topBarMeta.inRunMoney.toLocaleString()}
                       </span>
@@ -157,7 +157,7 @@ export function MobileViewportShell({
                 ) : (
                   <>
                     <div className="wf-pill shrink-0 whitespace-nowrap px-1.5 py-0.5 leading-none" title="城镇存款">
-                      <span className="shrink-0 text-[#f59e0b]">₽</span>
+                      <span className="shrink-0 font-black text-[#b45309] dark:text-[#fbbf24]">₽</span>
                       <span className="font-pixel-num shrink-0 whitespace-nowrap font-black text-[var(--wf-ink)]">
                         {money.toLocaleString()}
                       </span>
@@ -176,28 +176,28 @@ export function MobileViewportShell({
                 <button
                   type="button"
                   onClick={onToggleLeaderboard}
-                  className={`wf-btn relative h-8 w-8 shrink-0 !rounded-xl p-0 ${
+                  className={`wf-btn relative h-9 w-9 shrink-0 !rounded-xl p-0 ${
                     leaderboardActive ? 'wf-btn-cyan' : 'wf-btn-slate'
                   }`}
                   title="排行榜"
                   aria-label="排行榜"
                   aria-pressed={leaderboardActive}
                 >
-                  <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Trophy className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={onToggleSettings}
-                className={`wf-btn relative h-8 w-8 shrink-0 !rounded-xl p-0 ${
+                className={`wf-btn relative h-9 w-9 shrink-0 !rounded-xl p-0 ${
                   settingsActive ? 'wf-btn-cyan' : 'wf-btn-slate'
                 }`}
                 title="系统设置"
                 aria-label="系统设置"
                 aria-pressed={settingsActive}
               >
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                <Settings className="h-4 w-4" aria-hidden="true" />
                 {hasUnreadChangelog && !settingsActive && (
                   <span
                     aria-label="有未读更新日志"
@@ -239,7 +239,7 @@ export function MobileViewportShell({
                     ? 'wf-btn wf-btn-cyan !rounded-xl'
                     : locked
                       ? 'border border-[var(--wf-border-panel)] bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-60'
-                      : 'border border-[var(--wf-border-panel)] border-b-2 border-b-[var(--wf-slate-lip)] bg-gradient-to-b from-[var(--wf-slate-from)] to-[var(--wf-slate-to)] text-[var(--wf-ink-muted)] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[0.98]'
+                      : 'border border-[var(--wf-border-panel)] border-b-2 border-b-[var(--wf-slate-lip)] bg-gradient-to-b from-[var(--wf-slate-from)] to-[var(--wf-slate-to)] text-[var(--wf-ink-muted)] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:brightness-[0.98]'
                 }`}
                 aria-label={locked ? `${tab.label}（需先领养首位搭档）` : tab.label}
                 aria-current={active ? 'page' : undefined}

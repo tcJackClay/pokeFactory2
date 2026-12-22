@@ -56,6 +56,21 @@ class BattleAudioManager {
   private _speedMode: BattleSpeedMode = readStoredBattleSpeed();
   private speedListeners = new Set<(mode: BattleSpeedMode) => void>();
   private muteListeners = new Set<(muted: boolean) => void>();
+  private visibilityBound = false;
+
+  private bindVisibilitySuspend() {
+    if (this.visibilityBound || typeof document === 'undefined') return;
+    this.visibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.stopCry();
+        this.clearIdleSuspend();
+        if (this.ctx && this.ctx.state === 'running') {
+          this.ctx.suspend().catch(() => {});
+        }
+      }
+    });
+  }
 
   public get muted(): boolean {
     return this._muted;
@@ -148,6 +163,8 @@ class BattleAudioManager {
 
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
+    if (typeof document !== 'undefined' && document.hidden) return null;
+    this.bindVisibilitySuspend();
     configureAmbientAudioSession();
     if (!this.ctx) {
       const AudioCtx =

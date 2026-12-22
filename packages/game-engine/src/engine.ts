@@ -3960,7 +3960,8 @@ function reconcilePostBattlePartyEvos(
           sub.speciesId,
           sub.level,
           { ...prev, level: sub.level, moves: sub.moves },
-          2
+          2,
+          Boolean(run.patchMode)
         );
       if (!isValidEvo) {
         nextParty[i] = {
@@ -6599,6 +6600,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
               : node.roomType === 'BOSS' && !bossScouted
                 ? buildMaskedStageBossName(run.stage)
                 : trEnc.enemyName,
+          ...(node.roomType === 'BOSS' && !bossScouted ? { battleEnemyName: trEnc.enemyName } : {}),
           enemyTeam: trEnc.enemyTeam,
           doubles: effectiveDoubles,
           trainerSprite: trEnc.trainerSprite,
@@ -7570,14 +7572,18 @@ protectedPost<{
   const nodeSeed = getStaticNodeSeed(run, node);
 
   if (outcome === 'CAUGHT') {
-    const dex = getDexSpeciesById(candidate.mon.speciesId);
-    const statBase = dex?.baseStats?.[statKey] ?? 70;
+    const effStats = getEffectiveSpeciesBaseStats(candidate.mon.speciesId, Boolean(run.patchMode));
+    const effTypes = getEffectiveSpeciesTypes(candidate.mon.speciesId, Boolean(run.patchMode));
+    const effBst = effStats
+      ? effStats.hp + effStats.atk + effStats.def + effStats.spa + effStats.spd + effStats.spe
+      : 400;
+    const statBase = effStats?.[statKey] ?? 70;
     const ivVal = candidate.mon.ivs[statKey] ?? 15;
     totalScore = Math.round(
       statBase * 2.5 +
-        (dex?.bst ?? 400) * 0.4 +
+        effBst * 0.4 +
         ivVal * 2 +
-        (dex?.types?.includes(saved.data.themeType) ? 65 : 0) +
+        (effTypes.includes(saved.data.themeType) ? 65 : 0) +
         (candidate.mon.shiny ? 90 : 0)
     );
     wonPrize = totalScore >= saved.data.targetScore;

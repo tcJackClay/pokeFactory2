@@ -114,7 +114,7 @@
   --ui-text-secondary: #cbd5e1;
   --ui-text-muted: #94a3b8;
   --ui-accent: var(--skin-accent);
-  --ui-tab-indicator: #34d399;
+  --ui-tab-indicator: var(--wf-mint-dark);
   --ui-move-card: #192338;
   --ui-move-card-hover: #212e47;
   --ui-move-card-mix: #1b263c;
@@ -269,6 +269,11 @@
   .wf-btn:disabled {
     opacity: 0.48;
     cursor: not-allowed;
+  }
+  :root[data-theme="dark"] .wf-btn-slate {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 3px 6px rgba(0, 0, 0, 0.28);
   }
 
   /* 5-Tier Typography & Minimum Touch-Target Helpers */
@@ -664,7 +669,7 @@ body,
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(52, 211, 153, 0.45);
+  background: color-mix(in srgb, var(--skin-accent) 45%, transparent);
 }
 
 .no-scrollbar {

@@ -1813,7 +1813,7 @@ function AdventureScreen({
                       <ItemSprite itemKey={enc.trainerPokeballSlug} alt="球" className="h-5 w-5 shrink-0" />
                     )}
                     {enc.weatherLabelZh && (
-                      <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                      <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">
                         {enc.weatherLabelZh}
                       </span>
                     )}
@@ -1826,7 +1826,7 @@ function AdventureScreen({
                 </div>
                 <div className="mt-1 flex items-baseline justify-between gap-2">
                   <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{foyerBossTitle}</h2>
-                  <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
+                  <span className="font-pixel-num shrink-0 text-xs font-black text-[#c2410c] dark:text-[#fdba74]">
                     {enc.enemyTeam.length} 只
                   </span>
                 </div>
@@ -1889,7 +1889,7 @@ function AdventureScreen({
                 <TrendingUp className="h-4 w-4 shrink-0" />
                 <span className="text-center">
                   {laggingBossCount > 0
-                    ? `同步至 Lv.${run.levelCap}（${laggingBossCount}只）`
+                    ? `同步 Lv.${run.levelCap} (${laggingBossCount})`
                     : `已满 Lv.${run.levelCap}`}
                 </span>
               </button>
@@ -2039,7 +2039,7 @@ function AdventureScreen({
                   <span className="wf-keep-white rounded-full bg-[#ff9421] px-2 py-0.5 text-[10px] font-black text-white">
                     公平 3v3 租借战
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#e11d48]">禁背包道具 · 真赌注</span>
+                  <span className="text-[10.5px] font-bold text-[#be123c] dark:text-[#fda4af]">禁背包道具 · 真赌注</span>
                 </div>
                 <h2 className="mt-1 truncate text-base font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
               </div>
@@ -2211,7 +2211,7 @@ function AdventureScreen({
           {(() => {
             const simLocked = Boolean(run.battleSimStateByNode?.[activeNodeData.node.id]?.lockedWager);
             return (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid shrink-0 grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={busyNodeAction || simLocked}
@@ -2283,7 +2283,7 @@ function AdventureScreen({
                     {leadEnemy.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
                     {leadEnemy.uniqueMeta && <UniqueBadge rarity={leadEnemy.uniqueMeta.rarity} iconOnly />}
                     <span>{getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)}</span>
-                    <span className="font-pixel-num ml-1 text-sm text-[#e0760c]">Lv.{leadEnemy.level}</span>
+                    <span className="font-pixel-num ml-1 text-sm text-[#c2410c] dark:text-[#fdba74]">Lv.{leadEnemy.level}</span>
                   </h2>
                   <div className="mt-1.5 flex flex-wrap justify-center gap-1">
                     {(leadDex?.types ?? []).map((t) => (
@@ -2330,7 +2330,7 @@ function AdventureScreen({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid shrink-0 grid-cols-2 gap-2">
             <button
               type="button"
               disabled={busyNodeAction}
@@ -2401,7 +2401,7 @@ function AdventureScreen({
         initialBag={isRentalBattleSim ? emptySimBag : run.bag}
         config={{
           kind: enc.kind,
-          enemyName: enc.enemyName,
+          enemyName: enc.battleEnemyName ?? enc.enemyName,
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
           stage: run.stage,
@@ -2545,6 +2545,7 @@ function AdventureScreen({
       <div key="view-reststop" className="relative flex h-full flex-col overflow-hidden bg-[var(--wf-bg-canvas)]">
         <RunHudHeader
           run={run}
+          compact
           busyNodeAction={busyNodeAction}
           onUseFlask={handleUseFlaskGlobal}
           onOpenPrep={() => profile && openPrep()}
@@ -2561,16 +2562,11 @@ function AdventureScreen({
             run={run}
             activeNodeData={activeNodeData}
             daycareTargetUid={selectedRestMonUid}
-            onSelectDaycareTarget={setDaycareTargetUid}
             busyNodeAction={busyNodeAction}
             launchError={launchError}
             onDismissLaunchError={() => setLaunchError(null)}
             shopToast={shopToast}
             onDismissShopToast={() => setShopToast(null)}
-            readyEvoCount={readyEvoCount}
-            pendingMoveCount={pendingMoveCount}
-            onOpenPrep={openPrep}
-            onOpenEvoModal={() => openPrep(readyEvoUids[0], 'stats')}
             onRunUpdated={updateParty}
             reststopRandomanOpen={reststopRandomanOpen}
             onSetReststopRandomanOpen={setReststopRandomanOpen}
@@ -2753,7 +2749,7 @@ function AdventureScreen({
                         <span>{cryPlaying ? '播放中…' : '播放叫声'}</span>
                       </button>
                       {cryPlayNotice === 'muted' && (
-                        <div className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-[#d97706]">
+                        <div className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-[#b45309] dark:text-[#fbbf24]">
                           <span>已静音</span>
                           <button
                             type="button"
@@ -3012,15 +3008,20 @@ function AdventureScreen({
     const hasSpeciesClauseCurse = Boolean(run.activeCurses?.includes('curse_species_clause'));
     const livingPartyCount = run.party.filter((m) => m.currentHp > 0).length;
 
+    const pickedDarkDealOffer =
+      darkDealOffers && darkDealSelectedId
+        ? darkDealOffers.find((o) => o.id === darkDealSelectedId) ?? null
+        : null;
+
     return renderWithPrepHost(
-      <div key="view-event" className="relative flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
-        <div className="flex flex-col gap-2.5">
+      <div key="view-event" className="relative flex h-full flex-col justify-between gap-2.5 overflow-hidden p-3 text-[var(--wf-ink)]">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain">
           {/* Compact Single-Line Event Header (Zero duplicate eyebrow+title, zero prose) */}
-          <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
+          <div className="wf-panel flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5">
             <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{headerTitle}</h2>
             <div className="flex shrink-0 items-center gap-1.5">
               {(labOffers || darkDealOffers) && (
-                <span className="font-pixel-num text-xs font-black text-[#e0760c]">
+                <span className="font-pixel-num text-xs font-black text-[#c2410c] dark:text-[#fdba74]">
                   {labOffers ? '3 选 1' : '护符 ↔ 诅咒'}
                 </span>
               )}
@@ -3043,71 +3044,45 @@ function AdventureScreen({
             </NoticeBar>
           )}
 
-          {/* DARK_DEAL: Icon-First Charm ↔ Curse Comparison Panel (2-step select + confirm) */}
-          {darkDealOffers && darkDealOffers.length > 0 && (() => {
-            const pickedOffer = darkDealOffers.find((o) => o.id === darkDealSelectedId) ?? null;
-            return (
-              <>
-                <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-                  {darkDealOffers.map((offer) => {
-                    const isPicked = darkDealSelectedId === offer.id;
-                    return (
-                      <button
-                        key={offer.id}
-                        type="button"
-                        aria-pressed={isPicked}
-                        disabled={busyNodeAction}
-                        onClick={() => setDarkDealSelectedId(isPicked ? null : offer.id)}
-                        className={`flex w-full flex-col gap-1.5 rounded-lg px-1.5 py-3 text-left transition active:opacity-80 disabled:opacity-50 ${
-                          isPicked ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]' : ''
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
-                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                            {offer.charmNameZh}
-                          </span>
-                          <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
-                            ↔ {offer.curseNameZh}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
-                          <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
-                          <span className="font-bold text-[#e11d48] dark:text-[#fda4af]">{offer.curseDescZh}</span>
-                        </div>
-                        {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
-                          <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
-                            仅限后续捕获与领养，不移除现有重复队友
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {pickedOffer && (
+          {/* DARK_DEAL: Icon-First Charm ↔ Curse Comparison Panel (2-step select + pinned footer confirm) */}
+          {darkDealOffers && darkDealOffers.length > 0 && (
+            <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+              {darkDealOffers.map((offer) => {
+                const isPicked = darkDealSelectedId === offer.id;
+                return (
                   <button
+                    key={offer.id}
                     type="button"
+                    aria-pressed={isPicked}
                     disabled={busyNodeAction}
-                    onClick={() => {
-                      setDarkDealSelectedId(null);
-                      submitNodeCompletion({
-                        nodeId: activeNodeData.node.id,
-                        outcome: 'EVENT_DONE',
-                        party: run.party,
-                        bag: run.bag,
-                        moneyDelta: 0,
-                        grantCharmId: pickedOffer.charmId,
-                        grantCurseId: pickedOffer.curseId,
-                      });
-                    }}
-                    className="wf-btn wf-btn-gold h-11 w-full text-xs"
+                    onClick={() => setDarkDealSelectedId(isPicked ? null : offer.id)}
+                    className={`flex w-full flex-col gap-1.5 rounded-lg px-1.5 py-3 text-left transition active:opacity-80 disabled:opacity-50 ${
+                      isPicked ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]' : ''
+                    }`}
                   >
-                    确认缔结「{pickedOffer.charmNameZh}」
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        {offer.charmNameZh}
+                      </span>
+                      <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
+                        ↔ {offer.curseNameZh}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
+                      <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
+                      <span className="font-bold text-[#e11d48] dark:text-[#fda4af]">{offer.curseDescZh}</span>
+                    </div>
+                    {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
+                      <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
+                        仅限后续捕获与领养，不移除现有重复队友
+                      </div>
+                    )}
                   </button>
-                )}
-              </>
-            );
-          })()}
+                );
+              })}
+            </div>
+          )}
 
           {/* SHRINE: 4-Variant Random Altar Contract (Sacred Ash / War Altar / Vitality Spring / Relic Altar) */}
           {shrineContract && (
@@ -3200,7 +3175,7 @@ function AdventureScreen({
                     </span>
                     {scout.specialtyType && <TypeBadge type={scout.specialtyType} size="xs" />}
                     {scout.weatherLabelZh && (
-                      <span className="rounded-full bg-[#ff9421]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e0760c]">
+                      <span className="rounded-full bg-[#ff9421]/15 px-1.5 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">
                         {scout.weatherLabelZh}
                       </span>
                     )}
@@ -3209,7 +3184,7 @@ function AdventureScreen({
                     <span className="truncate text-sm font-black text-[var(--wf-ink)]">
                       {scout.bossName.replace(/[（(][^）)]*系[）)]/g, '').trim()}
                     </span>
-                    <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
+                    <span className="font-pixel-num shrink-0 text-xs font-black text-[#c2410c] dark:text-[#fdba74]">
                       {scout.teamSize} 只
                     </span>
                   </div>
@@ -3228,11 +3203,11 @@ function AdventureScreen({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[color:var(--skin-accent-ink)]">首发</span>
+                        <span className="rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">首发</span>
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                           {getSpeciesZh(scout.leadMon.speciesId, scout.leadMon.name)}
                         </span>
-                        <span className="font-pixel-num text-[11px] font-black text-[#e0760c]">
+                        <span className="font-pixel-num text-[11px] font-black text-[#c2410c] dark:text-[#fdba74]">
                           Lv.{scout.leadMon.level}
                         </span>
                       </div>
@@ -3358,7 +3333,28 @@ function AdventureScreen({
           )}
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex shrink-0 flex-col gap-2">
+          {pickedDarkDealOffer && (
+            <button
+              type="button"
+              disabled={busyNodeAction}
+              onClick={() => {
+                setDarkDealSelectedId(null);
+                submitNodeCompletion({
+                  nodeId: activeNodeData.node.id,
+                  outcome: 'EVENT_DONE',
+                  party: run.party,
+                  bag: run.bag,
+                  moneyDelta: 0,
+                  grantCharmId: pickedDarkDealOffer.charmId,
+                  grantCurseId: pickedDarkDealOffer.curseId,
+                });
+              }}
+              className="wf-btn wf-btn-gold h-11 w-full text-xs"
+            >
+              确认缔结「{pickedDarkDealOffer.charmNameZh}」
+            </button>
+          )}
           {(activeNodeData.eventOptions ?? []).map((opt) => (
             <button
               key={opt.id}

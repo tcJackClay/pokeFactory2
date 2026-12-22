@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { canSpeciesLearnMove, getItemEvolutionsForMon } from '@rogue/battle-adapter/battle';
 import { getSpeciesZh } from '@rogue/assets/client';
 import {
@@ -72,16 +72,11 @@ export interface ReststopShopViewProps {
   run: RunState;
   activeNodeData: EnterNodeResponse;
   daycareTargetUid: string;
-  onSelectDaycareTarget?: (uid: string) => void;
   busyNodeAction: boolean;
   launchError: string | null;
   onDismissLaunchError: () => void;
   shopToast: string | null;
   onDismissShopToast: () => void;
-  readyEvoCount?: number;
-  pendingMoveCount?: number;
-  onOpenPrep?: (monUid?: string, tab?: PrepTab) => void;
-  onOpenEvoModal?: () => void;
   onRunUpdated: (run: RunState, profile?: PlayerProfile) => void;
   reststopRandomanOpen: boolean;
   onSetReststopRandomanOpen: (open: boolean) => void;
@@ -305,6 +300,15 @@ export function ReststopShopView({
   const [confirmShopKey, setConfirmShopKey] = useState<string | null>(initialConfirmKey);
   const [confirmSwapUid, setConfirmSwapUid] = useState<string | null>(null);
   const [rivalModalOpen, setRivalModalOpen] = useState(false);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setActiveStall('shop');
@@ -327,8 +331,13 @@ export function ReststopShopView({
 
   const pushStallNotice = (text: string, tone: NoticeTone) => {
     setStallNotice({ text, tone });
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
     if (tone === 'success') {
-      window.setTimeout(() => {
+      noticeTimerRef.current = window.setTimeout(() => {
+        noticeTimerRef.current = null;
         setStallNotice((cur) => (cur?.text === text ? null : cur));
       }, 2400);
     }
@@ -575,7 +584,7 @@ export function ReststopShopView({
                   <ItemUsageIcon mode={item.meta.usageMode} className="h-3.5 w-3.5" />
                 )}
                 {item.isRare && (
-                  <span className="shrink-0 rounded bg-[#ff9421]/15 px-1.5 py-0.5 text-[9.5px] font-black leading-none text-[#e0760c]">
+                  <span className="shrink-0 rounded bg-[#ff9421]/15 px-1.5 py-0.5 text-[10px] font-black leading-none text-[#c2410c] dark:text-[#fdba74]">
                     稀有
                   </span>
                 )}
@@ -632,9 +641,11 @@ export function ReststopShopView({
               ) : blockReason ? (
                 <span className="font-sans text-[10.5px] font-black">{blockReason}</span>
               ) : isConfirming ? (
-                <span className="flex items-center gap-1">
+                <span className="flex items-center gap-1" title={isTargetedConsumable && selectedTargetNameZh ? `确认给${selectedTargetNameZh}使用` : undefined}>
                   <span className="font-sans text-[10.5px] font-black">
-                    {isTargetedConsumable && selectedTargetNameZh ? `给${selectedTargetNameZh}` : '确认'}
+                    {isTargetedConsumable && selectedTargetNameZh
+                      ? `给${selectedTargetNameZh.length > 4 ? `${selectedTargetNameZh.slice(0, 4)}…` : selectedTargetNameZh}`
+                      : '确认'}
                   </span>
                   <span>₽{totalCost}</span>
                 </span>
@@ -881,13 +892,13 @@ export function ReststopShopView({
       </div>
 
       {/* Sticky Bottom Leave Reststop / Rival Gatekeeper CTA */}
-      <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
+      <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3 py-2">
         {activeNodeData.reststopRival ? (
           <button
             type="button"
             disabled={busyNodeAction}
             onClick={() => setRivalModalOpen(true)}
-            className="wf-btn wf-btn-danger h-11 w-full gap-1.5 text-sm"
+            className="wf-btn wf-btn-danger h-10 w-full gap-1.5 text-sm"
           >
             <Lock className="h-4 w-4 shrink-0" />
             <span>迎战劲敌 · 离站 →</span>
@@ -897,7 +908,7 @@ export function ReststopShopView({
             type="button"
             disabled={busyNodeAction}
             onClick={() => void onLeaveReststop()}
-            className="wf-btn wf-btn-gold h-11 w-full text-sm"
+            className="wf-btn wf-btn-gold h-10 w-full text-sm"
           >
             继续冒险 →
           </button>
@@ -910,7 +921,7 @@ export function ReststopShopView({
           variant="sheet"
           title="守门劲敌"
           headerRight={
-            <span className="font-pixel-num rounded-lg bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-black text-[#e11d48]">
+            <span className="font-pixel-num rounded-lg bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-black text-[#be123c] dark:text-[#fda4af]">
               第 {activeNodeData.reststopRival.rivalEncounterIndex ?? 1} 战
             </span>
           }

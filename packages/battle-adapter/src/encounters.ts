@@ -566,6 +566,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
           shiny: Boolean(offer.isShiny) || uniqueRng() < shinyChance,
           minIv: Math.min(31, uniqueMinIv + ivBonus),
           rng: uniqueRng,
+          patchMode: Boolean(params.patchMode),
         });
         if (paidHoney && !uniqueMon.item) {
           uniqueMon.item =
@@ -596,7 +597,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
     eligibleSignals.length > 0 &&
     (params.roomType === 'ROUTE' || isWildDen || isHoneyTree)
   ) {
-    const uniqueRng = createEncounterRng(`${params.seed}-unique`);
+    const uniqueRng = createEncounterRng(`${params.seed}-unique-legacy`);
     const rollChance = params.uniqueRollChance ?? (isWildDen ? 0.25 : 0.2);
     if (uniqueRng() < rollChance) {
       const sig = pickFrom(eligibleSignals, uniqueRng);
@@ -625,6 +626,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
             shiny: uniqueRng() < shinyChance,
             minIv: Math.min(31, uniqueMinIv + ivBonus),
             rng: uniqueRng,
+            patchMode: Boolean(params.patchMode),
           }
         );
         if (paidHoney && !uniqueMon.item) {

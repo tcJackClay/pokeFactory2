@@ -19,8 +19,8 @@ interface TacticalSceneShellProps {
 /**
  * Unified 3-zone fixed-height mobile tactical layout shell shared by
  * BattleArena and RouteExploreView (and future tactical encounter views):
- *   1. Top Stage Canvas (`clamp(208px, 31dvh, 232px)`, shrink-0)
- *   2. Middle Info / Log Card (fixed 76px scrollable body, shrink-0)
+ *   1. Top Stage Canvas (`clamp(174px, 27dvh, 214px)`, shrink-0)
+ *   2. Middle Info / Log Card (`clamp(40px, 7dvh, 58px)` scrollable body, shrink-0)
  *   3. Lower Action Console (`flex-1 min-h-0` fixed remaining height, inline tabs)
  */
 export function TacticalSceneShell({ stage, infoPanel, console: consoleNode, overlay }: TacticalSceneShellProps) {

@@ -24,6 +24,7 @@ export interface RunHudHeaderProps {
   partyMode?: 'map' | 'select';
   selectedMonUid?: string;
   onSelectMonUid?: (monUid: string) => void;
+  compact?: boolean;
 }
 
 export function RunHudHeader({
@@ -39,6 +40,7 @@ export function RunHudHeader({
   partyMode = 'map',
   selectedMonUid,
   onSelectMonUid,
+  compact = false,
 }: RunHudHeaderProps) {
   const stageLabel =
     (run.victoryLapCount ?? 0) > 0
@@ -154,7 +156,8 @@ export function RunHudHeader({
           </div>
         )}
 
-        {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ) */}
+        {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ — hidden in compact Reststop mode to save short-screen viewport) */}
+        {!compact && (
         <div className="mt-1.5 flex items-center gap-2">
           <div className="flex flex-1 items-center gap-1">
             <span className="shrink-0 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">道馆</span>
@@ -222,6 +225,7 @@ export function RunHudHeader({
             </div>
           </div>
         </div>
+        )}
 
         {(() => {
           const contract = evaluateCardLeaderboardContract(run, {

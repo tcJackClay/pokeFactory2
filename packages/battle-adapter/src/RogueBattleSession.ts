@@ -3736,7 +3736,7 @@ export class RogueBattleSession {
     ) {
       for (const mon of clonedParty) {
         if (mon.currentHp > 0) {
-          applyPostTrainerNatureEvGain(mon);
+          applyPostTrainerNatureEvGain(mon, Boolean(this.config.patchMode));
         }
       }
     }

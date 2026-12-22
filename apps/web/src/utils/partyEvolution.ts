@@ -24,12 +24,13 @@ export function getPartyReadyEvoEntries(
   const entries: PartyReadyEvoEntry[] = [];
   const evoStoneStock = run.bag.evoItems?.['evo-stone'] ?? 0;
 
+  const isPatch = Boolean(run.patchMode);
   for (const mon of run.party) {
     if (mon.currentHp <= 0) continue;
     if (!includeSuppressed && mon.suppressEvoPrompt) continue;
-    const levelTargets = getMonPendingEvoIds(mon);
+    const levelTargets = getMonPendingEvoIds(mon, isPatch);
     const equippedNorm = mon.item ? mon.item.toLowerCase().replace(/[^a-z0-9]/g, '') : '';
-    const rawItemPairs = getItemEvolutionsForMon(mon.speciesId);
+    const rawItemPairs = getItemEvolutionsForMon(mon.speciesId, isPatch);
     const itemOptions: ReadyEvoItemOption[] = [];
     for (const pair of rawItemPairs) {
       const exactStock = run.bag.evoItems?.[pair.itemId] ?? 0;

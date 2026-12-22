@@ -28,7 +28,7 @@ export function PrepTriggerButton({
         <Shield className="h-4 w-4 shrink-0" />
         <span>整备</span>
         {showBadge && (
-          <span className="wf-keep-white font-pixel-num absolute right-1.5 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950 shadow-xs">
+          <span className="wf-keep-white font-pixel-num absolute right-1.5 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-black leading-none text-slate-950 shadow-xs">
             {badgeCount}
           </span>
         )}
@@ -42,11 +42,11 @@ export function PrepTriggerButton({
         type="button"
         disabled={disabled}
         onClick={onClick}
-        className={`inline-flex h-6 items-center gap-1 rounded-md border border-[color:var(--skin-accent)]/55 bg-slate-950/80 px-2 text-[10.5px] font-bold text-[color:var(--skin-accent-light)] shadow transition active:scale-95 disabled:opacity-50 ${className}`}
+        className={`wf-keep-white inline-flex h-6 items-center gap-1 rounded-md border border-[color:var(--skin-accent)]/55 bg-slate-950/80 px-2 text-[10.5px] font-bold text-[color:var(--skin-accent-light)] shadow transition active:scale-95 disabled:opacity-50 ${className}`}
       >
         <span>整备</span>
         {showBadge && (
-          <span className="wf-keep-white font-pixel-num inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950">
+          <span className="wf-keep-white font-pixel-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-black leading-none text-slate-950">
             {badgeCount}
           </span>
         )}
@@ -63,7 +63,7 @@ export function PrepTriggerButton({
     >
       <span>整备</span>
       {showBadge && (
-        <span className="wf-keep-white font-pixel-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950">
+        <span className="wf-keep-white font-pixel-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-black leading-none text-slate-950">
           {badgeCount}
         </span>
       )}

@@ -529,9 +529,11 @@ export function buildUniqueMonFromOffer(
     shiny?: boolean;
     minIv?: number;
     rng?: () => number;
+    patchMode?: boolean;
   }
 ): RogueMonInstance {
   const rng = opts.rng ?? Math.random;
+  const patchMode = Boolean(opts.patchMode);
   const mon = createRogueMon({
     speciesId: offer.speciesId,
     level: Math.max(1, Math.min(100, opts.level)),
@@ -540,6 +542,7 @@ export function buildUniqueMonFromOffer(
     minIv: Math.min(31, opts.minIv ?? (offer.rarity === 'EXOTIC' ? 20 : 16)),
     perfectIvCount: offer.rarity === 'EXOTIC' ? 4 : 3,
     rng,
+    patchMode,
   });
 
   if (offer.exoticAbility) {
@@ -547,7 +550,7 @@ export function buildUniqueMonFromOffer(
   }
 
   const exoticSlots = offer.exoticMoveIds
-    .map((id) => makeMoveSlot(id))
+    .map((id) => makeMoveSlot(id, patchMode))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
   if (exoticSlots.length > 0) {
     const exoticIds = new Set(exoticSlots.map((s) => s.id));

@@ -5,6 +5,7 @@ import {
   getEffectiveSpeciesAbilities,
   getEffectiveSpeciesBaseStats,
   getEffectiveSpeciesTypes,
+  getPatchModeMove,
   getPatchModeSpecies,
 } from './balancePatch.js';
 import { getEffectiveSpeciesBst } from './dexLookup.js';
@@ -444,14 +445,15 @@ export function createShedinjaClone(sourceNincada: RogueMonInstance): RogueMonIn
   };
 }
 
-export function getMoveLearnPreview(moveId: string): MoveLearnPreview | null {
-  const slot = makeMoveSlot(moveId);
+export function getMoveLearnPreview(moveId: string, patchMode = false): MoveLearnPreview | null {
+  const slot = makeMoveSlot(moveId, patchMode);
   if (!slot) return null;
   const dexMv = Dex.moves.get(slot.id);
+  const pm = patchMode ? getPatchModeMove(slot.id, true) : undefined;
   return {
     ...slot,
     shortDesc: getMoveDescZh(slot.id, dexMv.exists ? dexMv.shortDesc : ''),
-    priority: dexMv.exists ? dexMv.priority : 0,
+    priority: typeof pm?.prio === 'number' ? pm.prio : dexMv.exists ? dexMv.priority : 0,
   };
 }
 
@@ -460,9 +462,10 @@ function enqueueOrAutoLearnMove(
   moveId: string,
   autoLearned: string[],
   queued: string[],
-  prioritize = false
+  prioritize = false,
+  patchMode = false
 ) {
-  const slot = makeMoveSlot(moveId);
+  const slot = makeMoveSlot(moveId, patchMode);
   if (!slot) return;
   if (mon.moves.some((m) => m.id === slot.id)) return;
 
@@ -538,8 +541,10 @@ export function applyExpGain(
   const softCap = Math.min(hardCap, Math.max(5, Math.floor(options?.softLevelCap ?? hardCap)));
   const allowOverLevel = Boolean(options?.overLevel);
 
+  const patchMode = Boolean(options?.patchMode);
+
   if (mon.currentHp <= 0 || mon.level >= 100) {
-    const existing = getMonPendingEvoIds(mon);
+    const existing = getMonPendingEvoIds(mon, patchMode);
     return {
       expGained: 0,
       leveledUp: false,
@@ -566,7 +571,7 @@ export function applyExpGain(
     maxTargetLevel = softCap;
   } else if (mon.level < hardCap) {
     // Reached current soft cap (rogue_controller.c:849-858): pause EXP until post-battle soft cap rises.
-    const existing = refreshPendingEvolutions(mon);
+    const existing = refreshPendingEvolutions(mon, patchMode);
     return {
       expGained: 0,
       leveledUp: false,
@@ -585,7 +590,7 @@ export function applyExpGain(
     maxTargetLevel = 100;
     overLeveled = true;
   } else {
-    const existing = refreshPendingEvolutions(mon);
+    const existing = refreshPendingEvolutions(mon, patchMode);
     return {
       expGained: 0,
       leveledUp: false,
@@ -597,7 +602,7 @@ export function applyExpGain(
   }
 
   const oldLevel = mon.level;
-  const prevEligibleCount = getMonPendingEvoIds(mon).length;
+  const prevEligibleCount = getMonPendingEvoIds(mon, patchMode).length;
   mon.exp += effectiveAmount;
   let leveledUp = false;
 
@@ -627,10 +632,10 @@ export function applyExpGain(
   const queuedLearnMoves: string[] = [];
 
   if (leveledUp) {
-    const learnset = getEffectiveLevelUpLearnset(mon.speciesId, options?.patchMode);
+    const learnset = getEffectiveLevelUpLearnset(mon.speciesId, patchMode);
     for (const [reqLvl, moveId] of learnset) {
       if (reqLvl > oldLevel && reqLvl <= mon.level) {
-        enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves);
+        enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves, false, patchMode);
       }
     }
   }
@@ -698,7 +703,7 @@ export function applyRareCandyLevelUp(
   const learnset = getEffectiveLevelUpLearnset(mon.speciesId, patchMode);
   for (const [reqLvl, moveId] of learnset) {
     if (reqLvl > oldLevel && reqLvl <= mon.level) {
-      enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves);
+      enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves, false, patchMode);
     }
   }
 
@@ -966,7 +971,7 @@ export function evolveRogueMon(
   const autoDummy: string[] = [];
   const queueDummy: string[] = [];
   for (const cand of evoCandidateMoves.slice(0, 2)) {
-    enqueueOrAutoLearnMove(mon, cand.slot.id, autoDummy, queueDummy, true);
+    enqueueOrAutoLearnMove(mon, cand.slot.id, autoDummy, queueDummy, true, patchMode);
   }
 
   refreshPendingEvolutions(mon, patchMode);
@@ -982,7 +987,8 @@ export function isReachableLevelEvolution(
   targetSpeciesId: string,
   level: number,
   mon?: RogueMonInstance,
-  maxSteps = 2
+  maxSteps = 2,
+  patchMode = false
 ): boolean {
   const cleanFrom = fromSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
   const cleanTarget = targetSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -992,7 +998,7 @@ export function isReachableLevelEvolution(
   while (queue.length > 0) {
     const cur = queue.shift()!;
     if (cur.depth >= maxSteps) continue;
-    const nexts = getEligibleEvolutionIds(cur.id, level, cur.depth === 0 ? mon : undefined);
+    const nexts = getEligibleEvolutionIds(cur.id, level, cur.depth === 0 ? mon : undefined, patchMode);
     for (const nextId of nexts) {
       if (nextId === cleanTarget) return true;
       if (!visited.has(nextId)) {

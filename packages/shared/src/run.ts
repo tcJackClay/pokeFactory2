@@ -916,6 +916,7 @@ export interface EnterNodeResponse {
   encounter?: {
     kind: 'WILD' | 'TRAINER' | 'BOSS';
     enemyName: string;
+    battleEnemyName?: string;
     enemyTeam: RogueMonInstance[];
     doubles: boolean;
     trainerSprite?: string;

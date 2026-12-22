@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import { getMaxPartySize } from '@rogue/core';
 import { contestBasis, validContest, type CatchingContestData, type ContestScore,
@@ -89,6 +89,12 @@ export function CatchingContestView({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [scoreSummary, setScoreSummary] = useState<ContestScore | undefined>(initialSettled);
+
+  useEffect(() => {
+    if (!confirmLeave) return;
+    const t = window.setTimeout(() => setConfirmLeave(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [confirmLeave]);
 
   if (selectedCandidate && !scoreSummary) {
     // Contest-limited bag: strictly 3 Ultra Balls (Contest Balls) + current heals
@@ -237,7 +243,10 @@ export function CatchingContestView({
                   <Compass className="h-3 w-3" />
                   捕捉大赛
                 </span>
-                <TypeBadge type={contestData.themeType} size="xs" />
+                <span className="wf-keep-white inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-white/15 bg-slate-950/75 px-1.5 text-[10.5px] font-bold text-slate-100 shadow">
+                  <TypeBadge type={contestData.themeType} size="xs" iconOnly />
+                  <span>{getTypeZh(contestData.themeType)}系</span>
+                </span>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <RunCharmsCursesTrigger
@@ -342,7 +351,10 @@ export function CatchingContestView({
                 <Compass className="h-3 w-3" />
                 捕捉大赛
               </span>
-              <TypeBadge type={contestData.themeType} size="xs" />
+              <span className="wf-keep-white inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-white/15 bg-slate-950/75 px-1.5 text-[10.5px] font-bold text-slate-100 shadow">
+                <TypeBadge type={contestData.themeType} size="xs" iconOnly />
+                <span>{getTypeZh(contestData.themeType)}系</span>
+              </span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <RunCharmsCursesTrigger
@@ -395,25 +407,25 @@ export function CatchingContestView({
                 限 {contestData.contestBalls} 球 · 夺冠线 {contestData.targetScore} 分
               </span>
               {contestData.scoringStatZh && (
-                <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
+                <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                   {contestData.scoringStatZh}权重
                 </span>
               )}
             </div>
           }
         >
-          <div className={`${TACTICAL_INFO_BODY_CLASS} px-3 py-1.5 text-[11px] font-medium leading-relaxed`}>
+          <div className={`${TACTICAL_INFO_BODY_CLASS} flex items-center px-3 py-1.5 text-[11px] font-medium leading-relaxed`}>
             {submitError ? (
               <NoticeBar tone="error" variant="inline" onDismiss={() => setSubmitError(null)}>
                 {submitError}
               </NoticeBar>
             ) : (
-              <div className="flex items-center justify-between gap-2 text-[var(--ui-text-secondary)]">
+              <div className="flex w-full items-center justify-between gap-2 text-[var(--ui-text-secondary)]">
                 <span className="font-black text-[var(--wf-ink)]">
-                  主题：{getTypeZh(contestData.themeType)}系
+                  单战定胜负 · 捕满即结
                 </span>
                 <span className="font-pixel-num text-[10.5px] font-bold">
-                  候选 {contestData.candidates.length} 只 · 1 战定胜负
+                  候选 {contestData.candidates.length} 只
                 </span>
               </div>
             )}

@@ -368,6 +368,7 @@ export function RouteExploreView({
         minIv: Math.min(31, 8 + Math.max(0, Math.min(12, wildIvFloorBonus))),
         item: rollWildHeldItemForSpecies(spot.mon.speciesId, repItemRng, 'ROUTE'),
         rng: repRng,
+        patchMode: Boolean(run.patchMode),
       });
       const ivDelta = getWildIvCharmDelta(run.activeCharms, run.activeCurses);
       if (ivDelta) applyWildIvCharmDelta(encounterMon, ivDelta);
@@ -766,10 +767,10 @@ export function RouteExploreView({
           weather={stageWeather}
         >
           {/* Top Overlay Inside Canvas: Route Title (Left) + Gatekeeper / Prep (Right) */}
-          <div className="relative z-20 flex flex-wrap items-center justify-between gap-1.5 px-2.5 pt-2">
-            <div className="flex min-w-0 items-center gap-1">
-              <span className="inline-flex h-6 items-center truncate rounded-md border border-white/15 bg-slate-950/75 px-2 text-[10.5px] font-bold text-slate-100 shadow">
-                {routeData.routeTitle}
+          <div className="relative z-20 flex items-center justify-between gap-1.5 px-2.5 pt-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              <span className="inline-flex h-6 min-w-0 items-center truncate rounded-md border border-white/15 bg-slate-950/75 px-2 text-[10.5px] font-bold text-slate-100 shadow">
+                <span className="truncate">{routeData.routeTitle}</span>
               </span>
               {stageWeather && routeData.weatherHint && (
                 <span className="inline-flex h-6 shrink-0 items-center rounded-md border border-sky-400/40 bg-slate-950/75 px-1.5 text-[10px] font-bold text-sky-200 shadow">
@@ -777,7 +778,7 @@ export function RouteExploreView({
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-1">
+            <div className="flex shrink-0 items-center justify-end gap-1">
               <RunCharmsCursesTrigger
                 activeCharms={run.activeCharms}
                 activeCurses={run.activeCurses}
@@ -893,7 +894,7 @@ export function RouteExploreView({
                   bushRustle ? 'animate-hit-shake' : 'animate-sprite-idle'
                 }`}
               >
-                <PixelTallGrassArt className="h-[104px] w-[170px] drop-shadow-[0_10px_14px_rgba(0,0,0,0.5)]" />
+                <PixelTallGrassArt className="h-[clamp(84px,14dvh,104px)] w-[clamp(138px,23dvh,170px)] drop-shadow-[0_10px_14px_rgba(0,0,0,0.5)]" />
                 <span className="font-pixel-num -mt-1.5 flex items-center gap-1.5 rounded-full border border-emerald-300/60 bg-[#0d121d]/85 px-3.5 py-1 text-[11px] font-extrabold text-emerald-200 shadow-lg backdrop-blur-xs">
                   <span className="text-emerald-400">‹</span>
                   <span>
@@ -957,26 +958,26 @@ export function RouteExploreView({
                 type="button"
                 aria-pressed={routeTab === 'wild'}
                 onClick={() => setRouteTab('wild')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
+                className={`flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   routeTab === 'wild'
                     ? 'border-b-2 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                     : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
-                <BattleActionIcon kind="moves" className="h-[18px] w-[18px]" />
+                <BattleActionIcon kind="moves" className="h-4 w-4" />
                 野生
               </button>
               <button
                 type="button"
                 aria-pressed={routeTab === 'pokemon'}
                 onClick={() => setRouteTab('pokemon')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
+                className={`flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   routeTab === 'pokemon'
                     ? 'border-b-2 border-[#0ea5e9] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                     : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
-                <BattleActionIcon kind="party" className="h-[18px] w-[18px]" />
+                <BattleActionIcon kind="party" className="h-4 w-4" />
                 队伍
               </button>
               {run.healingFlaskEnabled ? (
@@ -984,7 +985,7 @@ export function RouteExploreView({
                   type="button"
                   disabled={busyAction || busySync || Boolean(spottingId) || flaskCharges <= 0 || !partyNeedsHeal}
                   onClick={handleUseFlask}
-                  className={`wf-btn h-9 !rounded-lg gap-1 text-xs ${
+                  className={`wf-btn h-8 !rounded-lg gap-1 text-xs ${
                     flaskCharges > 0 && partyNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-65'
                   }`}
                 >
@@ -996,9 +997,9 @@ export function RouteExploreView({
                   type="button"
                   disabled={busyAction || Boolean(spottingId)}
                   onClick={() => (onOpenPrepForMon ? onOpenPrepForMon(undefined, 'heals') : onOpenPrep())}
-                  className="flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-50"
+                  className="flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-50"
                 >
-                  <BattleActionIcon kind="bag" className="h-[18px] w-[18px]" />
+                  <BattleActionIcon kind="bag" className="h-4 w-4" />
                   回复
                 </button>
               )}
@@ -1007,7 +1008,7 @@ export function RouteExploreView({
                   type="button"
                   disabled={busyAction || busySync || Boolean(spottingId) || Boolean(activeTrainerEncounter)}
                   onClick={() => setConfirmGatekeeper((v) => !v)}
-                  className="wf-btn wf-btn-danger h-9 !rounded-lg gap-1 text-xs"
+                  className="wf-btn wf-btn-danger h-8 !rounded-lg gap-1 text-xs"
                 >
                   <Lock className="h-3.5 w-3.5 shrink-0" />
                   守门战
@@ -1017,7 +1018,7 @@ export function RouteExploreView({
                   type="button"
                   disabled={busyAction || busySync || Boolean(spottingId) || Boolean(activeTrainerEncounter)}
                   onClick={onLeaveRoute}
-                  className="wf-btn wf-btn-emerald h-9 !rounded-lg gap-1 text-xs"
+                  className="wf-btn wf-btn-emerald h-8 !rounded-lg gap-1 text-xs"
                 >
                   离开 »
                 </button>
@@ -1119,9 +1120,9 @@ export function RouteExploreView({
                     }}
                     badge={
                       isLead ? (
-                        <span className="font-sans font-bold text-emerald-500">首发·整备</span>
+                        <span className="font-sans font-bold text-emerald-700 dark:text-emerald-400">首发·整备</span>
                       ) : fainted ? (
-                        <span className="font-sans font-bold text-rose-500">濒死·复活</span>
+                        <span className="font-sans font-bold text-rose-600 dark:text-rose-400">濒死·复活</span>
                       ) : (
                         <span className="font-sans text-[10px] font-bold text-[color:var(--skin-accent-strong)]">点换首发</span>
                       )

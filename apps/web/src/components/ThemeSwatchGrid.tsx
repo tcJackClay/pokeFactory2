@@ -218,7 +218,7 @@ export function ThemeSwatchGrid({
               disabled={busyId !== null}
               onClick={() => void handlePick(theme)}
               title={owned ? `${theme.nameZh} · ${theme.taglineZh}` : `${theme.nameZh} · ${theme.unlockConditionZh}`}
-              className={`group relative flex h-[42px] items-center gap-2 overflow-hidden rounded-xl border px-2.5 text-left transition active:scale-[0.98] ${
+              className={`group relative flex h-[42px] items-center gap-1.5 overflow-hidden rounded-xl border px-2 text-left transition active:scale-[0.98] ${
                 owned ? '' : 'opacity-78'
               }`}
               style={{

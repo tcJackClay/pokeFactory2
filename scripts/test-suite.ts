@@ -41,7 +41,9 @@ import {
 } from '../packages/assets/src/index.js';
 import {
   applyExpGain,
+  applyPostTrainerNatureEvGain,
   applyRareCandyLevelUp,
+  buildUniqueMonFromOffer,
   calculateAuthenticRouteTrainerLevel,
   calculateCaptureAttempt,
   canReachKantoOriginSpecies,
@@ -76,6 +78,7 @@ import {
   getMaxMoveBasePower,
   getMonPendingEvoIds,
   getMonRelearnableMoves,
+  getMoveLearnPreview,
   getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
   getSpeciesPatchDiffSummary,
@@ -10686,5 +10689,57 @@ describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
     });
     assert.equal(snapBag.heldItems?.charizarditex, 1);
     assert.equal(snapBag.heldItems?.leftovers, 2);
+  });
+
+  test('Patch Mode parity: move preview PP, reachable level evo, post-trainer EV HP, Tera type & Unique offer', () => {
+    // 1. getMoveLearnPreview respects Patch Mode maxPp overrides (e.g. Recover 5 -> 10)
+    const stdRecover = getMoveLearnPreview('recover', false);
+    const patchRecover = getMoveLearnPreview('recover', true);
+    assert.ok(stdRecover && patchRecover);
+    assert.equal(stdRecover.maxPp, 5);
+    assert.equal(patchRecover.maxPp, 10);
+
+    // 2. isReachableLevelEvolution respects Patch Mode level evos (e.g. Eevee -> Espeon at Lv.20)
+    assert.equal(isReachableLevelEvolution('eevee', 'espeon', 20, undefined, 2, false), false);
+    assert.equal(isReachableLevelEvolution('eevee', 'espeon', 20, undefined, 2, true), true);
+
+    // 3. createRogueMon uses effective Patch Mode primary type for default Tera Type & preserves HP on EV gain
+    const patchFlygon = createRogueMon({ speciesId: 'flygon', level: 50, nature: 'Adamant', patchMode: true });
+    assert.deepEqual(patchFlygon.types, ['Bug', 'Dragon']);
+    assert.equal(patchFlygon.teraType, 'Bug');
+
+    // Find a Patch Mode species with boosted HP base stat and verify post-trainer EV gain does not regress maxHp
+    const hpBoostedId = Object.keys(PATCH_MODE_SPECIES).find((id) => {
+      const stdBs = getEffectiveSpeciesBaseStats(id, false);
+      const patchBs = getEffectiveSpeciesBaseStats(id, true);
+      return patchBs.hp > stdBs.hp + 5;
+    });
+    assert.ok(hpBoostedId, 'Expected at least one Patch Mode species with boosted HP base stat');
+    const hpMon = createRogueMon({ speciesId: hpBoostedId!, level: 50, nature: 'Hardy', patchMode: true });
+    const beforeHp = hpMon.maxHp;
+    const evGained = applyPostTrainerNatureEvGain(hpMon, true);
+    assert.ok(evGained > 0);
+    assert.ok(hpMon.maxHp >= beforeHp, `Patch Mode maxHp must not regress on EV gain (${beforeHp} -> ${hpMon.maxHp})`);
+
+    // 4. buildUniqueMonFromOffer propagates patchMode to created Unique individual
+    const uniqueFlygon = buildUniqueMonFromOffer(
+      {
+        id: 'u_patch_flygon',
+        speciesId: 'flygon',
+        dexNum: 330,
+        name: 'Flygon',
+        rarity: 'EXOTIC',
+        titleZh: '沙漠蜻蜓',
+        exoticAbility: 'Compound Eyes',
+        exoticMoveIds: ['recover'],
+        nature: 'Timid',
+        runsRemaining: 1,
+        lockCost: 0,
+        locked: true,
+      },
+      { level: 40, patchMode: true }
+    );
+    assert.deepEqual(uniqueFlygon.types, ['Bug', 'Dragon']);
+    assert.equal(uniqueFlygon.moves.find((m) => m.id === 'recover')?.maxPp, 10);
   });
 });
