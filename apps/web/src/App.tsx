@@ -96,6 +96,7 @@ const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
   evGain: true,
   releaseOnFaint: false,
   patchMode: false,
+  rainbowMode: false,
   seed: '',
 };
 

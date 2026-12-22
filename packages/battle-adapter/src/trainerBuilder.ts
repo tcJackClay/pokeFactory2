@@ -1043,6 +1043,7 @@ export function createRunTrainerPlan(params: {
   pokedexVariant?: string;
   starterSpeciesId?: string;
   evilTeamId?: string;
+  rainbowMode?: boolean;
 }): {
   rivalTrainerId: string;
   rivalBaseSpeciesIds: string[];
@@ -1054,18 +1055,18 @@ export function createRunTrainerPlan(params: {
   const rng = createEncounterRng(`${params.seed}-run-trainer-plan`);
   const variant = getPokedexVariantByKey(params.pokedexVariant);
   const pools = getVariantSpeciesPools(variant.key);
-  const isRainbowMode = variant.regionKey === 'ROGUE';
-  const regionalFlag = isRainbowMode ? '' : `REGION_${variant.regionKey}`;
+  const isModernAllGen = variant.regionKey === 'ROGUE';
+  const isRainbowOrder = Boolean(params.rainbowMode);
+  const regionalFlag = isModernAllGen ? '' : `REGION_${variant.regionKey}`;
 
   // 1. Choose 1 persistent Rival for the entire run + shiny chance + 4-stage encounter schedule
-  // In Rainbow / Modern Rogue mode (regionKey === 'ROGUE'), draw uniformly across ALL regional rivals
-  // and exclude MISC_RAINBOW_EXCLUDE (prevents 90% lock onto rogue_pokabbie!).
+  // In Modern Rogue or Rainbow Mode, exclude MISC_RAINBOW_EXCLUDE (prevents lock onto rogue_pokabbie).
   const allRivals = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_RIVAL'));
   const rainbowRivals = allRivals.filter((t) => !t.trainerFlags.includes('MISC_RAINBOW_EXCLUDE'));
-  const rivalPool = isRainbowMode && rainbowRivals.length > 0 ? rainbowRivals : allRivals;
+  const rivalPool = (isModernAllGen || isRainbowOrder) && rainbowRivals.length > 0 ? rainbowRivals : allRivals;
   const regionalRivals = regionalFlag ? rivalPool.filter((t) => t.trainerFlags.includes(regionalFlag)) : [];
   const pickedRival =
-    regionalRivals.length > 0 && rng() < 0.7
+    regionalRivals.length > 0
       ? pickFrom(regionalRivals, rng)
       : rivalPool.length > 0
         ? pickFrom(rivalPool, rng)
@@ -1125,12 +1126,77 @@ export function createRunTrainerPlan(params: {
   }
   const rivalBaseSpeciesIds = rivalBaseList.map((s) => s.id);
 
-  // 3. Pre-assign 14-stage Bosses [0..13] with strict Gym 1–8 deduplication & Stage 13 Rival Final Boss
+  // 3. Pre-assign 14-stage Bosses [0..13]
+  //    - Rainbow Mode (GBA TRAINER_ORDER_RAINBOW): Gym Leaders + Elite Four + Champions shuffled across [0..12]
+  //      with global cross-stage ID & specialty-type deduplication (no history reset between tiers).
+  //    - Standard Mode: Gym 1..8, pure Elite Four 1..4 (cross-deduped with Gyms), Champion 12, Rival 13.
   const bossTrainerIds: string[] = [];
   const usedGymIds = new Set<string>();
   const usedGymTypes = new Set<string>();
   const usedEliteIds = new Set<string>();
   const usedEliteTypes = new Set<string>();
+  const isPureEliteTrainer = (t: TrainerDefinition) =>
+    !t.classFlags.some((f) => f.startsWith('BOSS_GYM_'));
+
+  if (isRainbowOrder) {
+    const rainbowPool = TRAINERS.filter(
+      (t) =>
+        t.trainerFlags.includes('CLASS_BOSS') &&
+        t.region !== 'ROGUE' &&
+        !t.trainerFlags.includes('MISC_RAINBOW_EXCLUDE')
+    );
+    const usedRainbowIds = new Set<string>();
+    const usedRainbowTypes = new Set<string>();
+    const getRainbowTypeGroup = (t: TrainerDefinition): string =>
+      normalizeDexTypeName(t.typeAssignment) ?? 'NONE';
+
+    const pickRainbowFrom = (pool: TrainerDefinition[]): TrainerDefinition | null => {
+      const strict = pool.filter(
+        (t) => !usedRainbowIds.has(t.id) && !usedRainbowTypes.has(getRainbowTypeGroup(t))
+      );
+      if (strict.length > 0) return pickFrom(strict, rng);
+      const uniqueId = pool.filter((t) => !usedRainbowIds.has(t.id));
+      if (uniqueId.length > 0) return pickFrom(uniqueId, rng);
+      return null;
+    };
+
+    const regionalRainbowPool = regionalFlag
+      ? rainbowPool.filter((t) => t.trainerFlags.includes(regionalFlag))
+      : [];
+    const regionalRainbowWithChamps = regionalFlag
+      ? TRAINERS.filter(
+          (t) =>
+            t.trainerFlags.includes('CLASS_BOSS') &&
+            t.trainerFlags.includes(regionalFlag) &&
+            t.region !== 'ROGUE'
+        )
+      : [];
+
+    for (let stage = 0; stage < 14; stage++) {
+      if (stage === 13) {
+        bossTrainerIds.push(rivalTrainerId);
+        continue;
+      }
+      const chosen =
+        (regionalRainbowPool.length > 0 ? pickRainbowFrom(regionalRainbowPool) : null) ??
+        (regionalRainbowWithChamps.length > 0 ? pickRainbowFrom(regionalRainbowWithChamps) : null) ??
+        pickRainbowFrom(rainbowPool) ??
+        pickFrom(rainbowPool, rng);
+
+      bossTrainerIds.push(chosen.id);
+      usedRainbowIds.add(chosen.id);
+      usedRainbowTypes.add(getRainbowTypeGroup(chosen));
+    }
+
+    return {
+      rivalTrainerId,
+      rivalBaseSpeciesIds,
+      rivalEncounterStages,
+      rivalHasShiny,
+      teamBossTrainerId,
+      bossTrainerIds,
+    };
+  }
 
   for (let stage = 0; stage < 14; stage++) {
     // Authentic GBA rogue_trainers.c:1076-1079 — Stage 13 (True Final Boss) is ALWAYS the persistent Rival
@@ -1139,17 +1205,19 @@ export function createRunTrainerPlan(params: {
       continue;
     }
 
+    const isGymStage = stage < 8;
+    const isEliteStage = stage >= 8 && stage < 12;
     const targetClassFlag =
-      stage < 8 ? `BOSS_GYM_${stage + 1}` : stage < 12 ? `BOSS_ELITE_${stage - 7}` : 'BOSS_CHAMP';
+      isGymStage ? `BOSS_GYM_${stage + 1}` : isEliteStage ? `BOSS_ELITE_${stage - 7}` : 'BOSS_CHAMP';
 
     let candidates = TRAINERS.filter((t) => {
       if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
       // Exclude untyped REGION_ROGUE protagonists from typed Gym 1-8 & Elite 4 slots
-      // so Gym Leaders always showcase authentic monotype specialists (never 82% NONE-type!).
+      // so Gym Leaders & Elite Four always showcase authentic monotype specialists.
       if (stage < 12 && t.region === 'ROGUE' && (!t.typeAssignment || t.typeAssignment === 'NONE')) {
         return false;
       }
-      if (stage >= 8 && stage < 12) {
+      if (isEliteStage) {
         return t.classFlags.includes(targetClassFlag) || t.classFlags.includes('BOSS_ANY_ELITE');
       }
       return t.classFlags.includes(targetClassFlag);
@@ -1158,39 +1226,77 @@ export function createRunTrainerPlan(params: {
       candidates = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_BOSS'));
     }
 
-    const idHistory = stage < 8 ? usedGymIds : usedEliteIds;
-    const typeHistory = stage < 8 ? usedGymTypes : usedEliteTypes;
+    const idHistory = isGymStage ? usedGymIds : usedEliteIds;
+    const typeHistory = isGymStage ? usedGymTypes : usedEliteTypes;
 
-    // Filter out already-used trainers & duplicate specialty types in this tier
-    let deduped = candidates.filter((t) => {
-      if (idHistory.has(t.id)) return false;
-      const ty = normalizeDexTypeName(t.typeAssignment);
-      if (ty && typeHistory.has(ty)) return false;
-      return true;
-    });
-    // Fallback: relax stage-slot flag to any typed Gym Leader of an unused type before allowing duplicate types
-    if (deduped.length === 0 && stage < 8) {
-      deduped = TRAINERS.filter((t) => {
-        if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
-        if (t.region === 'ROGUE' && (!t.typeAssignment || t.typeAssignment === 'NONE')) return false;
-        if (!t.classFlags.some((f) => f.startsWith('BOSS_GYM_'))) return false;
+    const filterUnusedInTier = (list: TrainerDefinition[], strictCrossTierIds: boolean, strictTypes: boolean) =>
+      list.filter((t) => {
         if (idHistory.has(t.id)) return false;
-        const ty = normalizeDexTypeName(t.typeAssignment);
-        return Boolean(ty && !typeHistory.has(ty));
+        if (strictCrossTierIds && isEliteStage && usedGymIds.has(t.id)) return false;
+        if (strictTypes) {
+          const ty = normalizeDexTypeName(t.typeAssignment);
+          if (ty && typeHistory.has(ty)) return false;
+        }
+        return true;
       });
-    }
-    if (deduped.length === 0) {
-      deduped = candidates.filter((t) => !idHistory.has(t.id));
-    }
-    if (deduped.length === 0) {
-      deduped = candidates;
+
+    const pickFromPool = (pool: TrainerDefinition[]): TrainerDefinition | null => {
+      if (pool.length === 0) return null;
+      if (isEliteStage) {
+        // Prefer pure Elite Four members over dual-tagged Gym+Elite leaders (Galar/Alola)
+        const pure = pool.filter(isPureEliteTrainer);
+        if (pure.length > 0) return pickFrom(pure, rng);
+      }
+      return pickFrom(pool, rng);
+    };
+
+    let chosen: TrainerDefinition | null = null;
+
+    // Orthodox Generation modes (Gen 1-9): strictly honor regional trainers (100% regional when available)
+    if (regionalFlag) {
+      const regionalAll = candidates.filter((t) => t.trainerFlags.includes(regionalFlag));
+      chosen =
+        pickFromPool(filterUnusedInTier(regionalAll, true, true)) ??
+        pickFromPool(filterUnusedInTier(regionalAll, false, true)) ??
+        pickFromPool(filterUnusedInTier(regionalAll, false, false));
+
+      // Gym fallback within the same region (e.g. regions with fewer than 8 numbered slot matches)
+      if (!chosen && isGymStage) {
+        const anyRegionalGym = TRAINERS.filter(
+          (t) =>
+            t.trainerFlags.includes('CLASS_BOSS') &&
+            t.trainerFlags.includes(regionalFlag) &&
+            t.classFlags.some((f) => f.startsWith('BOSS_GYM_'))
+        );
+        chosen =
+          pickFromPool(filterUnusedInTier(anyRegionalGym, false, true)) ??
+          pickFromPool(filterUnusedInTier(anyRegionalGym, false, false));
+      }
     }
 
-    const regionalMatches = regionalFlag
-      ? deduped.filter((t) => t.trainerFlags.includes(regionalFlag))
-      : [];
-    const chosen =
-      regionalMatches.length > 0 && rng() < 0.7 ? pickFrom(regionalMatches, rng) : pickFrom(deduped, rng);
+    // Modern Rogue (all-gen) or regional pool exhaustion fallback
+    if (!chosen) {
+      chosen =
+        pickFromPool(filterUnusedInTier(candidates, true, true)) ??
+        (isGymStage
+          ? pickFromPool(
+              filterUnusedInTier(
+                TRAINERS.filter(
+                  (t) =>
+                    t.trainerFlags.includes('CLASS_BOSS') &&
+                    !(t.region === 'ROGUE' && (!t.typeAssignment || t.typeAssignment === 'NONE')) &&
+                    t.classFlags.some((f) => f.startsWith('BOSS_GYM_'))
+                ),
+                false,
+                true
+              )
+            )
+          : null) ??
+        pickFromPool(filterUnusedInTier(candidates, true, false)) ??
+        pickFromPool(filterUnusedInTier(candidates, false, true)) ??
+        pickFromPool(filterUnusedInTier(candidates, false, false)) ??
+        pickFrom(candidates, rng);
+    }
 
     bossTrainerIds.push(chosen.id);
     idHistory.add(chosen.id);
@@ -1710,8 +1816,12 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     const regionalMatches = regionalFlag
       ? bossCandidates.filter((t) => t.trainerFlags.includes(regionalFlag))
       : [];
-    pickedBoss =
-      regionalMatches.length > 0 && rng() < 0.7 ? pickFrom(regionalMatches, rng) : pickFrom(bossCandidates, rng);
+    const activePool = regionalMatches.length > 0 ? regionalMatches : bossCandidates;
+    const pureElitePool =
+      params.stage >= 8 && params.stage < 12
+        ? activePool.filter((t) => !t.classFlags.some((f) => f.startsWith('BOSS_GYM_')))
+        : [];
+    pickedBoss = pickFrom(pureElitePool.length > 0 ? pureElitePool : activePool, rng);
   }
 
   const specialtyType = normalizeDexTypeName(pickedBoss?.typeAssignment);

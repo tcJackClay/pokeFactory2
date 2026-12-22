@@ -2724,6 +2724,7 @@ describe('Combat AI, Enemy Gimmicks, Rival Diversity & Gym Leader Type Suite', (
       rivalSet.add(plan.rivalTrainerId);
 
       // All 8 Gym Leaders MUST have real specialty types (ZERO NONE-type REGION_ROGUE protagonists) and be unique
+      const gymIds = new Set<string>();
       const gymTypes = new Set<string>();
       for (let s = 0; s < 8; s++) {
         const boss = TRAINERS.find((t) => t.id === plan.bossTrainerIds[s]);
@@ -2733,10 +2734,106 @@ describe('Combat AI, Enemy Gimmicks, Rival Diversity & Gym Leader Type Suite', (
           `Gym ${s + 1} boss ${boss!.id} must have a real specialty type, got ${boss!.typeAssignment}`
         );
         assert.equal(gymTypes.has(boss!.typeAssignment), false, `Gym 1-8 must deduplicate types (${boss!.typeAssignment})`);
+        gymIds.add(boss!.id);
         gymTypes.add(boss!.typeAssignment);
+      }
+
+      // Elite Four (Stage 8..11) in Modern Rogue MUST use pure Elite Four members (no dual-tagged Gym Leaders)
+      // and NEVER repeat a trainer already fought in Gym 1..8
+      const eliteTypes = new Set<string>();
+      for (let s = 8; s < 12; s++) {
+        const elite = TRAINERS.find((t) => t.id === plan.bossTrainerIds[s]);
+        assert.ok(elite, `Elite ${s - 7} boss must exist`);
+        assert.equal(
+          elite!.classFlags.some((f) => f.startsWith('BOSS_GYM_')),
+          false,
+          `Modern Rogue Elite ${s - 7} should be a pure Elite Four member, got Gym-tagged ${elite!.id}`
+        );
+        assert.equal(gymIds.has(elite!.id), false, `Elite ${elite!.id} must not duplicate a Gym 1-8 trainer`);
+        assert.equal(eliteTypes.has(elite!.typeAssignment), false, `Elite 1-4 must deduplicate types (${elite!.typeAssignment})`);
+        eliteTypes.add(elite!.typeAssignment);
       }
     }
     assert.ok(rivalSet.size >= 8, `Expected >= 8 distinct Rivals across 25 runs, got ${rivalSet.size}`);
+
+    // Orthodox Sinnoh Gen 4: 100% regional Rival (Barry), exact E4 (Aaron -> Bertha -> Flint -> Lucian), Champion Cynthia
+    for (let i = 0; i < 10; i++) {
+      const sinnohPlan = createRunTrainerPlan({
+        seed: `SINNOH-ORTHODOX-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_SINNOH_PL',
+        starterSpeciesId: 'piplup',
+      });
+      assert.equal(sinnohPlan.rivalTrainerId, 'sinnoh_barry', 'Gen 4 Sinnoh Rival must be 100% regional (Barry)');
+      assert.deepEqual(
+        sinnohPlan.bossTrainerIds.slice(8, 13),
+        ['sinnoh_aaron', 'sinnoh_bertha', 'sinnoh_flint', 'sinnoh_lucian', 'sinnoh_cynthia'],
+        'Gen 4 Sinnoh E4 + Champion must be 100% canonical Sinnoh lineup with Bertha in slot 2'
+      );
+    }
+
+    // Orthodox Galar Gen 8: 100% regional Rival & Champion Leon, and Galar Champion Cup fallback works cleanly
+    for (let i = 0; i < 6; i++) {
+      const galarPlan = createRunTrainerPlan({
+        seed: `GALAR-ORTHODOX-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_GALAR_FULLDLC',
+        starterSpeciesId: 'scorbunny',
+      });
+      assert.ok(galarPlan.rivalTrainerId.startsWith('galar_'), `Gen 8 Rival must be Galar, got ${galarPlan.rivalTrainerId}`);
+      assert.equal(galarPlan.bossTrainerIds[12], 'galar_leon', 'Gen 8 Champion must be Leon');
+      const galarEliteIds = new Set(galarPlan.bossTrainerIds.slice(8, 12));
+      assert.equal(galarEliteIds.size, 4, 'Gen 8 E4 must contain 4 distinct Galar trainers');
+      for (const eid of galarEliteIds) {
+        assert.ok(eid.startsWith('galar_'), `Gen 8 E4 must stay 100% Galar, got ${eid}`);
+      }
+    }
+
+    // Authentic GBA Rainbow Mode (TRAINER_ORDER_RAINBOW): Gym/Elite/Champ shuffled across [0..12]
+    // with global cross-stage ID & specialty-type deduplication (and Stage 13 still persistent Rival)
+    let sawEliteOrChampInGymSlots = false;
+    let sawGymInLateSlots = false;
+    for (let i = 0; i < 30; i++) {
+      const rbPlan = createRunTrainerPlan({
+        seed: `RAINBOW-MODE-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        starterSpeciesId: 'mudkip',
+        rainbowMode: true,
+      });
+      assert.equal(rbPlan.bossTrainerIds.length, 14);
+      assert.equal(rbPlan.bossTrainerIds[13], rbPlan.rivalTrainerId, 'Rainbow Mode Stage 13 must remain Rival');
+      const rbIds = new Set<string>();
+      const rbTypes = new Set<string>();
+      for (let s = 0; s < 13; s++) {
+        const b = TRAINERS.find((t) => t.id === rbPlan.bossTrainerIds[s]);
+        assert.ok(b, `Rainbow boss at stage ${s} must exist`);
+        assert.notEqual(b!.region, 'ROGUE', 'Rainbow Mode must exclude REGION_ROGUE');
+        assert.equal(rbIds.has(b!.id), false, `Rainbow Mode must not repeat trainer ${b!.id} across 0..12`);
+        const tGroup = b!.typeAssignment && b!.typeAssignment !== 'NONE' ? b!.typeAssignment : 'NONE';
+        assert.equal(rbTypes.has(tGroup), false, `Rainbow Mode must not repeat type ${tGroup} across 0..12`);
+        rbIds.add(b!.id);
+        rbTypes.add(tGroup);
+        if (s < 8 && b!.classFlags.some((f) => f.startsWith('BOSS_ELITE_') || f === 'BOSS_CHAMP')) {
+          sawEliteOrChampInGymSlots = true;
+        }
+        if (s >= 8 && b!.classFlags.every((f) => f.startsWith('BOSS_GYM_'))) {
+          sawGymInLateSlots = true;
+        }
+      }
+    }
+    assert.ok(sawEliteOrChampInGymSlots, 'Rainbow Mode must shuffle Elite Four / Champions into stages 0..7');
+    assert.ok(sawGymInLateSlots, 'Rainbow Mode must shuffle Gym Leaders into stages 8..12');
+
+    // Orthodox Sinnoh + Rainbow Mode: shuffles all 13 distinct Sinnoh bosses (8 Gyms + 4 E4 + Cynthia)
+    const sinnohRb = createRunTrainerPlan({
+      seed: 'SINNOH-RAINBOW-1',
+      pokedexVariant: 'POKEDEX_VARIANT_SINNOH_PL',
+      starterSpeciesId: 'turtwig',
+      rainbowMode: true,
+    });
+    const sinnohRbFirst13 = new Set(sinnohRb.bossTrainerIds.slice(0, 13));
+    assert.equal(sinnohRbFirst13.size, 13, 'Sinnoh Rainbow Mode must contain 13 distinct Sinnoh bosses');
+    for (const id of sinnohRbFirst13) {
+      assert.ok(id.startsWith('sinnoh_'), `Sinnoh Rainbow Mode must stay 100% Sinnoh, got ${id}`);
+    }
 
     // ALL 115 typed Bosses across all generations must have Signature Aces matching their specialty type,
     // and Gym Leader teams must be 100% pure monotype!
@@ -3853,7 +3950,11 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       let choiceCount = 0;
       let sashCount = 0;
       for (const mon of boss.enemyTeam) {
-        assert.ok(Boolean(mon.item), `High-stage AVERAGE/BRUTAL boss mon ${mon.speciesId} must hold an item`);
+        const hasAcrobatics = mon.moves.some((m) => m.id === 'acrobatics');
+        assert.ok(
+          Boolean(mon.item) || hasAcrobatics,
+          `High-stage AVERAGE/BRUTAL boss mon ${mon.speciesId} must hold an item (unless intentional itemless Acrobatics)`
+        );
         if (mon.item === 'Leftovers') leftoversCount++;
         if (CHOICE.has(mon.item)) choiceCount++;
         if (mon.item === 'Focus Sash') sashCount++;

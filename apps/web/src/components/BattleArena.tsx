@@ -45,7 +45,12 @@ import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import { LegendaryIntroCinematic } from './LegendaryIntroCinematic';
+import {
+  resolveEligibleBossIntroTier,
+  TrainerBossIntroCinematic,
+} from './TrainerBossIntroCinematic';
 import { hasSeenLegendaryIntro, markLegendaryIntroSeen } from '../utils/legendaryIntroSeen';
+import { hasSeenBossIntro, markBossIntroSeen } from '../utils/bossIntroSeen';
 import {
   BattleActionIcon,
   EffectivenessIcon,
@@ -362,12 +367,32 @@ export function BattleArena({
     const lead = enemyTeam[0];
     if (lead) markLegendaryIntroSeen(config.aiProfileId, lead.speciesId);
   }, [showLegendaryCinematic]);
+  const eligibleBossIntroTier = resolveEligibleBossIntroTier(
+    config.kind,
+    roomType,
+    config.battleRole,
+    config.isTeamAdmin
+  );
+  const [showBossCinematic, setShowBossCinematic] = useState<boolean>(
+    () =>
+      Boolean(eligibleBossIntroTier) &&
+      enemyTeam.length > 0 &&
+      !allFainted(initialParty) &&
+      battleAudio.speedMode !== 'skip' &&
+      !hasSeenBossIntro(config.aiProfileId, config.trainerSprite, config.enemyName)
+  );
+  const bossCinematicPlayedOnMountRef = useRef(showBossCinematic);
+  useEffect(() => {
+    if (!showBossCinematic) return;
+    markBossIntroSeen(config.aiProfileId, config.trainerSprite, config.enemyName);
+  }, [showBossCinematic]);
   const [showVsBanner, setShowVsBanner] = useState(
     () =>
       !allFainted(initialParty) &&
       battleAudio.speedMode !== 'skip' &&
       config.kind === 'BOSS' &&
-      roomType !== 'LEGENDARY'
+      roomType !== 'LEGENDARY' &&
+      !eligibleBossIntroTier
   );
   const [postPartyOverride, setPostPartyOverride] = useState<RogueMonInstance[] | null>(null);
   const [replaceUid, setReplaceUid] = useState<string | null>(null);
@@ -439,6 +464,7 @@ export function BattleArena({
       setSpeedMode(next);
       if (next === 'skip') {
         setShowLegendaryCinematic(false);
+        setShowBossCinematic(false);
         setShowVsBanner(false);
         flushActiveAnimation();
       }
@@ -472,7 +498,13 @@ export function BattleArena({
   introDurationMsRef.current = introDurationMs;
 
   useEffect(() => {
-    if (battleAudio.speedMode === 'skip' || legendCinematicPlayedOnMountRef.current) return;
+    if (
+      battleAudio.speedMode === 'skip' ||
+      legendCinematicPlayedOnMountRef.current ||
+      bossCinematicPlayedOnMountRef.current
+    ) {
+      return;
+    }
     const leadCount = config.doubles ? 2 : 1;
     const hasLeadEnemyShiny = enemyTeam.slice(0, leadCount).some((e) => Boolean(e?.shiny));
     if (!hasLeadEnemyShiny) {
@@ -595,7 +627,7 @@ export function BattleArena({
 
   // Trigger golden 4-point starburst VFX + chime whenever an unseen shiny Pokemon is active on stage
   useEffect(() => {
-    if (showVsBanner) return;
+    if (showVsBanner || showLegendaryCinematic || showBossCinematic) return;
     const queue: Array<{ side: 'enemy' | 'player'; slot: number; uid: string }> = [];
     snapshot.enemyActives.forEach((m, idx) => {
       if (m && !m.fainted && m.shiny && !seenShinyUidsRef.current.has(m.uid)) {
@@ -630,7 +662,14 @@ export function BattleArena({
     return () => {
       timers.forEach((t) => window.clearTimeout(t));
     };
-  }, [snapshot.enemyActives, snapshot.playerActives, snapshot.doubles, showVsBanner]);
+  }, [
+    snapshot.enemyActives,
+    snapshot.playerActives,
+    snapshot.doubles,
+    showVsBanner,
+    showLegendaryCinematic,
+    showBossCinematic,
+  ]);
   const postBattleSyncRef = useRef<{
     outcome: Exclude<BattleOutcome, 'ONGOING'>;
     party: RogueMonInstance[];
@@ -4144,6 +4183,17 @@ export function BattleArena({
             types={enemyTeam[0].types}
             bgImage={biome.bgImage}
             onComplete={() => setShowLegendaryCinematic(false)}
+          />
+        )}
+        {!showLegendaryCinematic && showBossCinematic && eligibleBossIntroTier && enemyTeam[0] && (
+          <TrainerBossIntroCinematic
+            tier={eligibleBossIntroTier}
+            enemyName={config.enemyName}
+            trainerSprite={config.trainerSprite}
+            specialtyType={config.specialtyType}
+            enemyTeam={enemyTeam}
+            speedScale={speedMode === 2 ? 1.35 : 1}
+            onComplete={() => setShowBossCinematic(false)}
           />
         )}
         {confirmSurrenderOpen && (

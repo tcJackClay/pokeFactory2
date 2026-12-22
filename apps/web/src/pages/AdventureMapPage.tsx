@@ -1000,6 +1000,7 @@ function AdventureScreen({
           evGain: launchConfig.evGain ?? true,
           releaseOnFaint: launchConfig.releaseOnFaint,
           bagWipe: Boolean(launchConfig.bagWipe),
+          rainbowMode: Boolean(launchConfig.rainbowMode),
         },
         campaignId: launchConfig.campaignId,
         activeCharms: [],
@@ -4428,7 +4429,9 @@ function AdventureScreen({
           .slice(0, getUniqueLabMaxLocked(profile?.hubUpgrades))
       : [];
     const hasExoticLocked = lockedUniqueOffers.some((o) => o.rarity === 'EXOTIC');
+    const effectiveRainbowMode = Boolean(launchConfig.rainbowMode);
     const hasActiveRuleDeviations =
+      effectiveRainbowMode ||
       hasActiveEnemyGimmickBonus ||
       effectiveBagWipe ||
       !effectiveEvGain ||
@@ -5063,6 +5066,11 @@ function AdventureScreen({
 
                 {hasActiveRuleDeviations && (
                   <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    {effectiveRainbowMode && (
+                      <span className="rounded-full bg-gradient-to-r from-[#ec4899]/18 via-[#f59e0b]/18 to-[#06b6d4]/18 px-2 py-0.5 text-[10px] font-black text-[#c026d3] dark:text-[#f0abfc]">
+                        彩虹模式
+                      </span>
+                    )}
                     {hasActiveEnemyGimmickBonus && (
                       <span className="rounded-full bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
                         敌方机制 +30%
@@ -5451,6 +5459,36 @@ function AdventureScreen({
                         <span
                           className={`h-6 w-6 rounded-full bg-slate-50 shadow-xs transition-transform dark:bg-slate-200 ${
                             effectivePatchMode ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex min-h-10 items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
+                      <span className="text-[11px] font-black text-[var(--wf-ink)]">彩虹模式</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={effectiveRainbowMode}
+                        aria-label="彩虹模式"
+                        onClick={() => {
+                          const nextVal = !effectiveRainbowMode;
+                          setRulesFocusTip(
+                            nextVal
+                              ? '彩虹模式：馆主、四天王与冠军全混池随机打乱，整局 13 场首领属性全程不重样'
+                              : '顺序模式：按 8 道馆 → 4 天王 → 冠军的经典阶段顺序迎战'
+                          );
+                          onLaunchConfigChange({ ...launchConfig, rainbowMode: nextVal });
+                        }}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
+                          effectiveRainbowMode
+                            ? 'bg-gradient-to-r from-[#ec4899] via-[#f59e0b] to-[#06b6d4]'
+                            : 'bg-slate-400/50 dark:bg-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                            effectiveRainbowMode ? 'translate-x-5' : 'translate-x-0'
                           }`}
                         />
                       </button>

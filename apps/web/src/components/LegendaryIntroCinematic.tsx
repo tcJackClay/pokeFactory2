@@ -150,6 +150,13 @@ const SPECIES_ARCHETYPE_OVERRIDES: Record<string, LegendCinematicArchetype> = {
   tapukoko: 'area_zero_crystal',
 };
 
+export function isCanonLegendarySpecies(speciesId: string): boolean {
+  const norm = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (SPECIES_ARCHETYPE_OVERRIDES[norm]) return true;
+  const base = speciesId.toLowerCase().split('-')[0].replace(/[^a-z0-9]/g, '');
+  return Boolean(base && SPECIES_ARCHETYPE_OVERRIDES[base]);
+}
+
 export function resolveLegendArchetype(
   speciesId: string,
   types: readonly string[]

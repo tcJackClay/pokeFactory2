@@ -5351,11 +5351,13 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
   const maxFlask = getMaxFlaskCharges(profile.hubUpgrades);
   const initialHoneyBait: string | undefined = undefined;
   const schedule = createRunSchedule(runSeed);
+  const rainbowMode = Boolean(configLab?.rainbowMode);
   const trainerPlan = createRunTrainerPlan({
     seed: runSeed,
     pokedexVariant: variant.key,
     starterSpeciesId: resolvedStarterId,
     evilTeamId: evilTeam.id,
+    rainbowMode,
   });
   const legendPlan = createRunLegendaryPlan(runSeed, variant.key);
 
@@ -5408,6 +5410,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       evGain: labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
       releaseOnFaint: Boolean((configLab?.releaseOnFaint ?? true) || mergedCurses.includes('curse_release_fainted')),
       bagWipe,
+      rainbowMode,
     },
     schedule,
     campaignId: campaign.id,

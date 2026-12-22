@@ -20,6 +20,7 @@ export interface RunConfigLab {
   evGain?: boolean; // Authentic Emerald Rogue CONFIG_TOGGLE_EV_GAIN (default true)
   releaseOnFaint?: boolean; // Authentic Emerald Rogue permadeath (default true)
   bagWipe?: boolean; // Authentic Emerald Rogue CONFIG_TOGGLE_BAG_WIPE (false = Hub Bag snapshot carry-in, true = basic bag)
+  rainbowMode?: boolean; // Authentic Emerald Rogue TRAINER_ORDER_RAINBOW (Gym/E4/Champ shuffled + global unique types)
 }
 
 export interface CourierOrderState {
@@ -442,6 +443,7 @@ export interface RunLaunchConfig {
   enemyGimmicksEnabled?: boolean;
   healingFlaskMode?: boolean;
   patchMode?: boolean;
+  rainbowMode?: boolean;
   expAll: boolean;
   overLevel: boolean;
   evGain?: boolean;
