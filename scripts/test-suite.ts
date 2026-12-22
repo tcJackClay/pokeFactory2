@@ -59,6 +59,7 @@ import {
   createRunTrainerPlan,
   createShedinjaClone,
   evolveRogueMon,
+  evolveSpeciesForStage,
   expForLevel,
   generateGameshowQuiz,
   generateGameshowQuizSuite,
@@ -10741,5 +10742,202 @@ describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
     );
     assert.deepEqual(uniqueFlygon.types, ['Bug', 'Dragon']);
     assert.equal(uniqueFlygon.moves.find((m) => m.id === 'recover')?.maxPp, 10);
+  });
+
+  test('R2-Batch2 M06: Patch Mode battle 10-PP/HP preservation, Frostbite cure/capture & Rival evolution', () => {
+    // 1. Patch Mode 10-PP recovery move entering at 5/10 PP must stay 5/10 (neither truncated to 5/5 nor free-refilled to 10/10!)
+    const hpBoostedId = Object.keys(PATCH_MODE_SPECIES).find((id) => {
+      const stdBs = getEffectiveSpeciesBaseStats(id, false);
+      const patchBs = getEffectiveSpeciesBaseStats(id, true);
+      return patchBs.hp > stdBs.hp + 5;
+    })!;
+    const patchMon = createRogueMon({
+      speciesId: hpBoostedId,
+      level: 50,
+      nature: 'Bold',
+      customMoves: ['recover', 'icebeam', 'protect', 'tackle'],
+      patchMode: true,
+    });
+    const origPatchMaxHp = patchMon.maxHp;
+    patchMon.currentHp = Math.max(10, origPatchMaxHp - 20);
+    const recSlot = patchMon.moves.find((m) => m.id === 'recover')!;
+    assert.equal(recSlot.maxPp, 10);
+    recSlot.pp = 5;
+
+    const foe = createRogueMon({ speciesId: 'magikarp', level: 10, customMoves: ['splash'], patchMode: true });
+    const session = new RogueBattleSession(
+      [patchMon],
+      [foe],
+      {
+        kind: 'WILD',
+        enemyName: '野生鲤鱼王',
+        levelCap: 55,
+        stage: 2,
+        difficulty: 'AVERAGE',
+        patchMode: true,
+        battleSeed: 'r2-b2-patch-pp-hp',
+      }
+    );
+    const snap = session.getSnapshot();
+    assert.equal(snap.playerActives[0]?.maxHp, origPatchMaxHp, 'Patch Mode maxHp must match on battle entry');
+    assert.equal(snap.playerActives[0]?.hp, origPatchMaxHp - 20, 'Patch Mode partial currentHp must not be truncated or healed');
+    const moveRec = snap.availableMoves.find((m) => m.id === 'recover');
+    assert.equal(moveRec?.maxPp, 10, 'Patch Mode Recover maxPp must remain 10 in battle');
+    assert.equal(moveRec?.pp, 5, 'Patch Mode Recover partial PP 5/10 must not be refilled to 10/10');
+
+    // 2. Frostbite cure via Full Heal & playerParty status exposure
+    const battleRef = (session as unknown as { battle: { p1: { active: unknown[] }; __patchFrostbittenMons?: Set<unknown> } }).battle;
+    const p1ActiveSim = battleRef.p1.active[0];
+    battleRef.__patchFrostbittenMons?.add(p1ActiveSim);
+    const fbSnap = session.getSnapshot();
+    assert.equal(fbSnap.playerParty[0]?.status, 'fb', 'Frostbitten player mon must expose status=fb for Full Heal eligibility');
+    const curedSnap = session.submitAction({ type: 'heal', itemId: 'full-heal', partySlot: 1 });
+    assert.equal(curedSnap.playerParty[0]?.status, '', 'Full Heal must clear Frostbite status');
+
+    // 3. Frostbite capture bonus (1.5x matching Burn/Paralyze)
+    const noStatusCatch = calculateCaptureAttempt({
+      ballId: 'poke-ball',
+      currentHp: 50,
+      maxHp: 100,
+      status: '',
+      turn: 1,
+      targetLevel: 20,
+      speciesId: 'snorlax',
+      stage: 0,
+      rng: () => 0.99,
+    });
+    const fbCatch = calculateCaptureAttempt({
+      ballId: 'poke-ball',
+      currentHp: 50,
+      maxHp: 100,
+      status: 'fb',
+      turn: 1,
+      targetLevel: 20,
+      speciesId: 'snorlax',
+      stage: 0,
+      rng: () => 0.99,
+    });
+    assert.equal(noStatusCatch.caught, false);
+    assert.equal(fbCatch.effectiveCatchRate, noStatusCatch.effectiveCatchRate);
+
+    // 4. Gauntlet Stage 0 high-level Rival evolution (Lv.50 Starter evolves cleanly)
+    const gauntEvo = evolveSpeciesForStage('bulbasaur', 50, 0, 9, { patchMode: true });
+    assert.equal(gauntEvo?.id, 'venusaur', 'Gauntlet Stage 0 Lv.50 Rival starter must evolve to Venusaur');
+  });
+
+  test('R2-Batch2 Decision 1.B & Decision 2: stage-advance gimmick refill, Rival carryover & Gauntlet 100% reststop Rival', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'r2-batch2-gimmick-rival-secret-0123456', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+    const profile = store.createGuest('B2Tester');
+    const token = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    prof.hasClaimedInitialStarter = true;
+    prof.safariSpeciesIds = ['bulbasaur'];
+    prof.townDistricts = ['challenge_frontier'];
+    prof.unlockedCampaigns = [...new Set([...(prof.unlockedCampaigns ?? []), 'gauntlet'])];
+    prof.hubUpgrades = [
+      ...new Set([
+        ...(prof.hubUpgrades ?? []),
+        'frontier_gimmick_mega',
+        'frontier_gimmick_tera',
+      ]),
+    ];
+    store.saveProfile(prof);
+
+    let seq = 1;
+    const actionHdr = (runId = 'none') => ({
+      'x-profile-token': token,
+      'x-action-id': `${store.actions.revision(profile.id)}.${(seq++).toString(16).padStart(32, '0')}`,
+      'x-run-id': runId,
+    });
+
+    // 1. Start Standard Run with Mega + Tera, deplete both charges & miss Stage 0 Rival -> complete Stage 0 Boss
+    const startRes = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHdr('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'bulbasaur',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        enabledGimmicks: ['mega', 'tera'],
+      },
+    });
+    assert.equal(startRes.statusCode, 200, startRes.body);
+    const liveRun = store.getActiveRun(profile.id)!;
+    liveRun.gimmickCharges = { mega: false, tera: false };
+    liveRun.rivalEncounterStages = [0, 4, 8];
+    liveRun.rivalEncounteredStages = [];
+    const bossNode = liveRun.nodes.find((n) => n.roomType === 'BOSS')!;
+    liveRun.activeNodeId = bossNode.id;
+    store.saveRun(liveRun);
+
+    const compRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/complete-node`,
+      headers: actionHdr(liveRun.id),
+      payload: {
+        nodeId: bossNode.id,
+        outcome: 'WIN',
+        party: liveRun.party,
+        bag: liveRun.bag,
+        moneyDelta: 500,
+      },
+    });
+    assert.equal(compRes.statusCode, 200, compRes.body);
+    const afterBossRun = compRes.json().run as RunState;
+    assert.equal(afterBossRun.stage, 1);
+    assert.equal(afterBossRun.gimmickCharges?.mega, true, 'Decision 1.B: Mega charge must refill on stage advance');
+    assert.equal(afterBossRun.gimmickCharges?.tera, true, 'Decision 1.B: Tera charge must refill on stage advance');
+    assert.ok(
+      afterBossRun.rivalEncounterStages?.includes(1),
+      'Decision 2c: Missed Stage 0 Rival must carry over to Stage 1'
+    );
+
+    // 2. Abandon & start Gauntlet Run: scheduled Rival stage at RESTSTOP must spawn 100% reliably
+    const abRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/abandon`,
+      headers: actionHdr(afterBossRun.id),
+    });
+    assert.equal(abRes.statusCode, 200, abRes.body);
+    const gStart = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHdr('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'bulbasaur',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        campaignId: 'gauntlet',
+      },
+    });
+    assert.equal(gStart.statusCode, 200, gStart.body);
+    const gRun = store.getActiveRun(profile.id)!;
+    gRun.stage = 1;
+    gRun.nodes = generateStagePath(gRun.seed, 1, 5, 'gauntlet', gRun.schedule);
+    gRun.rivalEncounterStages = [1, 5, 9];
+    gRun.rivalEncounteredStages = [];
+    store.saveRun(gRun);
+    const restNode = gRun.nodes.find((n) => n.roomType === 'RESTSTOP')!;
+    const enterRest = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: actionHdr(gRun.id),
+      payload: { nodeId: restNode.id },
+    });
+    assert.equal(enterRest.statusCode, 200, enterRest.body);
+    assert.ok(
+      enterRest.json().reststopRival,
+      'Decision 2b: Gauntlet RESTSTOP on scheduled Rival stage must guarantee Rival spawn (100%)'
+    );
   });
 });

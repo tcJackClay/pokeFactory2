@@ -308,6 +308,11 @@ export function VictoryLapArena({
             <span>
               我方存活 <strong className="font-pixel-num text-[color:var(--skin-accent-strong)]">{livingCount}/{run.party.length}</strong>
             </span>
+            {(run.enabledGimmicks?.length ?? 0) > 0 && (
+              <span className="rounded-full bg-[color:var(--skin-accent)]/12 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                每场机制充能重置
+              </span>
+            )}
             {isNoHealCurse && (
               <span className="inline-flex items-center gap-0.5 text-[#be123c] dark:text-[#fda4af]">
                 <ShieldAlert className="h-3 w-3" />

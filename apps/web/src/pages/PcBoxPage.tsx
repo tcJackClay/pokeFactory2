@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReleaseButton } from '../components/ReleaseButton';
 import { PcCleanupList } from '../components/ReleaseMembers';
-import { getDexSpeciesById, getHubEvolutionOptions } from '@rogue/battle-adapter/battle';
+import { getDexSpeciesById, getEffectiveSpeciesTypes, getHubEvolutionOptions } from '@rogue/battle-adapter/battle';
 import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
   classifyPcBoxBucket,
@@ -157,17 +157,18 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             ? exoticMons
             : regularMons;
     const kw = query.trim().toLowerCase();
+    const isPatch = Boolean(profile?.patchMode);
     const list = base.filter((m) => {
       if (!kw) return true;
       const zh = getSpeciesZh(m.speciesId, m.name).toLowerCase();
       const titleZh = (m.uniqueMeta?.titleZh ?? '').toLowerCase();
-      const dex = getDexSpeciesById(m.speciesId);
+      const effTypes = getEffectiveSpeciesTypes(m.speciesId, isPatch);
       return (
         zh.includes(kw) ||
         titleZh.includes(kw) ||
         m.speciesId.includes(kw) ||
         getNatureZh(m.nature).includes(kw) ||
-        (dex?.types ?? []).some((t) => getTypeZh(t).includes(kw) || t.toLowerCase().includes(kw))
+        effTypes.some((t) => getTypeZh(t).includes(kw) || t.toLowerCase().includes(kw))
       );
     });
     const sorted = [...list];
@@ -179,7 +180,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
       sorted.reverse();
     }
     return sorted;
-  }, [boxTab, legendMons, regularMons, uniqueMons, exoticMons, query, sortMode]);
+  }, [boxTab, legendMons, regularMons, uniqueMons, exoticMons, query, sortMode, profile?.patchMode]);
 
   const starterRecord =
     (preferredStarterUid && storedMons.find((m) => m.uid === preferredStarterUid)) ||
@@ -233,7 +234,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           <button
             type="button"
             onClick={onGoAdventure}
-            className="wf-btn wf-btn-gold h-8 shrink-0 !rounded-xl px-3 text-xs"
+            className="wf-btn wf-btn-gold h-9 shrink-0 !rounded-xl px-3 text-xs"
           >
             出发 →
           </button>
@@ -273,7 +274,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               setSortMode((m) => (m === 'recent' ? 'iv' : m === 'iv' ? 'shiny' : 'recent'));
               setPage(1);
             }}
-            className="wf-btn wf-btn-slate h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+            className="wf-btn wf-btn-slate h-9 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
           >
             {sortMode === 'recent' ? '最新' : sortMode === 'iv' ? '高个体' : '闪光'}
           </button>
@@ -292,7 +293,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                       ? { label: '异域仓', used: bucketCounts.exotic, cap: PC_BOX_EXOTIC_CAPACITY }
                       : { label: '传说仓', used: bucketCounts.legend, cap: PC_BOX_LEGEND_CAPACITY };
               return (
-                <span className={cur.used >= cur.cap ? 'text-rose-500' : ''}>
+                <span className={cur.used >= cur.cap ? 'text-rose-600 dark:text-rose-400' : ''}>
                   {cur.label} {cur.used}/{cur.cap}
                 </span>
               );
@@ -467,7 +468,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                     type="button"
                     disabled={safePage <= 1}
                     onClick={() => goToPage(Math.max(1, safePage - 1))}
-                    className="wf-btn wf-btn-slate h-8 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
+                    className="wf-btn wf-btn-slate h-9 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
                   >
                     ‹ 上一页
                   </button>
@@ -477,7 +478,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                         aria-label="选择页码"
                         value={safePage}
                         onChange={(e) => goToPage(Number(e.target.value) || 1)}
-                        className="font-pixel-num rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1 text-[11px] font-black text-[var(--wf-ink)] outline-none"
+                        className="font-pixel-num h-9 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-black text-[var(--wf-ink)] outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]"
                       >
                         {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
                           <option key={p} value={p}>
@@ -495,7 +496,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                     type="button"
                     disabled={safePage >= totalPages}
                     onClick={() => goToPage(Math.min(totalPages, safePage + 1))}
-                    className="wf-btn wf-btn-slate h-8 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
+                    className="wf-btn wf-btn-slate h-9 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
                   >
                     下一页 ›
                   </button>

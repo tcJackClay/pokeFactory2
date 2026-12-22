@@ -258,6 +258,7 @@ function AdventureScreen({
   const [reststopRandomanOpen, setReststopRandomanOpen] = useState(false);
   const [reststopRandomanBusy, setReststopRandomanBusy] = useState(false);
   const [reststopRivalBattle, setReststopRivalBattle] = useState(false);
+  const [reststopRivalRetryCount, setReststopRivalRetryCount] = useState(0);
   const [encounterConfirmed, setEncounterConfirmed] = useState(false);
   const [battleSimWager, setBattleSimWager] = useState<'money' | 'held_item' | 'iv_boost'>('held_item');
   const [battleSimTargetMonUid, setBattleSimTargetMonUid] = useState<string>('');
@@ -298,6 +299,7 @@ function AdventureScreen({
     setCryPlayNotice(null);
     setCryPlaying(false);
     setReststopRivalBattle(false);
+    setReststopRivalRetryCount(0);
     if (run && activeNodeData?.node.roomType === 'BATTLE_SIM') {
       const locked = run.battleSimStateByNode?.[activeNodeData.node.id];
       if (locked?.lockedWager) {
@@ -2476,7 +2478,10 @@ function AdventureScreen({
             caughtSpeciesIds: profile?.safariSpeciesIds,
             overLevel: Boolean(run.configLab?.overLevel),
             evGain: run.configLab?.evGain ?? true,
-            doubles: reststopRival.doubles,
+            doubles:
+              run.battleFormat === 'DOUBLES' &&
+              run.party.filter((m) => m.currentHp > 0).length >= 2 &&
+              reststopRival.enemyTeam.length >= 2,
             releaseFainted: Boolean(run.configLab?.releaseOnFaint),
             maxPartySize: getMaxPartySize(run.activeCurses),
             trainerSprite: reststopRival.trainerSprite,
@@ -2495,7 +2500,7 @@ function AdventureScreen({
             wildCaptureBonusMult: run.wildCaptureBonusMult,
             cardExpMult: run.cardExpMult,
             trainerBountyMult: run.cardBountyMult,
-            battleSeed: `${run.seed}-${activeNodeData.node.id}-${reststopRival.id}`,
+            battleSeed: `${run.seed}-${activeNodeData.node.id}-${reststopRival.id}-a${reststopRivalRetryCount}`,
             expAll: run.configLab?.expAll ?? true,
             patchMode: Boolean(run.patchMode),
           }}
@@ -2522,6 +2527,9 @@ function AdventureScreen({
               setFallenNotice(syncRes.releasedMons);
             }
             setReststopRivalBattle(false);
+            if (result.outcome === 'LOSE') {
+              setReststopRivalRetryCount((n) => n + 1);
+            }
             if (result.outcome === 'WIN') {
               setActiveNodeData((prev) => (prev ? { ...prev, reststopRival: undefined } : prev));
               battleAudio.playHeal();

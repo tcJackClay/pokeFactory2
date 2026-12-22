@@ -108,7 +108,7 @@ export function ReleaseButton({
       {review && available && createPortal(
         <dialog
           ref={dialog} aria-labelledby={id} aria-describedby={id + '-warning'} aria-modal="true"
-          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-[var(--wf-ink)] backdrop:bg-slate-950/60"
+          className="wf-release-dialog"
           onCancel={event => { event.preventDefault(); event.stopPropagation(); dismiss(); }}
           onClick={event => event.stopPropagation()}
           onPointerDownCapture={event => {

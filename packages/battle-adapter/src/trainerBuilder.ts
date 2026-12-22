@@ -908,11 +908,15 @@ export function evolveSpeciesForStage(
   baseSpeciesId: string,
   targetLevel: number,
   stage: number,
-  genLimit?: number
+  genLimit?: number,
+  opts?: { patchMode?: boolean; rng?: () => number }
 ): Species | null {
   let cur = Dex.species.get(baseSpeciesId);
   if (!cur.exists) return null;
-  const maxSteps = stage <= 1 ? 0 : stage <= 4 ? 1 : 2;
+  // Allow high-level starts (e.g. Gauntlet Stage 0 Lv.50) to evolve by level instead of forcing stage <= 1 => 0 steps
+  const levelSteps = targetLevel >= 36 ? 2 : targetLevel >= 28 ? 1 : 0;
+  const stageSteps = stage <= 1 ? 0 : stage <= 4 ? 1 : 2;
+  const maxSteps = Math.max(stageSteps, levelSteps);
   let steps = 0;
 
   while (steps < maxSteps && cur.evos && cur.evos.length > 0) {
@@ -920,8 +924,17 @@ export function evolveSpeciesForStage(
       .map((name) => Dex.species.get(name))
       .filter((s) => s.exists && isSimBattleSpecies(s.id) && !s.isNonstandard && (!genLimit || s.gen <= genLimit));
     if (candidates.length === 0) break;
-    const next = candidates[0];
-    const reqLevel = next.evoLevel ?? (steps === 0 ? 18 : 36);
+    const next =
+      candidates.length > 1 && opts?.rng
+        ? candidates[Math.min(candidates.length - 1, Math.floor(opts.rng() * candidates.length))]
+        : candidates[0];
+    let patchEvoLevel: number | undefined;
+    if (opts?.patchMode) {
+      const patchSp = getRawPatchModeSpecies(cur.id);
+      const matched = patchSp?.ev?.find((e) => e.to === next.id && typeof e.lvl === 'number');
+      if (matched?.lvl) patchEvoLevel = matched.lvl;
+    }
+    const reqLevel = patchEvoLevel ?? next.evoLevel ?? (steps === 0 ? 18 : 36);
     if (targetLevel >= reqLevel || stage >= (steps === 0 ? 3 : 6)) {
       cur = next;
       steps += 1;
@@ -1545,7 +1558,12 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     if (params.rivalBaseSpeciesIds && params.rivalBaseSpeciesIds.length > 0) {
       const evolved = params.rivalBaseSpeciesIds
         .slice(0, teamSize)
-        .map((baseId) => evolveSpeciesForStage(baseId, baseLvl, params.stage, variant.genLimit))
+        .map((baseId) =>
+          evolveSpeciesForStage(baseId, baseLvl, params.stage, variant.genLimit, {
+            patchMode: Boolean(params.patchMode),
+            rng,
+          })
+        )
         .filter((s): s is Species => Boolean(s));
       speciesList = evolved;
     }
@@ -1720,7 +1738,10 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   const baseBossLevel = Math.max(5, bossAceLevel - 1);
   const sigBaseId = pickedBoss ? BOSS_SIGNATURE_ACE_MAP[pickedBoss.id] : undefined;
   if (sigBaseId) {
-    const evolvedAce = evolveSpeciesForStage(sigBaseId, bossAceLevel, params.stage, variant.genLimit);
+    const evolvedAce = evolveSpeciesForStage(sigBaseId, bossAceLevel, params.stage, variant.genLimit, {
+      patchMode: Boolean(params.patchMode),
+      rng,
+    });
     if (evolvedAce && isSimBattleSpecies(evolvedAce.id)) {
       const existingIdx = speciesList.findIndex((s) => s.id === evolvedAce.id);
       if (existingIdx >= 0) {

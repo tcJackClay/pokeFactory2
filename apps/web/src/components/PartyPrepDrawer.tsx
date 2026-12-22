@@ -1036,18 +1036,30 @@ export function PartyPrepDrawer({
                         : gId === 'dynamax'
                           ? 'bg-rose-500/15 ring-1.5 ring-rose-500/80'
                           : 'bg-sky-500/15 ring-1.5 ring-sky-500/80';
+                  const hintText = isCharged
+                    ? `${nameZh}：已充能就绪`
+                    : `${nameZh}：本关能量已用，过关后自动回满或使用星愿充能核立即恢复`;
                   return (
-                    <span
+                    <button
                       key={gId}
-                      title={isCharged ? `${nameZh} · 可用` : `${nameZh} · 无能量`}
-                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition ${
+                      type="button"
+                      title={hintText}
+                      aria-label={hintText}
+                      onClick={() => setMsg({ tone: isCharged ? 'ok' : 'err', text: hintText })}
+                      className={`relative inline-flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 ${
                         isCharged
                           ? glowCls
-                          : 'bg-[var(--wf-seg-bg)] opacity-35 grayscale ring-1 ring-slate-400/30'
+                          : 'bg-[var(--wf-seg-bg)] opacity-45 grayscale ring-1 ring-slate-400/35'
                       }`}
                     >
                       <GimmickIcon kind={gId} className="h-3.5 w-3.5" />
-                    </span>
+                      {!isCharged && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[var(--wf-bg-card)] bg-rose-500"
+                        />
+                      )}
+                    </button>
                   );
                 })}
                 {hasDepletedGimmick && gimmickChargeQty > 0 && !onResumeContest && (

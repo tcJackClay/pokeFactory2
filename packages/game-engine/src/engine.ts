@@ -641,15 +641,18 @@ function recordSafariIndividual(
         targetSpeciesId = baseDex.id;
         targetDexNum = baseDex.num;
         targetName = baseDex.name;
-        // Preserve matching ability slot (0 / 1 / H) across devolution
+        // Preserve matching ability slot (0 / 1 / H) across devolution (respecting Patch Mode abilities)
         if (!effectiveIsUnique && origDex) {
+          const isPatch = Boolean(profile.patchMode);
+          const origAbilities = getEffectiveSpeciesAbilities(origDex.id, isPatch) as Record<string, string | undefined>;
+          const baseAbilities = getEffectiveSpeciesAbilities(baseDex.id, isPatch) as Record<string, string | undefined>;
           const origSlot = (['0', '1', 'H', 'S'] as const).find(
-            (k) => origDex.abilities[k] && origDex.abilities[k] === mon.ability
+            (k) => (origAbilities[k] ?? origDex.abilities[k]) === mon.ability
           );
-          if (origSlot && baseDex.abilities[origSlot]) {
-            targetAbility = baseDex.abilities[origSlot];
-          } else if (baseDex.abilities['0']) {
-            targetAbility = baseDex.abilities['0'];
+          if (origSlot && (baseAbilities[origSlot] ?? baseDex.abilities[origSlot])) {
+            targetAbility = (baseAbilities[origSlot] ?? baseDex.abilities[origSlot])!;
+          } else if (baseAbilities['0'] ?? baseDex.abilities['0']) {
+            targetAbility = (baseAbilities['0'] ?? baseDex.abilities['0'])!;
           }
         }
         if (!profile.safariSpeciesIds.includes(targetSpeciesId)) {
@@ -2589,7 +2592,8 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
             m.speciesId = nextSp.id;
             m.dexNum = nextSp.num;
             m.name = nextSp.name;
-            m.ability = m.uniqueMeta?.exoticAbility || nextSp.abilities['0'] || m.ability;
+            const nextAbs = getEffectiveSpeciesAbilities(nextSp.id, Boolean(profile.patchMode));
+            m.ability = m.uniqueMeta?.exoticAbility || nextAbs['0'] || nextSp.abilities['0'] || m.ability;
             syncProfilePreferredPointerAfterFormChange(profile, m, prevSpeciesId);
           }
         }
@@ -2649,7 +2653,8 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
         target.speciesId = syncedSp.id;
         target.dexNum = syncedSp.num;
         target.name = syncedSp.name;
-        target.ability = target.uniqueMeta?.exoticAbility || syncedSp.abilities['0'] || target.ability;
+        const syncedAbs = getEffectiveSpeciesAbilities(syncedSp.id, Boolean(profile.patchMode));
+        target.ability = target.uniqueMeta?.exoticAbility || syncedAbs['0'] || syncedSp.abilities['0'] || target.ability;
         syncProfilePreferredPointerAfterFormChange(profile, target, prevSpeciesId);
       }
     }
@@ -2683,7 +2688,8 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemKey: string } }>(
       if (target.speciesId === 'terapagos' || target.speciesId.startsWith('ogerpon')) {
         return reply.code(400).send({ error: `${monZh} 的太晶属性由形态锁定，无法使用太晶碎块更改` });
       }
-      const effectiveTera = target.teraType || sp?.types?.[0] || 'Normal';
+      const effectiveTera =
+        target.teraType || getEffectiveSpeciesTypes(target.speciesId, Boolean(profile.patchMode))[0] || sp?.types?.[0] || 'Normal';
       if (effectiveTera === teraShard.type) {
         return reply.code(400).send({ error: `${monZh} 当前太晶属性已经是${getTypeZh(teraShard.type)}` });
       }
@@ -2794,7 +2800,7 @@ protectedPost<{ Params: { id: string }; Body: { monUid: string; formItemId: stri
     if (target.uniqueMeta) {
       tempMon.uniqueMeta = sanitizeUniqueMeta(target.uniqueMeta);
     }
-    if (!changeRogueMonForm(tempMon, nextFormId)) {
+    if (!changeRogueMonForm(tempMon, nextFormId, isPatch)) {
       return reply.code(400).send({ error: '形态切换失败' });
     }
 
@@ -3546,8 +3552,10 @@ protectedPost<{
   }
 
   // Balanced Safari catch probability: species base × ball mult × throw accuracy × Safari Radar (+15%) + Razz Berry (+12%)
-  const dex = getDexSpeciesById(target.speciesId);
-  const baseRate = target.isLegendary ? 10 : (dex?.bst ?? 400) >= 520 ? 20 : 34;
+  const effBaseStats = getEffectiveSpeciesBaseStats(target.speciesId, Boolean(profile.patchMode));
+  const effBst =
+    effBaseStats.hp + effBaseStats.atk + effBaseStats.def + effBaseStats.spa + effBaseStats.spd + effBaseStats.spe;
+  const baseRate = target.isLegendary ? 10 : effBst >= 520 ? 20 : 34;
   const accMult = (accuracy === 'excellent' ? 1.55 : accuracy === 'great' ? 1.25 : 1.0) * curveMult;
   const radarMult = hasSafariRadar(profile.hubUpgrades) ? 1.15 : 1.0;
   const calmed = overworld.berryCalmedUids.includes(target.uid);
@@ -3898,19 +3906,18 @@ const VALID_BAG_HEAL_IDS = new Set<string>([
 function syncRunGimmickChargesAfterBattle(
   run: RunState,
   incomingCharges: GimmickChargeMap | undefined,
-  prevChargeQty: number,
-  nextChargeQty: number
+  _prevChargeQty: number,
+  _nextChargeQty: number
 ) {
   const enabled = run.enabledGimmicks ?? [];
   if (enabled.length === 0) return;
   if (!incomingCharges || typeof incomingCharges !== 'object') return;
-  const usedInBattleCharges = Math.max(0, prevChargeQty - nextChargeQty);
   const nextMap: GimmickChargeMap = {};
   for (const g of enabled) {
     const prevReady = run.gimmickCharges?.[g] !== false;
     const incomingReady = incomingCharges[g] !== false;
-    // A depleted gimmick (false) can ONLY become charged (true) if the player actually spent a gimmick-charge item in battle!
-    nextMap[g] = incomingReady ? (prevReady || usedInBattleCharges > 0) : false;
+    // Star Wish Core is field-only; a depleted gimmick (false) stays depleted until stage advance or out-of-battle recharge
+    nextMap[g] = prevReady ? incomingReady : false;
   }
   run.gimmickCharges = nextMap;
 }
@@ -4180,6 +4187,11 @@ function shouldReststopSpawnRival(run: RunState, node: AdventureNode): boolean {
   const isScheduledRivalStage =
     rivalStages.includes(run.stage) && !encounteredStages.includes(run.stage);
   if (!isScheduledRivalStage) return false;
+  // In Gauntlet (or any stage with 0 ROUTE nodes), guarantee 100% Rival spawn at RESTSTOP so Rival is never skipped
+  const hasAnyRouteInStage = run.nodes.some((n) => n.roomType === 'ROUTE');
+  if (run.campaignId === 'gauntlet' || !hasAnyRouteInStage) {
+    return true;
+  }
   const nodeSeed = getStaticNodeSeed(run, node);
   // Deterministic 50% roll per RESTSTOP node during a scheduled Rival stage (shares 3-4 run budget with ROUTE)
   return hashSeed(`${nodeSeed}-reststop-rival-roll`) % 2 === 0;
@@ -4262,22 +4274,33 @@ function shouldRouteSpawnGatekeeper(run: RunState, node: AdventureNode): boolean
   if (!isScheduledRivalStage) return false;
   if (node.depth >= 1) return true;
 
-  // Full downstream BFS: prefer spawning Rival at depth >= 1 when ANY reachable downstream node is a ROUTE
+  // All-paths downstream check: defer from depth === 0 ONLY if EVERY path forward from this node guarantees a downstream ROUTE
   const nodeById = new Map(run.nodes.map((n) => [n.id, n]));
-  const visitedIds = new Set<string>([node.id]);
-  const bfsQueue: string[] = [...node.nextIds];
-  while (bfsQueue.length > 0) {
-    const nid = bfsQueue.shift()!;
-    if (visitedIds.has(nid)) continue;
-    visitedIds.add(nid);
-    const nextNode = nodeById.get(nid);
-    if (!nextNode) continue;
-    if (nextNode.roomType === 'ROUTE') {
+  const memo = new Map<string, boolean>();
+  const allPathsContainRoute = (id: string, visiting: Set<string>): boolean => {
+    if (memo.has(id)) return memo.get(id)!;
+    if (visiting.has(id)) return false;
+    const cur = nodeById.get(id);
+    if (!cur) return false;
+    if (cur.roomType === 'ROUTE') {
+      memo.set(id, true);
+      return true;
+    }
+    if (!cur.nextIds || cur.nextIds.length === 0) {
+      memo.set(id, false);
       return false;
     }
-    for (const childId of nextNode.nextIds) {
-      if (!visitedIds.has(childId)) bfsQueue.push(childId);
-    }
+    visiting.add(id);
+    const res = cur.nextIds.every((cid) => allPathsContainRoute(cid, visiting));
+    visiting.delete(id);
+    memo.set(id, res);
+    return res;
+  };
+  if (
+    node.nextIds.length > 0 &&
+    node.nextIds.every((cid) => allPathsContainRoute(cid, new Set([node.id])))
+  ) {
+    return false;
   }
   return true;
 }
@@ -6754,7 +6777,9 @@ app.post<{ Params: { profileId: string } }>(
     if (!run.healingFlaskEnabled) {
       return reply.code(400).send({ error: '尚未解锁疗伤水壶（请先在城镇「树果田」升级解锁）' });
     }
-    const charges = run.flaskCharges ?? 3;
+    const profileForFlask = store.get(req.params.profileId);
+    const defaultFlaskMax = getMaxFlaskCharges(profileForFlask?.hubUpgrades);
+    const charges = run.flaskCharges ?? defaultFlaskMax;
     if (charges <= 0) {
       return reply.code(400).send({ error: '疗伤水壶已空，前往培育/综合休息站自动补充' });
     }
@@ -6766,7 +6791,7 @@ app.post<{ Params: { profileId: string } }>(
       return reply.code(400).send({ error: '存活队友均已处于满状态' });
     }
     run.flaskCharges = charges - 1;
-    run.flaskMaxCharges = run.flaskMaxCharges ?? 3;
+    run.flaskMaxCharges = run.flaskMaxCharges ?? defaultFlaskMax;
     run.party = run.party.map((m) =>
       m.currentHp > 0
         ? {
@@ -9139,8 +9164,28 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
         pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
       } else {
+        const prevStage = run.stage;
         const prevCap = run.levelCap;
         run.stage += 1;
+        // Decision 1.B: Automatically refill all enabled battle gimmick charges on stage advancement!
+        if (run.enabledGimmicks && run.enabledGimmicks.length > 0) {
+          const refilledCharges: GimmickChargeMap = {};
+          for (const g of run.enabledGimmicks) {
+            refilledCharges[g] = true;
+          }
+          run.gimmickCharges = refilledCharges;
+        }
+        // Decision 2c: Carry over any missed scheduled Rival encounter to the next stage (up to Stage 11)
+        const scheduledRivalStages = run.rivalEncounterStages ?? [];
+        const metRivalStages = run.rivalEncounteredStages ?? [];
+        if (
+          scheduledRivalStages.includes(prevStage) &&
+          !metRivalStages.includes(prevStage) &&
+          run.stage <= 11 &&
+          !scheduledRivalStages.includes(run.stage)
+        ) {
+          run.rivalEncounterStages = [...scheduledRivalStages, run.stage].sort((a, b) => a - b);
+        }
         // Preserve higher cap in high-start campaigns like Gauntlet (starter Lv.50 -> cap never drops 55 -> 25!)
         const stageCap = getLevelCapForStage(run.stage);
         run.levelCap = run.campaignId === 'gauntlet' ? Math.max(stageCap, prevCap + 4) : stageCap;
@@ -9383,7 +9428,7 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (nextSpeciesId === curFormToken) {
         return reply.code(400).send({ error: `${getSpeciesZh(targetMon.speciesId, targetMon.name)} 当前已处于目标形态` });
       }
-      if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId)) {
+      if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId, Boolean(run.patchMode))) {
         return reply.code(400).send({ error: '形态切换失败' });
       }
       stampPartyBst(run.party);

@@ -16,6 +16,7 @@ const STATUS_ZH: Record<string, { label: string; cls: string }> = {
   tox: { label: '剧毒', cls: 'bg-fuchsia-600/90 text-white' },
   slp: { label: '睡眠', cls: 'bg-slate-500/90 text-white' },
   frz: { label: '冰冻', cls: 'bg-sky-500/90 text-white' },
+  fb: { label: '冻伤', cls: 'bg-cyan-500/90 text-white' },
 };
 
 function hpFillClass(hp: number, maxHp: number): string {
@@ -195,10 +196,12 @@ export function BattleHudPlate({
         <div className="flex shrink-0 items-center gap-1">
           {mon.isRevised && (
             <span
-              className="rounded bg-violet-500/25 px-1 py-[1px] text-[7.5px] font-black leading-none text-violet-200"
+              className={`rounded bg-violet-500/25 font-black leading-none text-violet-200 ${
+                doublesSlim ? 'px-0.5 py-[1px] text-[7px]' : 'px-1 py-[1px] text-[7.5px]'
+              }`}
               title="补丁模式改版物种"
             >
-              补丁
+              {doublesSlim ? '补' : '补丁'}
             </span>
           )}
           <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">

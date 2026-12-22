@@ -1177,7 +1177,11 @@ export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[
   return edges;
 }
 
-export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: string): boolean {
+export function changeRogueMonForm(
+  mon: RogueMonInstance,
+  targetSpeciesId: string,
+  patchMode = false
+): boolean {
   if (mon.currentHp <= 0) return false;
   const wantPowerConstruct = targetSpeciesId.endsWith(':pc');
   const rawTargetId = wantPowerConstruct ? targetSpeciesId.slice(0, -3) : targetSpeciesId;
@@ -1185,39 +1189,40 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
   if (!target.exists || !isSimBattleSpecies(target.id)) return false;
 
   const prevSpecies = Dex.species.get(mon.speciesId);
-  const prevAbilityCount = prevSpecies.exists
-    ? new Set(
-        (['0', '1', 'H'] as const)
-          .map((k) => prevSpecies.abilities[k])
-          .filter(Boolean)
-      ).size
+  const prevAbilities = prevSpecies.exists ? getEffectiveSpeciesAbilities(prevSpecies.id, patchMode) : null;
+  const prevAbilityCount = prevAbilities
+    ? new Set((['0', '1', 'H'] as const).map((k) => prevAbilities[k]).filter(Boolean)).size
     : 0;
   let savedSlot: '0' | '1' | 'H' | undefined = mon.abilitySlot;
-  if (prevSpecies.exists && (prevAbilityCount > 1 || !savedSlot)) {
+  if (prevAbilities && (prevAbilityCount > 1 || !savedSlot)) {
     const matched = (['0', '1', 'H'] as const).find(
-      (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
+      (k) => prevAbilities[k] && prevAbilities[k] === mon.ability
     );
     if (matched) savedSlot = matched;
   }
 
+  const targetBaseStats = getEffectiveSpeciesBaseStats(target.id, patchMode);
+  const targetTypes = getEffectiveSpeciesTypes(target.id, patchMode);
+  const targetAbilities = getEffectiveSpeciesAbilities(target.id, patchMode);
+
   const oldMaxHp = mon.maxHp;
-  const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+  const newMaxHp = calcMaxHp(targetBaseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
   mon.speciesId = target.id;
   mon.dexNum = target.num;
   mon.name = target.name;
-  mon.types = [...target.types];
+  mon.types = [...targetTypes];
   if (mon.uniqueMeta?.exoticAbility) {
     mon.ability = mon.uniqueMeta.exoticAbility;
   } else if (target.id === 'zygarde' || target.id === 'zygarde10') {
-    mon.ability = wantPowerConstruct ? 'Power Construct' : (target.abilities[0] || 'Aura Break');
+    mon.ability = wantPowerConstruct ? 'Power Construct' : (targetAbilities[0] || 'Aura Break');
     mon.abilitySlot = wantPowerConstruct ? undefined : '0';
   } else {
     if (savedSlot) mon.abilitySlot = savedSlot;
     mon.ability =
-      (savedSlot && target.abilities[savedSlot]) || target.abilities[0] || mon.ability;
+      (savedSlot && targetAbilities[savedSlot]) || targetAbilities[0] || mon.ability;
   }
   mon.maxHp = newMaxHp;
-  mon.bst = getEffectiveSpeciesBst(mon.speciesId, mon.item, mon.ability);
+  mon.bst = getEffectiveSpeciesBst(mon.speciesId, mon.item, mon.ability, patchMode);
   if (mon.currentHp > 0) {
     const ratio = oldMaxHp > 0 ? mon.currentHp / oldMaxHp : 1;
     mon.currentHp = Math.max(1, Math.min(newMaxHp, Math.round(newMaxHp * ratio)));
@@ -1267,7 +1272,7 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
     const sigMove = grp.moveByForm[target.id];
     const existingSigIdx = mon.moves.findIndex((m) => allSigMoves.has(m.id));
     if (sigMove) {
-      const slot = makeMoveSlot(sigMove);
+      const slot = makeMoveSlot(sigMove, patchMode);
       if (slot && !mon.moves.some((m) => m.id === sigMove)) {
         if (existingSigIdx >= 0) {
           mon.moves[existingSigIdx] = slot;

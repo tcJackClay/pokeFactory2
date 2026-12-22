@@ -1,5 +1,6 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { getMoveDescZh } from '@rogue/assets/client';
+import { getRawPatchModeSpecies } from '@rogue/assets/patch-mode';
 
 const LEGENDARY_PARADOX_IDS = new Set<string>([
   'walkingwake',
@@ -153,14 +154,54 @@ export function getDexSpeciesById(id: string): DexSpeciesSummary | null {
  * (Mega Evolution via held Mega Stone, ability-gated transformations like Wishiwashi Schooling,
  * or unconditional battle forms like Terapagos-Terastal).
  */
+export function getEffectiveDexTypes(speciesId: string, patchMode?: boolean): string[] {
+  const sp = Dex.species.get(speciesId);
+  if (patchMode) {
+    const patch = getRawPatchModeSpecies(sp.exists ? sp.id : speciesId);
+    if (patch?.t && patch.t.length > 0) return [...patch.t];
+  }
+  return sp.exists ? [...sp.types] : ['Normal'];
+}
+
+export function getEffectiveDexAbilities(
+  speciesId: string,
+  patchMode?: boolean
+): { 0: string; 1?: string; H?: string } {
+  const sp = Dex.species.get(speciesId);
+  const fallback = (sp.exists ? sp.abilities : { 0: 'Static' }) as { 0: string; 1?: string; H?: string };
+  if (patchMode) {
+    const patch = getRawPatchModeSpecies(sp.exists ? sp.id : speciesId);
+    if (patch?.ab && patch.ab.length > 0) {
+      const slot0 = patch.ab[0] || fallback[0] || 'Static';
+      const slot1 = patch.ab[1] && patch.ab[1] !== slot0 ? patch.ab[1] : undefined;
+      const hidden = patch.ab[2] || undefined;
+      const out: { 0: string; 1?: string; H?: string } = { 0: slot0 };
+      if (slot1) out[1] = slot1;
+      if (hidden) out.H = hidden;
+      return out;
+    }
+  }
+  return fallback;
+}
+
 export function getEffectiveSpeciesBst(
   speciesId: string,
   heldItem?: string,
-  ability?: string
+  ability?: string,
+  patchMode?: boolean
 ): number {
   const sp = Dex.species.get(speciesId);
   if (!sp.exists) return 0;
-  let maxBst = sp.bst;
+  const bstFor = (s: Species): number => {
+    if (patchMode) {
+      const patch = getRawPatchModeSpecies(s.id);
+      if (patch?.bs && patch.bs.length === 6) {
+        return patch.bs[0] + patch.bs[1] + patch.bs[2] + patch.bs[3] + patch.bs[4] + patch.bs[5];
+      }
+    }
+    return s.bst;
+  };
+  let maxBst = bstFor(sp);
 
   const itemObj = heldItem ? Dex.items.get(heldItem) : null;
   const normItem = itemObj?.exists ? itemObj.name : '';

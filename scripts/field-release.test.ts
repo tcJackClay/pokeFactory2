@@ -160,3 +160,22 @@ test('C03 V13 a party release compares the balance captured before sending', () 
   assert(apply(1100));
   for (const amount of [1099, 1101, 1833, NaN, undefined]) assert(!apply(amount));
 });
+
+test('R2-M08 buy-once permanent rare held item stays at stock 1 on PC release receipt', () => {
+  const profile = {
+    money: 5000,
+    safariMons: [{ uid: 'zard1', item: 'Charizardite X' }, { uid: 'pika1' }],
+    hubBag: { heldItems: { charizarditex: 1, leftovers: 2 }, evoItems: {} },
+  } as unknown as PlayerProfile;
+  const check = checkPcRelease(profile, ['zard1'], 0, profile.safariMons![0]);
+  const next = structuredClone(profile);
+  next.safariMons!.shift();
+  // Permanent rare held item stays at 1 (never increments to 2)
+  assert(check({ profile: next, returnedItem: 'Charizardite X' }));
+  const inflated = structuredClone(next);
+  inflated.hubBag!.heldItems.charizarditex = 2;
+  assert(!check({ profile: inflated, returnedItem: 'Charizardite X' }));
+  const depleted = structuredClone(next);
+  depleted.hubBag!.heldItems.charizarditex = 0;
+  assert(!check({ profile: depleted, returnedItem: 'Charizardite X' }));
+});

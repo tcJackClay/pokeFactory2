@@ -666,7 +666,7 @@ export function TownPage({
                   <span
                     className={`font-pixel-num shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
                       isMaxed
-                        ? 'bg-emerald-500/15 text-emerald-600'
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                     }`}
                   >
@@ -678,7 +678,7 @@ export function TownPage({
                 {item.descZh}
               </p>
               {missingPrereq && (
-                <p className="mt-0.5 text-[10px] font-bold text-[#e0760c]">
+                <p className="mt-0.5 text-[10px] font-bold text-[#c2410c] dark:text-[#fbbf24]">
                   需先升级「{missingPrereq.nameZh}」
                 </p>
               )}
@@ -746,25 +746,28 @@ export function TownPage({
 
     if (dist.id === 'berry_field') {
       return (
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2.5 text-[11px] font-black">
-          <span className="inline-flex items-center gap-1.5 text-[var(--wf-ink-muted)]">
-            <ItemSprite itemKey="sitrusberry" className="h-4.5 w-4.5" />
-            <span className="font-pixel-num">
-              {pendingBerryHarvest > 0
-                ? `树果仓 ${hubBerries} · ${berryYieldPerRound}/轮`
-                : '暂无待收树果'}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-black">
+            <span className="inline-flex items-center gap-1.5 text-[var(--wf-ink-muted)]">
+              <ItemSprite itemKey="sitrusberry" className="h-4.5 w-4.5" />
+              <span className="font-pixel-num">
+                {pendingBerryHarvest > 0
+                  ? `树果仓 ${hubBerries} · ${berryYieldPerRound}/轮`
+                  : '暂无待收树果'}
+              </span>
             </span>
-          </span>
-          <button
-            type="button"
-            disabled={pendingBerryHarvest <= 0 || Boolean(busyKey)}
-            onClick={handleHarvestBerries}
-            className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-              pendingBerryHarvest > 0 ? 'wf-btn-emerald' : 'wf-btn-slate'
-            }`}
-          >
-            {busyKey === 'berry:harvest' ? '采摘中…' : '一键全收'}
-          </button>
+            <button
+              type="button"
+              disabled={pendingBerryHarvest <= 0 || Boolean(busyKey)}
+              onClick={handleHarvestBerries}
+              className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                pendingBerryHarvest > 0 ? 'wf-btn-emerald' : 'wf-btn-slate'
+              }`}
+            >
+              {busyKey === 'berry:harvest' ? '采摘中…' : '一键全收'}
+            </button>
+          </div>
+          <div className="border-b border-[var(--wf-border-card)]" />
         </div>
       );
     }
@@ -806,7 +809,7 @@ export function TownPage({
             type="button"
             onClick={() => toggleExpandCard(dist.id)}
             aria-expanded={isExpanded}
-            className="theme-keep-dark relative h-[90px] w-[122px] shrink-0 overflow-hidden border-r border-[var(--wf-border-card)] bg-slate-900 text-left"
+            className="theme-keep-dark relative h-[90px] w-[104px] shrink-0 overflow-hidden border-r border-[var(--wf-border-card)] bg-slate-900 text-left sm:w-[122px]"
           >
             <img
               src={dist.imageSrc}
@@ -939,7 +942,7 @@ export function TownPage({
               ) : dist.status === 'BUILDABLE' ? (
                 <>
                   {!isExpanded ? (
-                    <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
+                    <span className="font-pixel-num text-[10.5px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                       ◈{dist.costSupplies} 建材
                     </span>
                   ) : (
@@ -957,7 +960,7 @@ export function TownPage({
                 </>
               ) : (
                 <>
-                  <span className="truncate text-[10px] font-bold text-[#e0760c]">
+                  <span className="truncate text-[10px] font-bold text-[#c2410c] dark:text-[#fbbf24]">
                     {dist.unlockConditionZh ?? '未解锁'}
                   </span>
                   <button
@@ -1111,7 +1114,7 @@ export function TownPage({
                   <div className="font-pixel-num flex items-center gap-3 text-xs font-black">
                     <span
                       className={`flex items-center gap-1 ${
-                        supplies >= dist.costSupplies ? 'text-[color:var(--skin-accent-strong)]' : 'text-[#e11d48]'
+                        supplies >= dist.costSupplies ? 'text-[color:var(--skin-accent-strong)]' : 'text-[#e11d48] dark:text-rose-400'
                       }`}
                     >
                       <Hammer className="h-3.5 w-3.5" />
@@ -1416,7 +1419,7 @@ export function TownPage({
         <section aria-label="待建造建筑" className="flex flex-col gap-2">
           {stateFilter === 'ALL' && (
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-black text-[#e0760c]">
+              <span className="text-[11px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                 待建造
               </span>
               <span className="h-px flex-1 bg-[var(--wf-border-panel)]" />

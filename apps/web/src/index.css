@@ -1158,3 +1158,24 @@ dialog.wf-native-dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+dialog.wf-release-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  background: transparent;
+  color: var(--wf-ink);
+  overflow: hidden;
+}
+
+dialog.wf-release-dialog::backdrop {
+  background: rgb(2 6 23 / 0.6);
+  backdrop-filter: blur(2px);
+  overscroll-behavior: contain;
+}

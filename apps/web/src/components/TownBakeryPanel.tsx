@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
-import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import { getEffectiveDexAbilities } from '@rogue/battle-adapter/dex';
 import {
   BAKERY_TREATS_CATALOG,
   hasHubUpgrade,
@@ -59,7 +59,9 @@ export function TownBakeryPanel({
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
-  const activeDex = activeMon ? getDexSpeciesById(activeMon.speciesId) : null;
+  const activeAbilities = activeMon
+    ? getEffectiveDexAbilities(activeMon.speciesId, Boolean(profile.patchMode))
+    : null;
   const berries = profile.hubBerries ?? 0;
 
   const cupcake = BAKERY_TREATS_CATALOG[0];
@@ -227,9 +229,9 @@ export function TownBakeryPanel({
   const largeCases = profile.hubBag?.coinCases?.large ?? 0;
 
   const hasLockedUniqueAbility = Boolean(activeMon?.uniqueMeta?.exoticAbility);
-  const ability0 = activeDex?.abilities?.['0'];
-  const ability1 = activeDex?.abilities?.['1'];
-  const hiddenAbility = activeDex?.abilities?.['H'];
+  const ability0 = activeAbilities?.['0'];
+  const ability1 = activeAbilities?.['1'];
+  const hiddenAbility = activeAbilities?.['H'];
   const hasAltRegular = Boolean(
     activeMon &&
       !hasLockedUniqueAbility &&
@@ -249,33 +251,36 @@ export function TownBakeryPanel({
   return (
     <div className="flex flex-col gap-2.5">
       {/* Stock & Immediate Emergency Berry Stall */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-black">
-        <span className="font-pixel-num inline-flex items-center gap-1 text-emerald-600">
-          <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
-          树果仓 {berries}
-        </span>
-        <div className="flex items-center gap-1.5">
-          {onOpenCultivate && (hasBakery || hasTreats) && (
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-black">
+          <span className="font-pixel-num inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+            <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
+            树果仓 {berries}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {onOpenCultivate && (hasBakery || hasTreats) && (
+              <button
+                type="button"
+                onClick={() => onOpenCultivate(hasBakery ? 'iv' : 'nature', activeMon?.uid)}
+                className="text-[10.5px] font-black text-[color:var(--skin-accent-ink)]"
+              >
+                综合培养 →
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onOpenCultivate(hasBakery ? 'iv' : 'nature', activeMon?.uid)}
-              className="text-[10.5px] font-black text-[color:var(--skin-accent-ink)]"
+              disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
+              onClick={handleBuyEmergencyBerries}
+              aria-label={`+3果 ₽${TOWN_EMERGENCY_BERRY_PRICE * 3}`}
+              className="wf-btn wf-btn-gold h-8 gap-0.5 !rounded-lg px-2 text-[10.5px]"
             >
-              综合培养 →
+              <span>+3</span>
+              <BerryFlatIcon className="h-3 w-3" />
+              <span>₽{TOWN_EMERGENCY_BERRY_PRICE * 3}</span>
             </button>
-          )}
-          <button
-            type="button"
-            disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
-            onClick={handleBuyEmergencyBerries}
-            aria-label={`+3果 ₽${TOWN_EMERGENCY_BERRY_PRICE * 3}`}
-            className="wf-btn wf-btn-gold h-6 gap-0.5 !rounded-md px-2 text-[10px]"
-          >
-            <span>+3</span>
-            <BerryFlatIcon className="h-3 w-3" />
-            <span>₽{TOWN_EMERGENCY_BERRY_PRICE * 3}</span>
-          </button>
+          </div>
         </div>
+        <div className="border-b border-[var(--wf-border-card)]" />
       </div>
 
       {notice && (
@@ -517,7 +522,7 @@ export function TownBakeryPanel({
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <span className="flex items-center gap-1 font-black text-[#e0760c]">
+            <span className="flex items-center gap-1 font-black text-[#c2410c] dark:text-[#fbbf24]">
               <Coins className="h-3.5 w-3.5 shrink-0" />
               硬币盒开局 +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
             </span>

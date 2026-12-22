@@ -249,6 +249,7 @@ export function RouteExploreView({
   );
   const [confirmGatekeeper, setConfirmGatekeeper] = useState(false);
   const [activeBattle, setActiveBattle] = useState<ActiveSubBattle | null>(null);
+  const [battleAttemptSeq, setBattleAttemptSeq] = useState(0);
   const [recentFallen, setRecentFallen] = useState<FallenMonRecord[]>([]);
   const [busyAction, setBusyAction] = useState(false);
   const [bushRustle, setBushRustle] = useState(false);
@@ -632,7 +633,11 @@ export function RouteExploreView({
     if (!activeBattle) return;
     const spotId = activeBattle.spotId;
     const isGatekeeperWin = Boolean(activeBattle.isGatekeeper && result.outcome === 'WIN');
-    const nextConsumed = consumedSpotIds.includes(spotId) ? consumedSpotIds : [...consumedSpotIds, spotId];
+    const keepRivalRetryable = Boolean(activeBattle.isGatekeeper && result.outcome === 'LOSE');
+    const nextConsumed =
+      keepRivalRetryable || consumedSpotIds.includes(spotId)
+        ? consumedSpotIds
+        : [...consumedSpotIds, spotId];
     const nextCleared =
       activeBattle.kind === 'TRAINER' && result.outcome === 'WIN' && !clearedTrainerIds.includes(spotId)
         ? [...clearedTrainerIds, spotId]
@@ -670,6 +675,9 @@ export function RouteExploreView({
       setRecentFallen(syncRes.releasedMons);
     }
     setConsumedSpotIds(nextConsumed);
+    if (keepRivalRetryable) {
+      setBattleAttemptSeq((n) => n + 1);
+    }
     if (activeBattle.kind === 'TRAINER' && result.outcome === 'WIN') {
       setClearedTrainerIds(nextCleared);
     }
@@ -743,7 +751,7 @@ export function RouteExploreView({
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
-          battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}-r${wildRepeatCounts[activeBattle.spotId] ?? 0}`,
+          battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}-r${wildRepeatCounts[activeBattle.spotId] ?? 0}-a${battleAttemptSeq}`,
           patchMode: Boolean(run.patchMode),
           expAll: run.configLab?.expAll ?? true,
         }}

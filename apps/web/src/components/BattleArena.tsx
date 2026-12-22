@@ -312,6 +312,12 @@ export function BattleArena({
   }, []);
   const [selectedMoveSlot, setSelectedMoveSlot] = useState<number | null>(null);
   const [armedGimmick, setArmedGimmick] = useState<BattleGimmickId | null>(null);
+  const [gimmickHint, setGimmickHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!gimmickHint) return;
+    const timer = window.setTimeout(() => setGimmickHint(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [gimmickHint]);
   const [bagSubTab, setBagSubTab] = useState<'balls' | 'heals'>(() =>
     config.kind === 'WILD' ? 'balls' : 'heals'
   );
@@ -1212,7 +1218,7 @@ export function BattleArena({
     const effectiveOccupied = willReleaseFainted
       ? cloned.filter((m) => m.currentHp > 0).length
       : cloned.length;
-    if (mon && evolveRogueMon(mon, targetSpeciesId)) {
+    if (mon && evolveRogueMon(mon, targetSpeciesId, false, undefined, Boolean(config.patchMode))) {
       if (wasNincada && mon.speciesId === 'ninjask' && preEvoSnapshot && effectiveOccupied < maxPartySize) {
         const shedinja = createShedinjaClone(preEvoSnapshot);
         if (shedinja) cloned.push(shedinja);
@@ -1492,7 +1498,7 @@ export function BattleArena({
           <div
             key={`move-banner-${moveBanner.key}`}
             className={`animate-move-callout pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
-              snapshot.doubles ? 'top-[49px]' : 'top-1.5'
+              snapshot.doubles ? 'top-[68px]' : 'top-1.5'
             }`}
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/88 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-lg backdrop-blur-[2px]">
@@ -2411,13 +2417,13 @@ export function BattleArena({
                       aria-label={muted ? '开启战斗音效' : '静音战斗音效'}
                       aria-pressed={muted}
                       onClick={() => battleAudio.setMuted(!muted)}
-                      className={`inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border transition ${
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition ${
                         muted
                           ? 'border-rose-400/50 bg-rose-500/10 text-rose-500 dark:text-rose-400'
                           : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                       }`}
                     >
-                      {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                      {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                     </button>
                     <button
                       type="button"
@@ -2434,11 +2440,11 @@ export function BattleArena({
                           : `${speedMode}倍战斗速度，点击切换下一档`
                       }
                       onClick={cycleLocalSpeed}
-                      className={`font-pixel-num inline-flex h-[22px] min-w-[38px] items-center justify-center gap-0.5 rounded-md border px-1.5 text-[10px] font-black leading-none transition active:scale-95 ${
+                      className={`font-pixel-num inline-flex h-7 min-w-[44px] items-center justify-center gap-0.5 rounded-md border px-2 text-[10.5px] font-black leading-none transition active:scale-95 ${
                         speedMode === 'skip'
                           ? 'border-amber-500/55 bg-amber-400/20 text-[#b45309] dark:bg-amber-400/25 dark:text-amber-300'
                           : speedMode === 2
-                            ? 'border-[color:var(--skin-accent)]/55 bg-[color:var(--skin-accent)] text-white shadow-2xs'
+                            ? 'wf-keep-white border-[color:var(--skin-accent-strong)] bg-[color:var(--skin-accent-strong)] text-white shadow-2xs'
                             : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                       }`}
                     >
@@ -3434,27 +3440,39 @@ export function BattleArena({
                           );
                         }
 
-                        // Unavailable (unified grayscale for both depleted charge and ineligible active mon)
+                        // Unavailable: clickable feedback distinguishing depleted energy vs current mon ineligible
+                        const unavailableHint = !isCharged
+                          ? `${accessibleName}：本关能量已用，过关自动回满或可在整备中使用星愿充能核`
+                          : `${accessibleName}：当前出场宝可梦无法发动`;
                         return (
-                          <span
+                          <button
                             key={gId}
-                            title={
-                              isCharged
-                                ? `${accessibleName} · 当前宝可梦不可发动`
-                                : `${accessibleName} · 无能量`
-                            }
-                            aria-label={accessibleName}
-                            className={`inline-flex ${compactRow ? 'h-7 w-7' : 'h-8 w-8'} items-center justify-center rounded-full bg-[var(--wf-seg-bg)] opacity-30 grayscale transition`}
+                            type="button"
+                            title={unavailableHint}
+                            aria-label={unavailableHint}
+                            onClick={() => setGimmickHint(unavailableHint)}
+                            className={`relative inline-flex ${compactRow ? 'h-7 w-7' : 'h-8 w-8'} items-center justify-center rounded-full bg-[var(--wf-seg-bg)] opacity-45 grayscale transition active:scale-95`}
                           >
                             <GimmickIcon
                               kind={gId}
                               teraType={teraTypeToShow}
                               className={compactRow ? 'h-4 w-4' : 'h-5 w-5'}
                             />
-                          </span>
+                            {!isCharged && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[var(--wf-bg-card)] bg-rose-500"
+                              />
+                            )}
+                          </button>
                         );
                       })}
                       </div>
+                      )}
+                      {gimmickHint && (
+                        <div className="w-full rounded-lg bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          {gimmickHint}
+                        </div>
                       )}
                     </div>
                     );
