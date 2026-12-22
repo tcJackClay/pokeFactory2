@@ -103,6 +103,11 @@ export interface QuestDefinition {
   rewardFrameId?: string;
   rewardBadgeId?: string;
   rewardCardId?: string;
+  masterySpeciesId?: string;
+  masteryDexNum?: number;
+  masteryFamilyIds?: string[];
+  rewardShopItemIds?: string[];
+  rewardGmaxSpeciesIds?: string[];
   progressTarget?: number;
   flags: string[];
   triggers: Array<{

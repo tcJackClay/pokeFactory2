@@ -33,6 +33,7 @@ export const QUEST_CATEGORIES = [
   'CHALLENGE',
   'HALL_OF_FAME',
   'COLLECTION',
+  'MASTERY',
 ] as const;
 export type QuestCategory = (typeof QUEST_CATEGORIES)[number];
 

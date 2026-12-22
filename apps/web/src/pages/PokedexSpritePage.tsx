@@ -75,7 +75,18 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
 
   const caughtSet = useMemo(() => new Set(profile?.safariSpeciesIds ?? []), [profile?.safariSpeciesIds]);
   const shinySet = useMemo(() => new Set(profile?.shinySafariSpeciesIds ?? []), [profile?.shinySafariSpeciesIds]);
-  const masteredSet = useMemo(() => new Set(profile?.masteredSpeciesIds ?? []), [profile?.masteredSpeciesIds]);
+  const masteredSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const rawId of profile?.masteredSpeciesIds ?? []) {
+      set.add(rawId);
+      const dex = getDexSpeciesById(rawId);
+      if (dex?.baseSpecies) {
+        const base = getDexSpeciesById(dex.baseSpecies);
+        if (base) set.add(base.id);
+      }
+    }
+    return set;
+  }, [profile?.masteredSpeciesIds]);
   const isPatchMode = Boolean(profile?.patchMode);
   const exoticNormalSet = useMemo(() => new Set(profile?.collectedExoticIds ?? []), [profile?.collectedExoticIds]);
   const exoticShinySet = useMemo(
@@ -98,6 +109,10 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
   const caughtCount = useMemo(
     () => allSpecies.reduce((acc, s) => acc + (caughtSet.has(s.id) ? 1 : 0), 0),
     [allSpecies, caughtSet]
+  );
+  const masteredCount = useMemo(
+    () => allSpecies.reduce((acc, s) => acc + (masteredSet.has(s.id) ? 1 : 0), 0),
+    [allSpecies, masteredSet]
   );
 
   const matched = useMemo(() => {
@@ -239,7 +254,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                     }`}
                   >
                     <Crown className="h-3 w-3" />
-                    <span>{masteredSet.size}</span>
+                    <span>{masteredCount}</span>
                   </button>
                   {isPatchMode && (
                     <span

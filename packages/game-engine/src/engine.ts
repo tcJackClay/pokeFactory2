@@ -80,6 +80,8 @@ import {
 } from '@rogue/battle-adapter';
 import {
   ACHIEVEMENTS_CATALOG,
+  ALL_ACHIEVEMENTS_CATALOG,
+  MASTERY_ACHIEVEMENTS_CATALOG,
   advanceLevelOffsetAfterBattle,
   applyGameshowPrizeToRun,
   BAKERY_TREATS_CATALOG,
@@ -132,7 +134,8 @@ import {
   getHubUpgradeById,
   getInitialLevelOffset,
   getLevelCapForStage,
-  getMasteryUnlockItemsForSpecies,
+  getGimmickConsumableMeta,
+  getHeldItemZh,
   getMaxFlaskCharges,
   getMaxPartySize,
   getMegaStoneForSpecies,
@@ -3743,19 +3746,31 @@ protectedPost<{
 
 app.get<{ Querystring: { category?: string; q?: string } }>('/api/achievements', async (req) => {
   const { category, q } = req.query;
-  let items = ACHIEVEMENTS_CATALOG;
-  if (category && category !== 'ALL') {
-    items = items.filter((item) => item.category === category);
-  }
+  let items =
+    category === 'MASTERY'
+      ? MASTERY_ACHIEVEMENTS_CATALOG
+      : category && category !== 'ALL'
+        ? ACHIEVEMENTS_CATALOG.filter((item) => item.category === category)
+        : ACHIEVEMENTS_CATALOG;
   if (q?.trim()) {
     const kw = q.trim().toLowerCase();
     items = items.filter((item) => {
       const titleZh = item.rewardTitleId ? (getTitleById(item.rewardTitleId)?.nameZh ?? '') : '';
+      const shopMatch = (item.rewardShopItemIds ?? []).some((itemId) => {
+        const label = getGimmickConsumableMeta(itemId)?.nameZh ?? getHeldItemZh(itemId);
+        return label.toLowerCase().includes(kw) || itemId.toLowerCase().includes(kw);
+      });
+      const gmaxMatch =
+        (item.rewardGmaxSpeciesIds?.length ?? 0) > 0 &&
+        ('超极巨'.includes(kw) || 'gmax'.includes(kw));
       return (
         item.name.toLowerCase().includes(kw) ||
         item.nameZh.toLowerCase().includes(kw) ||
         item.descriptionZh.toLowerCase().includes(kw) ||
-        titleZh.toLowerCase().includes(kw)
+        (item.masterySpeciesId?.toLowerCase().includes(kw) ?? false) ||
+        titleZh.toLowerCase().includes(kw) ||
+        shopMatch ||
+        gmaxMatch
       );
     });
   }
@@ -3794,20 +3809,26 @@ protectedPost<{ Body: { profileId: string; questId: string } }>('/api/achievemen
     unlockedCardId: granted.cardId ?? null,
     unlockedSpecies: [],
     unlockedShopItems: granted.shopItemIds,
+    unlockedGmaxSpeciesIds: granted.gmaxSpeciesIds,
     unlockedHubUpgrades: [],
     unlockedFlags: [],
   };
 });
 
-protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (req, reply) => {
-  const { profileId } = req.body;
+protectedPost<{ Body: { profileId: string; scope?: 'ALL' | 'STANDARD' | 'MASTERY' } }>('/api/achievements/claim-all', (req, reply) => {
+  const { profileId, scope = 'ALL' } = req.body;
   const profile = store.get(profileId);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
   const claimedSet = new Set(profile.claimedQuests);
-  const claimableIds = profile.completedQuests.filter(
-    (id) => !claimedSet.has(id) && Boolean(getAchievementById(id))
-  );
+  const claimableIds = profile.completedQuests.filter((id) => {
+    if (claimedSet.has(id)) return false;
+    const def = getAchievementById(id);
+    if (!def) return false;
+    if (scope === 'MASTERY') return def.category === 'MASTERY';
+    if (scope === 'STANDARD') return def.category !== 'MASTERY';
+    return true;
+  });
   if (claimableIds.length === 0) {
     return {
       ok: true,
@@ -3819,6 +3840,8 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
       unlockedFrames: [],
       unlockedBadges: [],
       unlockedCards: [],
+      unlockedShopItems: [],
+      unlockedGmaxSpeciesIds: [],
     };
   }
 
@@ -3829,6 +3852,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
   const unlockedBadges: string[] = [];
   const unlockedCards: string[] = [];
   const unlockedShopItems: string[] = [];
+  const unlockedGmaxSpeciesIds: string[] = [];
 
   for (const id of claimableIds) {
     profile.claimedQuests.push(id);
@@ -3840,6 +3864,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
     if (granted.badgeId) unlockedBadges.push(granted.badgeId);
     if (granted.cardId) unlockedCards.push(granted.cardId);
     if (granted.shopItemIds.length > 0) unlockedShopItems.push(...granted.shopItemIds);
+    if (granted.gmaxSpeciesIds.length > 0) unlockedGmaxSpeciesIds.push(...granted.gmaxSpeciesIds);
   }
 
   syncClaimedAchievementCosmetics(profile);
@@ -3856,6 +3881,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
     unlockedBadges,
     unlockedCards,
     unlockedShopItems: Array.from(new Set(unlockedShopItems)),
+    unlockedGmaxSpeciesIds: Array.from(new Set(unlockedGmaxSpeciesIds)),
   };
 });
 
@@ -4527,7 +4553,7 @@ function evaluateHubMiscQuests(
     startedAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  const notices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, event, dummyRun, {
+  const notices = evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, event, dummyRun, {
     ...buildRunQuestEvalBase(profile, profile.patchMode),
     ...extraCtx,
   });
@@ -4885,34 +4911,26 @@ function settleRunOutcome(
       }
       if (run.party.length > 0) {
         const mastered = new Set(profile.masteredSpeciesIds ?? []);
-        const unlockedShop = new Set(profile.unlockedShopItems ?? []);
-        const unlockedGmax = new Set(profile.unlockedGmaxSpeciesIds ?? []);
         // Authentic Emerald Rogue (rogue_quest.c:PartyContainsBaseSpecies + default_masteries.json):
-        // Credit full evolutionary family AND unlock Mastery Mega Stones / Species Z-Crystals / Legend Items / Gmax!
+        // Credit full evolutionary family for Pokedex mastery crowns;
+        // Mastery shop items (Mega Stones / Z-Crystals / Legend Items / Gmax) unlock when claiming the Mastery achievement!
         for (const m of run.party) {
-          const familyIds: string[] = [m.speciesId];
           mastered.add(m.speciesId);
+          if (m.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '') !== 'floetteeternal') {
+            for (const lid of getSpeciesLineageIds(m.speciesId)) {
+              mastered.add(lid);
+            }
+          }
           let cur = getDexSpeciesById(m.speciesId);
           let guard = 0;
           while (cur?.prevo && guard++ < 4) {
             const pre = getDexSpeciesById(cur.prevo);
             if (!pre) break;
             mastered.add(pre.id);
-            familyIds.push(pre.id);
             cur = pre;
-          }
-          for (const fid of familyIds) {
-            for (const itemKey of getMasteryUnlockItemsForSpecies(fid)) {
-              unlockedShop.add(itemKey);
-            }
-            if (GMAX_CAPABLE_SPECIES.has(fid)) {
-              unlockedGmax.add(fid);
-            }
           }
         }
         profile.masteredSpeciesIds = Array.from(mastered);
-        profile.unlockedShopItems = Array.from(unlockedShop);
-        profile.unlockedGmaxSpeciesIds = Array.from(unlockedGmax);
       }
     }
 
@@ -9512,9 +9530,9 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
       if (run.stage + 1 >= MAX_BOSS_STAGES) {
         settleRunOutcome(run, profile, true);
-        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
+        pushUnlocks(evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
         pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
-        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
+        pushUnlocks(evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
       } else {
         const prevStage = run.stage;
         const prevCap = run.levelCap;

@@ -13,6 +13,7 @@ import {
 
 export * from './shop.js';
 export * from './items.js';
+export * from './masteryAchievements.js';
 export * from './achievements.js';
 export * from './cosmetics.js';
 export * from './generations.js';

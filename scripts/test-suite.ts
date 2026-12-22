@@ -106,6 +106,9 @@ import {
 } from '../packages/battle-adapter/src/index.js';
 import {
   ACHIEVEMENTS_CATALOG,
+  ALL_ACHIEVEMENTS_CATALOG,
+  MASTERY_ACHIEVEMENTS_CATALOG,
+  MASTERY_QUEST_MONEY_REWARD,
   advanceLevelOffsetAfterBattle,
   applyGameshowPrizeToRun,
   buildHubMartCatalog,
@@ -113,6 +116,7 @@ import {
   CHARACTER_CARDS,
   canUnlockCardByAchievement,
   computeLegacyCardSuppliesRefund,
+  countMasteredFamilies,
   createEmptyHubBag,
   createRunBagFromHubSnapshot,
   DEFAULT_LEVEL_OFFSET_STEP,
@@ -122,7 +126,9 @@ import {
   FRONTIER_PEDESTALS_CATALOG,
   GENERATIONS_CATALOG,
   GMAX_CAPABLE_SPECIES,
+  getAchievementById,
   getAchievementProgress,
+  getMasteryAchievementsForSpecies,
   getCatchRateCharmMultiplier,
   getCharacterCardById,
   getTitleById,
@@ -8431,12 +8437,20 @@ describe('Four Gimmick Systems End-to-End Closed-Loop Regression', () => {
     const dmaxReward = grantAchievementRewardsToProfile(profile, 'gimmick_dynamax_clear');
     assert.deepEqual(dmaxReward.shopItemIds, ['max_mushrooms']);
 
-    // 4. Terapagos Hall of Fame mastery unlocks terashard_stellar
+    // 4. Terapagos Hall of Fame mastery completes mastery_terapagos; claiming it unlocks terashard_stellar
     const terapagosMastery = getMasteryUnlockItemsForSpecies('terapagos');
     assert.ok(terapagosMastery.includes('terashard_stellar'), 'Terapagos HoF must unlock terashard_stellar');
     profile.masteredSpeciesIds = ['terapagos'];
     profile.completedQuests = ['fire_master', 'gimmick_dynamax_clear'];
-    profile.unlockedShopItems = []; // Wipe to verify retroactive syncClaimedAchievementCosmetics
+    profile.claimedQuests = [];
+    profile.unlockedShopItems = [];
+    syncClaimedAchievementCosmetics(profile);
+    assert.ok(profile.completedQuests.includes('mastery_terapagos'), 'Mastered Terapagos must backfill mastery_terapagos');
+    assert.ok(!profile.unlockedShopItems.includes('terashard_stellar'), 'Unclaimed mastery_terapagos must wait for claim');
+    profile.claimedQuests.push('mastery_terapagos');
+    const terapagosReward = grantAchievementRewardsToProfile(profile, 'mastery_terapagos');
+    assert.deepEqual(terapagosReward.shopItemIds, ['terashard_stellar']);
+    profile.unlockedShopItems = []; // Wipe to verify retroactive syncClaimedAchievementCosmetics for claimed mastery
     syncClaimedAchievementCosmetics(profile);
     assert.ok(profile.unlockedShopItems.includes('firiumz'));
     assert.ok(profile.unlockedShopItems.includes('terashard_fire'));
@@ -11469,5 +11483,60 @@ describe('Full Species & Special-Form Localization + Sprite Slug Regression (All
       darkraiUrls.some((u) => u.endsWith('/sprites/gen5/darkrai.png')),
       `darkraimega must include darkrai base Showdown fallback: ${darkraiUrls.join(', ')}`
     );
+  });
+
+  test('Mastery Achievements catalog: 136 curated families, claim-to-unlock items & Gmax, Floettite isolation, and family deduplication', () => {
+    assert.equal(MASTERY_ACHIEVEMENTS_CATALOG.length, 136);
+    assert.equal(ALL_ACHIEVEMENTS_CATALOG.length, ACHIEVEMENTS_CATALOG.length + MASTERY_ACHIEVEMENTS_CATALOG.length);
+
+    const seenIds = new Set<string>();
+    for (const q of MASTERY_ACHIEVEMENTS_CATALOG) {
+      assert.equal(q.category, 'MASTERY');
+      assert.ok(!seenIds.has(q.id), `Duplicate mastery quest id: ${q.id}`);
+      seenIds.add(q.id);
+      assert.ok(q.masterySpeciesId, `${q.id} missing masterySpeciesId`);
+      assert.ok((q.rewardShopItemIds?.length ?? 0) + (q.rewardGmaxSpeciesIds?.length ?? 0) > 0, `${q.id} missing mastery rewards`);
+      assert.equal(getAchievementById(q.id)?.id, q.id);
+    }
+
+    // Floette-Eternal strictly isolated from regular Flabebe/Floette
+    assert.equal(getMasteryAchievementsForSpecies('floette').length, 0);
+    assert.equal(getMasteryAchievementsForSpecies('flabebe').length, 0);
+    assert.deepEqual(
+      getMasteryAchievementsForSpecies('floetteeternal').map((q) => q.id),
+      ['mastery_floetteeternal']
+    );
+
+    // Evolutionary family deduplication: mudkip + marshtomp + swampert count as 1 family
+    assert.equal(countMasteredFamilies(['mudkip', 'marshtomp', 'swampert']), 1);
+    assert.equal(countMasteredFamilies(['mudkip', 'marshtomp', 'swampert', 'charmander', 'charizard']), 2);
+
+    // Claiming Charizard mastery unlocks both Mega Stones, Gmax Charizard, and money reward
+    const testProfile: any = {
+      id: 'mastery_test',
+      nickname: 'Test',
+      money: 0,
+      buildingSupplies: 0,
+      completedQuests: [],
+      claimedQuests: [],
+      masteredSpeciesIds: ['charmander', 'charmeleon', 'charizard'],
+      unlockedShopItems: [],
+      unlockedGmaxSpeciesIds: [],
+      unlockedTitleIds: [],
+      unlockedFrameIds: ['classic_mint'],
+      unlockedBadgeIds: [],
+      unlockedCardIds: ['brendan', 'may'],
+    };
+    syncClaimedAchievementCosmetics(testProfile);
+    assert.ok(testProfile.completedQuests.includes('mastery_charmander'));
+    assert.equal(testProfile.unlockedShopItems.length, 0, 'Unclaimed mastery must not auto-unlock shop items');
+    assert.equal(testProfile.unlockedGmaxSpeciesIds.length, 0, 'Unclaimed mastery must not auto-unlock Gmax');
+
+    testProfile.claimedQuests.push('mastery_charmander');
+    const granted = grantAchievementRewardsToProfile(testProfile, 'mastery_charmander');
+    assert.equal(granted.money, MASTERY_QUEST_MONEY_REWARD);
+    assert.ok(testProfile.unlockedShopItems.includes('charizarditex'));
+    assert.ok(testProfile.unlockedShopItems.includes('charizarditey'));
+    assert.ok(testProfile.unlockedGmaxSpeciesIds.includes('charizard'));
   });
 });
