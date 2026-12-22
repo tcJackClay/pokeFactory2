@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { BOOST_STAT_ZH, getBattleSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import type { BattleActiveMonView } from '@rogue/shared';
 import type { BattleSpeedMode } from '../utils/battleAudio';
@@ -73,6 +74,7 @@ export function BattleHudPlate({
   }, [mon.uid, pct, trailPct, speedMode]);
 
   const statusMeta = mon.status ? STATUS_ZH[mon.status.toLowerCase()] : undefined;
+  const isFrostbitten = Boolean(mon.volatiles?.some((v) => v.id === 'frostbite'));
   const monTypes = (mon.types ?? []).slice(0, 2);
   const boosts = Object.entries(mon.boosts)
     .filter(([, val]) => typeof val === 'number' && val !== 0)
@@ -99,7 +101,7 @@ export function BattleHudPlate({
     <div
       onClick={onClick}
       className={`relative select-none overflow-hidden rounded-lg border bg-[#0d121d]/88 shadow-sm transition ${
-        doublesSlim ? 'px-1.5 py-1' : 'px-2 py-1'
+        doublesSlim ? 'px-1.5 py-[3px]' : 'px-2 py-1'
       } ${borderCls} ${
         side === 'enemy' ? (doublesSlim ? 'pl-2' : 'pl-2.5') : doublesSlim ? 'pr-2' : 'pr-2.5'
       } ${mon.fainted ? 'opacity-50' : ''} ${onClick ? 'cursor-pointer' : ''}`}
@@ -122,6 +124,24 @@ export function BattleHudPlate({
               aria-label="超级进化"
             >
               <GimmickIcon kind="mega" className="h-3.5 w-3.5" />
+            </span>
+          )}
+          {mon.isPrimal && (
+            <span
+              className="inline-flex shrink-0 items-center justify-center"
+              title="原始回归"
+              aria-label="原始回归"
+            >
+              <GimmickIcon kind="mega" className="h-3.5 w-3.5" />
+            </span>
+          )}
+          {mon.isUltraBurst && (
+            <span
+              className="inline-flex shrink-0 items-center justify-center"
+              title="究极爆发"
+              aria-label="究极爆发"
+            >
+              <GimmickIcon kind="zmove" className="h-3.5 w-3.5" />
             </span>
           )}
           {mon.isDynamaxed && (
@@ -173,14 +193,22 @@ export function BattleHudPlate({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {mon.isRevised && (
+            <span
+              className="rounded bg-violet-500/25 px-1 py-[1px] text-[7.5px] font-black leading-none text-violet-200"
+              title="补丁模式改版物种"
+            >
+              补丁
+            </span>
+          )}
           <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
             Lv.{mon.level}
           </span>
         </div>
       </div>
 
-      {/* Slim HP Bar */}
-      <div className="mt-1 flex items-center gap-1">
+      {/* Slim HP Bar (in doublesSlim Enemy HUD, Target badge lives inline here to keep height flat & unobstructed) */}
+      <div className={`${doublesSlim ? 'mt-0.5' : 'mt-1'} flex items-center gap-1`}>
         <span className="font-pixel-num shrink-0 text-[7px] font-black leading-none text-amber-300/90">
           HP
         </span>
@@ -206,8 +234,13 @@ export function BattleHudPlate({
             style={{ width: `${pct}%` }}
           />
         </div>
+        {side === 'enemy' && doublesSlim && isTarget && (
+          <span className="shrink-0 rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black leading-none text-slate-950">
+            目标
+          </span>
+        )}
         {side === 'enemy' && (
-          <span className="font-pixel-num shrink-0 text-[9px] font-black leading-none text-slate-200">
+          <span className="font-pixel-num shrink-0 text-[8.5px] font-black leading-none text-slate-200">
             {mon.hp <= 0 ? '0%' : `${Math.max(1, Math.min(100, Math.round(pct)))}%`}
           </span>
         )}
@@ -225,6 +258,12 @@ export function BattleHudPlate({
                 <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
                   <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
                   {statusMeta.label}
+                </span>
+              )}
+              {isFrostbitten && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500/90 px-1 py-[1px] text-[7.5px] font-bold text-white">
+                  <WeatherStatusIcon kind="frz" className="h-2.5 w-2.5" />
+                  冻伤
                 </span>
               )}
             </div>
@@ -261,14 +300,23 @@ export function BattleHudPlate({
                 {statusMeta.label}
               </span>
             )}
+            {isFrostbitten && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500/90 px-1 py-[1px] text-[7px] font-bold text-white">
+                <WeatherStatusIcon kind="frz" className="h-2.5 w-2.5" />
+                冻伤
+              </span>
+            )}
             {isControlling && (
               <span className="rounded bg-[color:var(--skin-accent)] px-1 py-[1px] text-[7px] font-black text-slate-950">
                 操作
               </span>
             )}
             {!isControlling && isReady && (
-              <span className="rounded bg-emerald-500/85 px-1 py-[1px] text-[7px] font-black text-slate-950">
-                ✓
+              <span
+                aria-label="已选指令"
+                className="inline-flex items-center justify-center rounded bg-emerald-500/85 px-1 py-[1px] text-slate-950"
+              >
+                <Check className="h-2.5 w-2.5" strokeWidth={3} />
               </span>
             )}
             {isTarget && (
@@ -281,14 +329,15 @@ export function BattleHudPlate({
         </div>
       )}
 
-      {/* Enemy Only: Secondary Badges (status / target / non-redundant held item; types live beside name) */}
+      {/* Enemy Only: Secondary Badges (status / non-doubles target / non-redundant held item; types live beside name) */}
       {side === 'enemy' && (() => {
         const showEnemyItem = Boolean(
           !doublesSlim &&
             mon.item &&
             !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || '')))
         );
-        const hasSubRow = Boolean(statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));
+        const showSubTarget = Boolean(isTarget && !doublesSlim);
+        const hasSubRow = Boolean(statusMeta || isFrostbitten || showSubTarget || showEnemyItem || (!doublesSlim && remainingText));
         if (!hasSubRow) return null;
         return (
           <div className="mt-0.5 flex flex-wrap items-center justify-between gap-0.5 text-[8px] font-semibold leading-none text-slate-300">
@@ -299,7 +348,13 @@ export function BattleHudPlate({
                   {statusMeta.label}
                 </span>
               )}
-              {isTarget && (
+              {isFrostbitten && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500/90 px-1 py-[1px] text-[7.5px] font-bold text-white">
+                  <WeatherStatusIcon kind="frz" className="h-2.5 w-2.5" />
+                  冻伤
+                </span>
+              )}
+              {showSubTarget && (
                 <span className="rounded bg-amber-400 px-1 py-[1px] text-[7.5px] font-black text-slate-950">目标</span>
               )}
             </div>

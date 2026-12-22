@@ -361,6 +361,96 @@ export function isKantoOriginSpecies(speciesId: string): boolean {
  * True iff species currently is a Gen 1 Kanto non-legendary OR can evolve forward into one
  * (e.g., Pichu -> Pikachu, Munchlax -> Snorlax, Cleffa -> Clefairy).
  */
+export type DexFormCategory = 'base' | 'regional' | 'mega' | 'primal' | 'ultra' | 'gmax' | 'tera' | 'other';
+
+export interface DexFormEntry {
+  species: DexSpeciesSummary;
+  category: DexFormCategory;
+  categoryLabelZh: string;
+  requiredItem?: string;
+  requiredAbility?: string;
+  requiredMove?: string;
+}
+
+const speciesFormsCache = new Map<string, DexFormEntry[]>();
+
+function classifyDexForm(sp: Species, isBase: boolean): { category: DexFormCategory; labelZh: string } {
+  if (isBase) return { category: 'base', labelZh: '基础形态' };
+  const forme = sp.forme ?? '';
+  if (isPrimalSpecies(sp)) return { category: 'primal', labelZh: '原始回归' };
+  if (isMegaSpecies(sp)) return { category: 'mega', labelZh: '超级进化' };
+  if (/^ultra$/i.test(forme)) return { category: 'ultra', labelZh: '究极爆发' };
+  if (/^gmax/i.test(forme)) return { category: 'gmax', labelZh: '超极巨化' };
+  if (/tera|stellar/i.test(forme)) return { category: 'tera', labelZh: '太晶形态' };
+  if (/^alola/i.test(forme)) return { category: 'regional', labelZh: '阿罗拉' };
+  if (/^galar/i.test(forme)) return { category: 'regional', labelZh: '伽勒尔' };
+  if (/^hisui/i.test(forme)) return { category: 'regional', labelZh: '洗翠' };
+  if (/^paldea/i.test(forme)) return { category: 'regional', labelZh: '帕底亚' };
+  return { category: 'other', labelZh: '特殊形态' };
+}
+
+/**
+ * Returns all meaningful non-cosmetic forms of a species (Base, Regional, Mega, Primal,
+ * Ultra Burst, Gigantamax, Tera, and alternate battle forms) for Pokédex Forms inspection.
+ */
+export function getDexSpeciesForms(speciesId: string): DexFormEntry[] {
+  const inputSp = Dex.species.get(speciesId);
+  if (!inputSp.exists) return [];
+  const baseSp = inputSp.baseSpecies && inputSp.baseSpecies !== inputSp.name
+    ? Dex.species.get(inputSp.baseSpecies)
+    : inputSp;
+  const root = baseSp.exists ? baseSp : inputSp;
+
+  const cached = speciesFormsCache.get(root.id);
+  if (cached) return cached;
+
+  const seen = new Set<string>();
+  const out: DexFormEntry[] = [];
+  const pushForm = (sp: Species, isBase: boolean) => {
+    if (!sp.exists || seen.has(sp.id)) return;
+    if (!isBase) {
+      if (sp.isCosmeticForme) return;
+      if (sp.isNonstandard && sp.isNonstandard !== 'Past' && sp.isNonstandard !== 'Gmax') return;
+    }
+    const summary = getDexSpeciesById(sp.id);
+    if (!summary) return;
+    seen.add(sp.id);
+    const { category, labelZh } = classifyDexForm(sp, isBase);
+    out.push({
+      species: summary,
+      category,
+      categoryLabelZh: labelZh,
+      requiredItem: sp.requiredItem || sp.requiredItems?.[0] || undefined,
+      requiredAbility: sp.requiredAbility || undefined,
+      requiredMove: sp.requiredMove || undefined,
+    });
+  };
+
+  pushForm(root, true);
+  if (Array.isArray(root.otherFormes)) {
+    for (const formeName of root.otherFormes) {
+      pushForm(Dex.species.get(formeName), false);
+    }
+  }
+  if (!seen.has(inputSp.id)) {
+    pushForm(inputSp, false);
+  }
+
+  const order: Record<DexFormCategory, number> = {
+    base: 0,
+    regional: 1,
+    other: 2,
+    mega: 3,
+    primal: 4,
+    ultra: 5,
+    gmax: 6,
+    tera: 7,
+  };
+  out.sort((a, b) => order[a.category] - order[b.category]);
+  speciesFormsCache.set(root.id, out);
+  return out;
+}
+
 export function canReachKantoOriginSpecies(speciesId: string): boolean {
   const visited = new Set<string>();
   const queue: string[] = [speciesId];

@@ -31,6 +31,8 @@ import {
   getSpeciesCompetitiveSets,
   getSpeciesZh,
   normalizeShowdownSpriteId,
+  PATCH_MODE_MOVES,
+  PATCH_MODE_SPECIES,
   POKEDEX_VARIANTS,
   QUESTS,
   resolveLocalTrainerSpriteKey,
@@ -63,7 +65,10 @@ import {
   generateWildEncounter,
   getBaseEggSpeciesId,
   getEffectiveLevelUpLearnset,
+  getEffectiveSpeciesAbilities,
+  getEffectiveSpeciesBaseStats,
   getEffectiveSpeciesBst,
+  getEffectiveSpeciesTypes,
   getEligibleEvolutionIds,
   getHubEvolutionOptions,
   getItemEvolutionIds,
@@ -73,6 +78,7 @@ import {
   getMonRelearnableMoves,
   getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
+  getSpeciesPatchDiffSummary,
   getSpeciesSelfAndPrevoIds,
   getSpeciesTutorMoves,
   getVariantSpeciesPools,
@@ -81,12 +87,14 @@ import {
   isReachableLevelEvolution,
   isSimBattleSpecies,
   learnOrReplaceMove,
+  makeMoveSlot,
   pickEvilTeamForSeed,
   pickLabAdoptionPair,
   refreshPendingEvolutions,
   resolveHeldItemFormSpecies,
   RogueBattleSession,
   shouldUseCompetitiveSet,
+  SimDex,
   syncHeldItemFormOnMon,
   syncKeldeoResoluteForm,
 } from '../packages/battle-adapter/src/index.js';
@@ -141,6 +149,8 @@ import {
   SMALL_COIN_CASE_PRICE,
   TERA_SHARDS_CATALOG,
   TITLES_CATALOG,
+  PERMANENT_TM_MOVE_IDS,
+  buildTutorExcludeSet,
   TM_CATALOG,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
@@ -9996,5 +10006,685 @@ describe('Gym Leader Identity Masking & Sign Intel Reveal', () => {
       revealedName,
       'Scouted BOSS should reveal the paid SIGN leader name'
     );
+  });
+});
+
+describe('GBA Move Tutor Parity & Balance Patch Table', () => {
+  test('Swampert gains Wave Crash via balance patch and accesses full GBA non-TM/TR tutor pool (Waterfall, Liquidation, Wave Crash)', async (t) => {
+    // 1. Balance patch learnset compatibility (propagates to Mega form via baseSpecies)
+    assert.equal(canSpeciesLearnMove('swampert', 'waterfall'), true);
+    assert.equal(canSpeciesLearnMove('swampert', 'wavecrash'), true);
+    assert.equal(canSpeciesLearnMove('swampertmega', 'wavecrash'), true);
+    assert.ok(
+      TR_CANDIDATE_CATALOG.some((t) => t.moveId === 'wavecrash' && t.tier === 3),
+      'TR_CANDIDATE_CATALOG must include Wave Crash (Tier 3)'
+    );
+
+    // 2. Hub Tutor exclusion (only 50 fixed TM_CATALOG excluded; no 28-move truncation)
+    const swampert = createRogueMon({ speciesId: 'swampert', level: 50 });
+    swampert.moves = [];
+    const hubTutorIds = new Set(getSpeciesTutorMoves(swampert, PERMANENT_TM_MOVE_IDS).map((m) => m.id));
+    assert.ok(hubTutorIds.has('waterfall'), 'Hub Tutor must offer Waterfall');
+    assert.ok(hubTutorIds.has('liquidation'), 'Hub Tutor must offer Liquidation');
+    assert.ok(hubTutorIds.has('wavecrash'), 'Hub Tutor must offer Wave Crash from balance patch');
+    assert.ok(hubTutorIds.has('rockslide'), 'Hub Tutor must offer Rock Slide');
+    assert.ok(!hubTutorIds.has('earthquake'), 'Fixed permanent TM Earthquake stays in TM system, not Tutor');
+    assert.ok(!hubTutorIds.has('surf'), 'Fixed permanent TM Surf stays in TM system, not Tutor');
+    assert.ok(hubTutorIds.size > 28, `Full GBA tutor pool must not be truncated to 28 (got ${hubTutorIds.size})`);
+
+    // 3. In-Run Tutor exclusion (50 permanent TMs + current run's 50 TRs excluded; non-rolled TR moves fall back to Tutor)
+    const runExcludeA = buildTutorExcludeSet(['waterfall', 'rockslide']);
+    const runTutorA = new Set(getSpeciesTutorMoves(swampert, runExcludeA).map((m) => m.id));
+    assert.ok(!runTutorA.has('waterfall'), 'Move rolled into current run TR pool is sold as TR, excluded from Tutor');
+    assert.ok(runTutorA.has('wavecrash'), 'Move NOT in current run TR pool is directly teachable at Reststop Tutor');
+    assert.ok(runTutorA.has('liquidation'), 'Non-TR Liquidation is directly teachable at Reststop Tutor');
+
+    // 4. End-to-end Hub Dojo legal moves API exposes Waterfall & Wave Crash for Swampert
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'balance-patch-test-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+    const profile = store.createGuest('巨沼测试');
+    const token = store.getOrCreateToken(profile.id);
+    profile.townDistricts = ['town_square', 'market', 'school'];
+    profile.hubUpgrades = ['town_square_dojo'];
+    const monEntry = {
+      uid: 'mon_swampert_test',
+      speciesId: 'swampert',
+      caughtAt: new Date().toISOString(),
+      hubLevel: 50,
+    };
+    profile.safariMons = [monEntry];
+    store.saveProfile(profile);
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/${monEntry.uid}`,
+      headers: { 'x-profile-token': token },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const moveIds = new Set<string>((res.json().moves as Array<{ id: string }>).map((m) => m.id));
+    assert.ok(moveIds.has('waterfall'), 'Dojo API must expose Waterfall for Swampert');
+    assert.ok(moveIds.has('wavecrash'), 'Dojo API must expose Wave Crash for Swampert');
+    assert.ok(moveIds.has('liquidation'), 'Dojo API must expose Liquidation for Swampert');
+  });
+
+  test('Pokémon Champions full balance patch: learnsets, move stats/flags/target, and live ability reworks (Toxic Boost, Stalwart, Flash Fire)', () => {
+    // 1. Learnset additions across all patched species
+    const expectedLearns: Array<[string, string]> = [
+      ['swampert', 'wavecrash'],
+      ['swampertmega', 'wavecrash'],
+      ['barbaracle', 'closecombat'],
+      ['barbaraclemega', 'closecombat'],
+      ['emboar', 'slackoff'],
+      ['beedrill', 'roost'],
+      ['hydreigon', 'roost'],
+      ['emolga', 'tailwind'],
+      ['vaporeon', 'playrough'],
+      ['jolteon', 'playrough'],
+      ['flareon', 'playrough'],
+      ['espeon', 'playrough'],
+      ['umbreon', 'playrough'],
+      ['umbreon', 'wonderroom'],
+      ['leafeon', 'playrough'],
+      ['glaceon', 'playrough'],
+      ['annihilape', 'psychup'],
+      ['rotomwash', 'psychup'],
+      ['rotomheat', 'psychup'],
+    ];
+    for (const [sp, mv] of expectedLearns) {
+      assert.equal(canSpeciesLearnMove(sp, mv), true, `${sp} must learn ${mv} via balance patch`);
+    }
+
+    // 2. Move numerical, PP, flag & target overrides
+    assert.equal(makeMoveSlot('screech')?.accuracy, 100);
+    assert.equal(makeMoveSlot('metalsound')?.accuracy, 100);
+    assert.equal(makeMoveSlot('steelwing')?.accuracy, 100);
+    assert.equal(makeMoveSlot('frostbreath')?.accuracy, 100);
+    assert.equal(makeMoveSlot('rockslide')?.accuracy, 95);
+    assert.equal(SimDex.moves.get('rockslide').secondary?.chance, 20);
+    assert.equal(Boolean(SimDex.moves.get('doubleshock').flags?.punch), true);
+    assert.equal(SimDex.moves.get('milkdrink').target, 'adjacentAllyOrSelf');
+    assert.equal(makeMoveSlot('wish')?.maxPp, 8);
+    assert.equal(makeMoveSlot('strengthsap')?.maxPp, 8);
+
+    // 3. Live Battle: Toxic Boost 2.0x physical multiplier (not legacy 1.5x)
+    const runZangooseHit = (poisoned: boolean) => {
+      const zang = createRogueMon({
+        speciesId: 'zangoose',
+        level: 50,
+        ability: 'Toxic Boost',
+        nature: 'Adamant',
+        customMoves: ['bodyslam'],
+      });
+      zang.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      if (poisoned) zang.status = 'psn';
+      const wall = createRogueMon({
+        speciesId: 'regirock',
+        level: 50,
+        ability: 'Clear Body',
+        nature: 'Impish',
+        customMoves: ['splash'],
+      });
+      wall.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const sess = new RogueBattleSession([zang], [wall], {
+        kind: 'TRAINER',
+        enemyName: 'PatchTest',
+        levelCap: 50,
+        stage: 3,
+        battleSeed: 'TOXIC-BOOST-2X',
+      });
+      const beforeHp = sess.getSnapshot().enemyActive.hp;
+      sess.submitAction({ type: 'move', moveSlot: 1 });
+      const afterHp = sess.getSnapshot().enemyActive.hp;
+      return beforeHp - afterHp;
+    };
+    const normalDmg = runZangooseHit(false);
+    const boostedDmg = runZangooseHit(true);
+    const ratio = boostedDmg / Math.max(1, normalDmg);
+    assert.ok(ratio >= 1.85 && ratio <= 2.15, `Toxic Boost must deal ~2.0x damage (got ${boostedDmg}/${normalDmg} = ${ratio.toFixed(2)}x)`);
+
+    // 4. Live Battle: Stalwart bypasses opponent's Substitute directly
+    const duraludon = createRogueMon({
+      speciesId: 'duraludon',
+      level: 50,
+      ability: 'Stalwart',
+      nature: 'Modest',
+      customMoves: ['flashcannon'],
+    });
+    duraludon.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+    const subFoe = createRogueMon({
+      speciesId: 'electrode',
+      level: 50,
+      ability: 'Soundproof',
+      nature: 'Timid',
+      customMoves: ['splash'],
+    });
+    subFoe.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+    const stalwartSess = new RogueBattleSession([duraludon], [subFoe], {
+      kind: 'TRAINER',
+      enemyName: 'SubTester',
+      levelCap: 50,
+      stage: 3,
+      battleSeed: 'STALWART-SUB',
+    });
+    const stalwartBattle = (stalwartSess as unknown as { battle: { p2: { active: Array<{ hp: number; maxhp: number; addVolatile: (v: string) => void; volatiles: Record<string, unknown> }> } } }).battle;
+    const foeSim = stalwartBattle.p2.active[0];
+    foeSim.addVolatile('substitute');
+    const hpBeforeSubBypass = foeSim.hp;
+    stalwartSess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.ok(foeSim.hp < hpBeforeSubBypass, `Stalwart Flash Cannon must bypass Substitute and damage HP directly (${foeSim.hp} vs ${hpBeforeSubBypass})`);
+    assert.ok(Boolean(foeSim.volatiles.substitute), 'Substitute itself should remain intact when bypassed');
+
+    // 5. Live Battle: Flash Fire -> Fire Boost persists after Mega Evolution
+    const runHoundoomFire = (preTriggerFlashFire: boolean) => {
+      const hound = createRogueMon({
+        speciesId: 'houndoom',
+        level: 50,
+        ability: 'Flash Fire',
+        nature: 'Timid',
+        item: 'Houndoominite',
+        customMoves: ['flamethrower'],
+      });
+      hound.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const target = createRogueMon({
+        speciesId: 'snorlax',
+        level: 50,
+        ability: 'Immunity',
+        nature: 'Calm',
+        customMoves: ['splash'],
+      });
+      target.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const sess = new RogueBattleSession([hound], [target], {
+        kind: 'TRAINER',
+        enemyName: 'MegaFireTest',
+        levelCap: 50,
+        stage: 3,
+        battleSeed: 'FLASH-FIRE-MEGA',
+        enabledGimmicks: ['mega'],
+      });
+      if (preTriggerFlashFire) {
+        const b = (sess as unknown as { battle: { p1: { active: Array<{ addVolatile: (v: string) => void }> }; runEvent: (e: string) => void } }).battle;
+        b.p1.active[0].addVolatile('flashfire');
+        b.runEvent('BeforeTurn');
+      }
+      const beforeHp = sess.getSnapshot().enemyActive.hp;
+      sess.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+      const afterHp = sess.getSnapshot().enemyActive.hp;
+      assert.equal(sess.getSnapshot().playerActive.speciesId, 'houndoommega', 'Houndoom must have Mega Evolved');
+      return beforeHp - afterHp;
+    };
+    const baseMegaDmg = runHoundoomFire(false);
+    const boostedMegaDmg = runHoundoomFire(true);
+    const ffRatio = boostedMegaDmg / Math.max(1, baseMegaDmg);
+    assert.ok(ffRatio >= 1.35 && ffRatio <= 1.65, `Flash Fire Fire Boost must persist after Mega Evolution (~1.5x, got ${boostedMegaDmg}/${baseMegaDmg} = ${ffRatio.toFixed(2)}x)`);
+
+    // 6. Live Doubles Battle: Milk Drink heals ally via adjacentAllyOrSelf
+    const gogoat = createRogueMon({
+      speciesId: 'gogoat',
+      level: 50,
+      ability: 'Sap Sipper',
+      customMoves: ['milkdrink'],
+    });
+    const injuredAlly = createRogueMon({
+      speciesId: 'snorlax',
+      level: 50,
+      ability: 'Immunity',
+      customMoves: ['splash'],
+    });
+    injuredAlly.currentHp = Math.floor(injuredAlly.maxHp * 0.25);
+    const foe1 = createRogueMon({ speciesId: 'magikarp', level: 50, customMoves: ['splash'] });
+    const foe2 = createRogueMon({ speciesId: 'magikarp', level: 50, customMoves: ['splash'] });
+    const dblSess = new RogueBattleSession([gogoat, injuredAlly], [foe1, foe2], {
+      kind: 'TRAINER',
+      enemyName: 'MilkTest',
+      levelCap: 50,
+      stage: 3,
+      battleSeed: 'MILK-ALLY',
+      doubles: true,
+    });
+    const allyHpBefore = dblSess.getSnapshot().playerActives![1].hp;
+    dblSess.submitAction({ type: 'move', moveSlot: 1, targetSlot: -2 });
+    dblSess.submitAction({ type: 'move', moveSlot: 1 });
+    const allyHpAfter = dblSess.getSnapshot().playerActives![1].hp;
+    assert.ok(allyHpAfter > allyHpBefore, `Milk Drink targeting ally (-2) must heal ally (${allyHpBefore} -> ${allyHpAfter})`);
+  });
+});
+
+describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
+  test('Full upstream dataset (825 species, 95 moves) is strictly isolated from Standard Mode', () => {
+    assert.equal(Object.keys(PATCH_MODE_SPECIES).length, 825);
+    assert.equal(Object.keys(PATCH_MODE_MOVES).length, 95);
+
+    // Flygon: Standard Ground/Dragon (80/100/80/80/80/100, Levitate) vs Patch Bug/Dragon (90/110/85/130/85/100, Compound Eyes)
+    assert.deepEqual(getEffectiveSpeciesTypes('flygon', false), ['Ground', 'Dragon']);
+    assert.deepEqual(getEffectiveSpeciesTypes('flygon', true), ['Bug', 'Dragon']);
+    assert.equal(getEffectiveSpeciesBaseStats('flygon', false).spa, 80);
+    assert.equal(getEffectiveSpeciesBaseStats('flygon', true).spa, 130);
+    assert.equal(getEffectiveSpeciesAbilities('flygon', false)[0], 'Levitate');
+    assert.equal(getEffectiveSpeciesAbilities('flygon', true).H, 'Compound Eyes');
+    assert.equal(canSpeciesLearnMove('flygon', 'quiverdance', false), false);
+    assert.equal(canSpeciesLearnMove('flygon', 'quiverdance', true), true);
+
+    // Sunflora: Grass -> Grass/Fire, Seed Sower; Swampert: gains Water Veil (H) + Toxic/Scald
+    assert.deepEqual(getEffectiveSpeciesTypes('sunflora', false), ['Grass']);
+    assert.deepEqual(getEffectiveSpeciesTypes('sunflora', true), ['Grass', 'Fire']);
+    assert.equal(getEffectiveSpeciesAbilities('sunflora', true).H, 'Seed Sower');
+    assert.equal(getEffectiveSpeciesAbilities('swampert', true).H, 'Water Veil');
+    assert.equal(canSpeciesLearnMove('swampert', 'scald', true), true);
+
+    // Revised moves strictly isolated per-call
+    assert.equal(makeMoveSlot('rockclimb', false)?.type, 'Normal');
+    assert.equal(makeMoveSlot('rockclimb', false)?.basePower, 90);
+    assert.equal(makeMoveSlot('rockclimb', true)?.type, 'Rock');
+    assert.equal(makeMoveSlot('rockclimb', true)?.basePower, 80);
+    assert.equal(makeMoveSlot('cut', false)?.type, 'Normal');
+    assert.equal(makeMoveSlot('cut', true)?.type, 'Grass');
+    assert.equal(makeMoveSlot('cut', true)?.basePower, 60);
+    assert.equal(makeMoveSlot('recover', false)?.maxPp, 5);
+    assert.equal(makeMoveSlot('recover', true)?.maxPp, 10);
+
+    // Evolution simplifications (Deino Lv.38 instead of Lv.50; Eevee -> Sylveon via Shiny Stone)
+    const deino38 = createRogueMon({ speciesId: 'deino', level: 38, patchMode: true });
+    assert.deepEqual(getEligibleEvolutionIds('deino', 38, deino38, false), []);
+    assert.deepEqual(getEligibleEvolutionIds('deino', 38, deino38, true), ['zweilous']);
+    const eeveePatchItems = getItemEvolutionsForMon('eevee', true);
+    assert.ok(
+      eeveePatchItems.some((e) => e.targetSpeciesId === 'sylveon' && e.itemId === 'shiny-stone'),
+      'Patch Mode must allow Eevee -> Sylveon via Shiny Stone'
+    );
+    const diff = getSpeciesPatchDiffSummary('flygon');
+    assert.ok(diff && diff.typesChanged && diff.statsChanged && diff.abilitiesChanged);
+  });
+
+  test('Live Patch Mode battle applies revised types/stats/moves/Frostbite with zero leakage to subsequent Standard battle', () => {
+    const patchFlygon = createRogueMon({
+      speciesId: 'flygon',
+      level: 50,
+      nature: 'Modest',
+      customMoves: ['bugbuzz', 'rockclimb', 'cut', 'recover'],
+      patchMode: true,
+    });
+    patchFlygon.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+    const wall = createRogueMon({
+      speciesId: 'blissey',
+      level: 50,
+      nature: 'Calm',
+      ability: 'Natural Cure',
+      customMoves: ['splash'],
+      patchMode: true,
+    });
+    wall.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+
+    const patchSess = new RogueBattleSession([patchFlygon], [wall], {
+      kind: 'TRAINER',
+      enemyName: 'PatchBattle',
+      levelCap: 50,
+      stage: 4,
+      battleSeed: 'PATCH-LIVE-1',
+      patchMode: true,
+    });
+    const pSnap = patchSess.getSnapshot();
+    assert.deepEqual(pSnap.playerActive.types, ['Bug', 'Dragon']);
+    assert.equal(pSnap.playerActive.isRevised, true);
+    assert.equal(pSnap.availableMoves[1]?.type, 'Rock');
+    assert.equal(pSnap.availableMoves[1]?.basePower, 80);
+    assert.equal(pSnap.availableMoves[2]?.type, 'Grass');
+    assert.equal(pSnap.availableMoves[2]?.basePower, 60);
+    assert.equal(pSnap.availableMoves[3]?.maxPp, 10);
+
+    // Check Frostbite halves SpA and inflicts 1/16 EoT chip, while Ice-types are immune
+    const runSpecialAttack = (withFrostbite: boolean) => {
+      const attacker = createRogueMon({
+        speciesId: 'alakazam',
+        level: 50,
+        nature: 'Modest',
+        ability: 'Synchronize',
+        customMoves: ['psychic'],
+        patchMode: true,
+      });
+      attacker.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const defender = createRogueMon({
+        speciesId: 'snorlax',
+        level: 50,
+        nature: 'Calm',
+        ability: 'Immunity',
+        customMoves: ['splash'],
+        patchMode: true,
+      });
+      defender.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const sess = new RogueBattleSession([attacker], [defender], {
+        kind: 'TRAINER',
+        enemyName: 'FrostbiteTest',
+        levelCap: 50,
+        stage: 3,
+        battleSeed: 'PATCH-FROSTBITE-1',
+        patchMode: true,
+      });
+      const b = (sess as unknown as {
+        battle: {
+          p1: { active: Array<{ hp: number; maxhp: number; fullname: string }> };
+          __patchFrostbittenMons?: Set<unknown>;
+        };
+      }).battle;
+      if (withFrostbite) {
+        b.__patchFrostbittenMons?.add(b.p1.active[0]);
+      }
+      const defBefore = sess.getSnapshot().enemyActive.hp;
+      const atkBefore = sess.getSnapshot().playerActive.hp;
+      sess.submitAction({ type: 'move', moveSlot: 1 });
+      const afterSnap = sess.getSnapshot();
+      return {
+        dmg: defBefore - afterSnap.enemyActive.hp,
+        selfChip: atkBefore - afterSnap.playerActive.hp,
+        hasFrostbiteBadge: Boolean(afterSnap.playerActive.volatiles?.some((v) => v.id === 'frostbite')),
+      };
+    };
+    const normalSp = runSpecialAttack(false);
+    const frostSp = runSpecialAttack(true);
+    assert.ok(frostSp.hasFrostbiteBadge, 'Frostbitten active mon must expose frostbite volatile badge');
+    assert.ok(frostSp.selfChip > 0, `Frostbite must deal 1/16 maxHP end-of-turn chip (got ${frostSp.selfChip})`);
+    const fbRatio = frostSp.dmg / Math.max(1, normalSp.dmg);
+    assert.ok(
+      fbRatio >= 0.42 && fbRatio <= 0.58,
+      `Frostbite must halve Special Attack damage (~0.5x, got ${frostSp.dmg}/${normalSp.dmg} = ${fbRatio.toFixed(2)}x)`
+    );
+
+    // Immediately run a Standard battle to verify ZERO global mutation leakage
+    const stdFlygon = createRogueMon({
+      speciesId: 'flygon',
+      level: 50,
+      nature: 'Modest',
+      customMoves: ['bugbuzz', 'rockclimb', 'cut', 'recover'],
+      patchMode: false,
+    });
+    const stdSess = new RogueBattleSession([stdFlygon], [createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['splash'] })], {
+      kind: 'TRAINER',
+      enemyName: 'StdBattle',
+      levelCap: 50,
+      stage: 4,
+      battleSeed: 'STD-AFTER-PATCH',
+      patchMode: false,
+    });
+    const sSnap = stdSess.getSnapshot();
+    assert.deepEqual(sSnap.playerActive.types, ['Ground', 'Dragon']);
+    assert.equal(Boolean(sSnap.playerActive.isRevised), false);
+    assert.equal(sSnap.availableMoves[1]?.type, 'Normal');
+    assert.equal(sSnap.availableMoves[2]?.type, 'Normal');
+    assert.equal(sSnap.availableMoves[2]?.basePower, 50);
+    assert.equal(sSnap.availableMoves[3]?.maxPp, 5);
+  });
+
+  test('End-to-end API: profile patch-mode toggle updates Hub Dojo and freezes onto started run', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'patch-mode-e2e-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('补丁测试员');
+    const profileToken = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    const flygonMon = createRogueMon({ speciesId: 'flygon', level: 50 });
+    prof.safariMons = [
+      {
+        uid: 'pc_flygon_patch',
+        speciesId: 'flygon',
+        dexNum: flygonMon.dexNum,
+        name: flygonMon.name,
+        nature: 'Timid',
+        ability: 'Compound Eyes',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        shiny: false,
+        pokeball: 'poke-ball',
+        caughtAt: new Date().toISOString(),
+        hubLevel: 65,
+      },
+    ];
+    prof.safariSpeciesIds = ['flygon'];
+    prof.hasClaimedInitialStarter = true;
+    prof.preferredStarterSpeciesId = 'flygon';
+    prof.preferredStarterUid = 'pc_flygon_patch';
+    store.saveProfile(prof);
+
+    // 1. Standard Mode Hub Dojo does NOT offer Quiver Dance for Flygon
+    const stdDojo = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/pc_flygon_patch`,
+      headers: { 'x-profile-token': profileToken },
+    });
+    assert.equal(stdDojo.statusCode, 200);
+    assert.equal(
+      (stdDojo.json().moves as Array<{ id: string }>).some((m) => m.id === 'quiverdance'),
+      false
+    );
+
+    // 2. Toggle Patch Mode ON via API -> Hub Dojo immediately exposes Quiver Dance
+    const toggleOn = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/patch-mode`,
+      headers: { 'x-profile-token': profileToken },
+      payload: { patchMode: true },
+    });
+    assert.equal(toggleOn.statusCode, 200);
+    assert.equal(toggleOn.json().profile.patchMode, true);
+
+    const patchDojo = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/pc_flygon_patch`,
+      headers: { 'x-profile-token': profileToken },
+    });
+    assert.equal(patchDojo.statusCode, 200);
+    assert.equal(
+      (patchDojo.json().moves as Array<{ id: string }>).some((m) => m.id === 'quiverdance'),
+      true,
+      'Patch Mode Hub Dojo must offer Quiver Dance for Flygon'
+    );
+
+    // 3. Start run -> freezes run.patchMode = true, Flygon keeps Compound Eyes & Bug/Dragon
+    const startRes = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: {
+        'x-profile-token': profileToken,
+        'x-action-id': `${store.actions.revision(profile.id)}.${'1'.padStart(32, '0')}`,
+        'x-run-id': 'none',
+      },
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'flygon',
+        starterUid: 'pc_flygon_patch',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      },
+    });
+    assert.equal(startRes.statusCode, 200, startRes.body);
+    const startedRun = startRes.json().run;
+    assert.equal(startedRun.patchMode, true);
+    assert.deepEqual(startedRun.party[0].types, ['Bug', 'Dragon']);
+    assert.equal(startedRun.party[0].ability, 'Compound Eyes');
+
+    // 4. Toggling profile.patchMode OFF mid-run does NOT alter active run.patchMode
+    const toggleOff = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/patch-mode`,
+      headers: { 'x-profile-token': profileToken },
+      payload: { patchMode: false },
+    });
+    assert.equal(toggleOff.statusCode, 200);
+    assert.equal(toggleOff.json().profile.patchMode, false);
+    assert.equal(store.getActiveRun(profile.id)?.patchMode, true, 'In-progress run must stay locked to Patch Mode');
+  });
+
+  test('Gameshow stat & ability quizzes exclude Patch-Mode-revised species to prevent cross-mode disputes', () => {
+    for (let i = 0; i < 60; i++) {
+      const statSuite = generateGameshowQuizSuite(`GS-NO-CONFLICT-STAT-${i}`, 'POKEDEX_VARIANT_ROGUE_MODERN', 3, 'stat', true);
+      for (const round of statSuite) {
+        for (const opt of round.options) {
+          assert.equal(
+            Boolean(PATCH_MODE_SPECIES[opt.speciesId]?.bs),
+            false,
+            `Stat quiz must exclude base-stat-revised species ${opt.speciesId}`
+          );
+        }
+      }
+      const abSuite = generateGameshowQuizSuite(`GS-NO-CONFLICT-AB-${i}`, 'POKEDEX_VARIANT_ROGUE_MODERN', 3, 'ability', true);
+      for (const round of abSuite) {
+        for (const opt of round.options) {
+          assert.equal(
+            Boolean(PATCH_MODE_SPECIES[opt.speciesId]?.ab),
+            false,
+            `Ability quiz must exclude ability-revised species ${opt.speciesId}`
+          );
+        }
+      }
+    }
+  });
+
+  test('Hub rare_mastery equipment items (Mega Stones / Z-Crystals / Legend items) are buy-once permanent unlocks reusable across all PC partners', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'perm-rare-item-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('永久稀有测试');
+    const token = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    prof.money = 200000;
+    prof.townDistricts = ['marts'];
+    prof.hubUpgrades = ['town_marts_enhancers', 'town_marts_held'];
+    prof.unlockedShopItems = ['charizarditex', 'firiumz', 'rustedsword', 'terashard_fire', 'max_mushrooms'];
+    const zardA = createRogueMon({ speciesId: 'charizard', level: 50 });
+    const zardB = createRogueMon({ speciesId: 'charizard', level: 50 });
+    prof.safariMons = [
+      {
+        uid: 'pc_zard_a',
+        speciesId: 'charizard',
+        dexNum: zardA.dexNum,
+        name: zardA.name,
+        nature: 'Jolly',
+        ability: 'Blaze',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        shiny: false,
+        pokeball: 'poke-ball',
+        caughtAt: new Date().toISOString(),
+      },
+      {
+        uid: 'pc_zard_b',
+        speciesId: 'charizard',
+        dexNum: zardB.dexNum,
+        name: zardB.name,
+        nature: 'Adamant',
+        ability: 'Blaze',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        shiny: true,
+        pokeball: 'poke-ball',
+        caughtAt: new Date().toISOString(),
+      },
+    ];
+    store.saveProfile(prof);
+
+    // 1. Catalog marks Mega/Z/Legend as reusable + maxOwned=1; Tera Shards & Max Mushrooms stay multi-buy
+    const cat = buildHubMartCatalog(prof);
+    const megaEntry = cat.find((e) => e.id === 'hub_rare_charizarditex');
+    const zEntry = cat.find((e) => e.id === 'hub_rare_firiumz');
+    const swordEntry = cat.find((e) => e.id === 'hub_rare_rustedsword');
+    const teraEntry = cat.find((e) => e.id === 'hub_rare_terashard_fire');
+    const mushEntry = cat.find((e) => e.id === 'hub_rare_max_mushrooms');
+    assert.equal(megaEntry?.reusable, true);
+    assert.equal(megaEntry?.maxOwned, 1);
+    assert.equal(zEntry?.reusable, true);
+    assert.equal(zEntry?.maxOwned, 1);
+    assert.equal(swordEntry?.reusable, true);
+    assert.equal(swordEntry?.maxOwned, 1);
+    assert.equal(teraEntry?.maxOwned, undefined);
+    assert.equal(mushEntry?.maxOwned, undefined);
+
+    let seq = 1;
+    const actionHeaders = () => ({
+      'x-profile-token': token,
+      'x-action-id': `${store.actions.revision(profile.id)}.${(seq++).toString(16).padStart(32, '0')}`,
+    });
+
+    // 2. Buy Mega Stone once -> succeeds; trying to buy again -> 400 blocked
+    const buy1 = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/once/hub-mart/buy`,
+      headers: actionHeaders(),
+      payload: { entryId: 'hub_rare_charizarditex', quantity: 5 },
+    });
+    assert.equal(buy1.statusCode, 200, buy1.body);
+    assert.equal(buy1.json().boughtQty, 1);
+    assert.equal(buy1.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    const buy2 = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/once/hub-mart/buy`,
+      headers: actionHeaders(),
+      payload: { entryId: 'hub_rare_charizarditex', quantity: 1 },
+    });
+    assert.equal(buy2.statusCode, 400, 'Second purchase of permanent Mega Stone must be rejected');
+
+    // 3. Equip on Partner A -> hubBag still retains 1; Equip on Partner B -> BOTH wear it simultaneously!
+    const eqA = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/equip-item`,
+      headers: { 'x-profile-token': token },
+      payload: { monUid: 'pc_zard_a', itemId: 'charizarditex' },
+    });
+    assert.equal(eqA.statusCode, 200, eqA.body);
+    assert.equal(eqA.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    const eqB = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/equip-item`,
+      headers: { 'x-profile-token': token },
+      payload: { monUid: 'pc_zard_b', itemId: 'charizarditex' },
+    });
+    assert.equal(eqB.statusCode, 200, eqB.body);
+    const updatedMons = eqB.json().profile.safariMons as Array<{ uid: string; item?: string }>;
+    assert.equal(updatedMons.find((m) => m.uid === 'pc_zard_a')?.item, 'Charizardite X');
+    assert.equal(updatedMons.find((m) => m.uid === 'pc_zard_b')?.item, 'Charizardite X');
+    assert.equal(eqB.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    // 4. Unequip Partner A -> hubBag stays capped at 1 (never inflates to 2)
+    const uneqA = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/equip-item`,
+      headers: { 'x-profile-token': token },
+      payload: { monUid: 'pc_zard_a', itemId: '' },
+    });
+    assert.equal(uneqA.statusCode, 200, uneqA.body);
+    assert.equal(uneqA.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    // 5. Legacy compatibility: even if hubBag.heldItems.charizarditex was 0 while Partner B had it equipped,
+    // catalog still marks ownedQty=1 and Partner A can equip it directly
+    const legacyProf = store.get(profile.id)!;
+    delete legacyProf.hubBag!.heldItems.charizarditex;
+    store.saveProfile(legacyProf);
+    const legacyCat = buildHubMartCatalog(legacyProf);
+    assert.equal(legacyCat.find((e) => e.id === 'hub_rare_charizarditex')?.ownedQty, 1);
+    const legacyEq = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/equip-item`,
+      headers: { 'x-profile-token': token },
+      payload: { monUid: 'pc_zard_a', itemId: 'charizarditex' },
+    });
+    assert.equal(legacyEq.statusCode, 200, legacyEq.body);
+    assert.equal(legacyEq.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    // 6. Run bag snapshot clamps permanent rare held item qty to 1
+    const snapBag = createRunBagFromHubSnapshot({
+      ...createEmptyHubBag(),
+      heldItems: { charizarditex: 3, leftovers: 2 },
+    });
+    assert.equal(snapBag.heldItems?.charizarditex, 1);
+    assert.equal(snapBag.heldItems?.leftovers, 2);
   });
 });

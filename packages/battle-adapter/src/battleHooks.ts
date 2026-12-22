@@ -1,6 +1,12 @@
 import { Dex } from '@pkmn/dex';
 import { Battle, Teams, type Pokemon as SimPokemon } from '@pkmn/sim';
 import { getSpeciesZh } from '@rogue/assets/client';
+import {
+  ensureBalancePatchesApplied,
+  getAbilityBalancePatch,
+  getPatchModeMove,
+  getPatchModeSpecies,
+} from './balancePatch.js';
 
 export { Battle as SimBattle, Dex as SimDex, Teams as SimTeams };
 
@@ -17,8 +23,67 @@ export interface RogueBattleHookConfig {
   teraMap?: Map<SimPokemon, TeraFallbackInfo>;
   /** Serializable fallback tera info keyed by `${sideId}:${slotIdx}` (used by cloned battles). */
   teraBySideIndex?: Record<string, TeraFallbackInfo>;
+  /** Emerald Rogue Revised / Patch Mode (per-battle isolated stats, types, moves & Frostbite). */
+  patchMode?: boolean;
+  /** Serializable Frostbite markers keyed by `${sideId}:${slotIdx}` for cloned AI battles. */
+  frostbiteBySideIndex?: string[];
   rng?: () => number;
   onLog?: (text: string, kind: 'status') => void;
+}
+
+const NATURE_STAT_MODS: Record<string, { plus?: string; minus?: string }> = {
+  Lonely: { plus: 'atk', minus: 'def' },
+  Brave: { plus: 'atk', minus: 'spe' },
+  Adamant: { plus: 'atk', minus: 'spa' },
+  Naughty: { plus: 'atk', minus: 'spd' },
+  Bold: { plus: 'def', minus: 'atk' },
+  Relaxed: { plus: 'def', minus: 'spe' },
+  Impish: { plus: 'def', minus: 'spa' },
+  Lax: { plus: 'def', minus: 'spd' },
+  Timid: { plus: 'spe', minus: 'atk' },
+  Hasty: { plus: 'spe', minus: 'def' },
+  Jolly: { plus: 'spe', minus: 'spa' },
+  Naive: { plus: 'spe', minus: 'spd' },
+  Modest: { plus: 'spa', minus: 'atk' },
+  Mild: { plus: 'spa', minus: 'def' },
+  Quiet: { plus: 'spa', minus: 'spe' },
+  Rash: { plus: 'spa', minus: 'spd' },
+  Calm: { plus: 'spd', minus: 'atk' },
+  Gentle: { plus: 'spd', minus: 'def' },
+  Sassy: { plus: 'spd', minus: 'spe' },
+  Careful: { plus: 'spd', minus: 'spa' },
+};
+
+function calcPatchBattleStat(
+  base: number,
+  iv: number,
+  ev: number,
+  level: number,
+  statKey: 'atk' | 'def' | 'spa' | 'spd' | 'spe',
+  natureName?: string
+): number {
+  const raw = Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + 5;
+  const mod = natureName ? NATURE_STAT_MODS[natureName] : undefined;
+  if (mod?.plus === statKey) return Math.floor(raw * 1.1);
+  if (mod?.minus === statKey) return Math.floor(raw * 0.9);
+  return raw;
+}
+
+function calcPatchMaxHp(base: number, iv: number, ev: number, level: number): number {
+  if (base === 1) return 1;
+  return Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + level + 10;
+}
+
+export function serializeFrostbiteSet(battle: Battle): string[] | undefined {
+  const set = (battle as unknown as { __patchFrostbittenMons?: Set<SimPokemon> }).__patchFrostbittenMons;
+  if (!set || set.size === 0) return undefined;
+  const out: string[] = [];
+  for (const side of [battle.p1, battle.p2]) {
+    side.pokemon.forEach((mon, idx) => {
+      if (set.has(mon) && !mon.fainted) out.push(`${side.id}:${idx}`);
+    });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 /**
@@ -55,12 +120,102 @@ export function serializeTeraMap(
  * 1-ply probes and multi-turn turn searches match live battle rules 100%.
  */
 export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfig): void {
+  ensureBalancePatchesApplied();
   const origRunEvent = battle.runEvent.bind(battle);
   const teraEnabled = Boolean(cfg.teraEnabled);
+  const patchMode = Boolean(cfg.patchMode);
   const charms = cfg.activeCharms ?? [];
   const curses = cfg.activeCurses ?? [];
   const rng = cfg.rng ?? Math.random;
   const countOf = (arr: string[], id: string) => arr.filter((x) => x === id).length;
+
+  // Emerald Rogue Revised / Patch Mode per-battle state (strictly isolated from Standard mode!)
+  // Must stay non-enumerable so @pkmn/sim Battle.toJSON() serialization never trips on a Set reference.
+  const frostbittenMons = new Set<SimPokemon>();
+  Object.defineProperty(battle, '__patchFrostbittenMons', {
+    value: frostbittenMons,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+  if (patchMode && Array.isArray(cfg.frostbiteBySideIndex)) {
+    for (const token of cfg.frostbiteBySideIndex) {
+      const [sId, rawIdx] = token.split(':');
+      const side = sId === 'p1' ? battle.p1 : sId === 'p2' ? battle.p2 : null;
+      const mon = side?.pokemon[Number(rawIdx)];
+      if (mon && !mon.fainted) frostbittenMons.add(mon);
+    }
+  }
+  const patchedPpMons = new WeakSet<SimPokemon>();
+  const patchedStatsSpecies = new WeakMap<SimPokemon, string>();
+  let lastFrostbiteResidualTurn = -1;
+
+  const applyPatchModeToSimMon = (simMon: SimPokemon | undefined | null, forceType = true) => {
+    if (!patchMode || !simMon) return;
+    const spId = simMon.species?.id;
+    if (!spId) return;
+    const patch = getPatchModeSpecies(spId, true);
+    if (patch) {
+      // 1. Apply revised types unless currently Terastallized
+      if (
+        forceType &&
+        patch.t &&
+        patch.t.length > 0 &&
+        !(simMon as unknown as { terastallized?: string }).terastallized &&
+        !teraMapRef.has(simMon)
+      ) {
+        simMon.setType(patch.t as never, true);
+      }
+      // 2. Apply revised base stats once per species form (re-runs after Mega Evolution)
+      if (patch.bs && patch.bs.length === 6 && patchedStatsSpecies.get(simMon) !== spId) {
+        patchedStatsSpecies.set(simMon, spId);
+        const set = simMon.set;
+        const ivs = set?.ivs ?? { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+        const evs = set?.evs ?? { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+        const lvl = simMon.level || 50;
+        const nat = set?.nature;
+        const [bHp, bAtk, bDef, bSpa, bSpd, bSpe] = patch.bs;
+        const nextStored = {
+          atk: calcPatchBattleStat(bAtk, ivs.atk ?? 31, evs.atk ?? 0, lvl, 'atk', nat),
+          def: calcPatchBattleStat(bDef, ivs.def ?? 31, evs.def ?? 0, lvl, 'def', nat),
+          spa: calcPatchBattleStat(bSpa, ivs.spa ?? 31, evs.spa ?? 0, lvl, 'spa', nat),
+          spd: calcPatchBattleStat(bSpd, ivs.spd ?? 31, evs.spd ?? 0, lvl, 'spd', nat),
+          spe: calcPatchBattleStat(bSpe, ivs.spe ?? 31, evs.spe ?? 0, lvl, 'spe', nat),
+        };
+        const monAny = simMon as unknown as {
+          baseStoredStats: Record<string, number>;
+          storedStats: Record<string, number>;
+          baseMaxhp: number;
+          maxhp: number;
+          hp: number;
+        };
+        monAny.baseStoredStats = { ...nextStored };
+        monAny.storedStats = { ...nextStored };
+        const newMaxHp = calcPatchMaxHp(bHp, ivs.hp ?? 31, evs.hp ?? 0, lvl);
+        if (newMaxHp > 0 && newMaxHp !== monAny.maxhp) {
+          const prevMax = Math.max(1, monAny.maxhp);
+          const ratio = simMon.fainted ? 0 : Math.min(1, monAny.hp / prevMax);
+          monAny.baseMaxhp = newMaxHp;
+          monAny.maxhp = newMaxHp;
+          if (!simMon.fainted) {
+            monAny.hp = Math.max(1, Math.min(newMaxHp, Math.round(newMaxHp * ratio)));
+          }
+        }
+      }
+    }
+    // 3. Apply revised PP caps once per mon (e.g. Recover 5 -> 10, Ice Beam 10 -> 15)
+    if (!patchedPpMons.has(simMon)) {
+      patchedPpMons.add(simMon);
+      for (const slot of simMon.moveSlots) {
+        const mp = getPatchModeMove(slot.id, true);
+        if (mp?.pp !== undefined && mp.pp !== slot.maxpp) {
+          const wasFull = slot.pp >= slot.maxpp;
+          slot.maxpp = mp.pp;
+          slot.pp = wasFull ? mp.pp : Math.min(mp.pp, slot.pp);
+        }
+      }
+    }
+  };
 
   // Build effective teraMap (combining live Map and deserialized side:index entries)
   const teraMapRef: Map<SimPokemon, TeraFallbackInfo> = cfg.teraMap ?? new Map();
@@ -75,6 +230,31 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
           });
         }
       });
+    }
+  }
+
+  // Balance Patch: Flash Fire -> Fire Boost persists through Mega Evolution until switch-out/faint
+  const flashFirePatch = getAbilityBalancePatch('flashfire');
+  const stalwartPatch = getAbilityBalancePatch('stalwart');
+  const toxicBoostPatch = getAbilityBalancePatch('toxicboost');
+  const fireBoostedMons = new Set<SimPokemon>();
+  const syncFireBoostSnapshot = () => {
+    if (!flashFirePatch?.persistFireBoostThroughMega) return;
+    for (const mon of [...battle.p1.active, ...battle.p2.active]) {
+      if (!mon) continue;
+      if (mon.fainted) {
+        fireBoostedMons.delete(mon);
+      } else if (mon.volatiles?.flashfire) {
+        fireBoostedMons.add(mon);
+      }
+    }
+  };
+  syncFireBoostSnapshot();
+  if (patchMode) {
+    for (const side of [battle.p1, battle.p2]) {
+      for (const mon of side.pokemon) {
+        applyPatchModeToSimMon(mon, true);
+      }
     }
   }
 
@@ -118,6 +298,9 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
             : [...battle.p1.active, ...battle.p2.active].filter((p): p is SimPokemon => Boolean(p && !p.fainted));
         for (const simTarget of list) {
           if (!simTarget || simTarget.fainted) continue;
+          if (patchMode) {
+            applyPatchModeToSimMon(simTarget, true);
+          }
           if (teraEnabled && !(simTarget as unknown as { terastallized?: string }).terastallized) {
             const info = teraMapRef.get(simTarget);
             if (info) simTarget.setType(info.teraType, true);
@@ -127,6 +310,19 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
             simTarget.addVolatile('torment' as never);
           } else if (tSide === 'p1' && p2Torment && !simTarget.volatiles?.torment) {
             simTarget.addVolatile('torment' as never);
+          }
+        }
+      }
+      if (patchMode && eventid === 'Residual' && battle.turn > 0 && lastFrostbiteResidualTurn !== battle.turn) {
+        lastFrostbiteResidualTurn = battle.turn;
+        for (const mon of [...battle.p1.active, ...battle.p2.active]) {
+          if (!mon || mon.fainted || !frostbittenMons.has(mon)) continue;
+          if (typeof mon.hasAbility === 'function' && mon.hasAbility('magicguard')) continue;
+          const chip = Math.max(1, Math.floor(mon.maxhp / 16));
+          battle.damage(chip, mon, mon, Dex.conditions.get('brn') as never);
+          if (cfg.onLog) {
+            const zh = getSpeciesZh(mon.species.id, mon.name);
+            cfg.onLog(`【冻伤】${zh} 因冻伤受到了 ${chip} 点伤害！`, 'status');
           }
         }
       }
@@ -152,6 +348,118 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
       fastExit as never
     );
 
+    // Patch Mode: re-apply revised types/stats on AfterMega, clear Frostbite on Faint/Natural Cure SwitchOut,
+    // handle Frostbite SpA halving, end-of-turn 1/16 chip, and Revised Move priority/hit hooks
+    if (patchMode) {
+      if (eventid === 'AfterMega' && target) {
+        applyPatchModeToSimMon(target as SimPokemon, true);
+      }
+      if (eventid === 'Faint' && target) {
+        frostbittenMons.delete(target as SimPokemon);
+      }
+      if (eventid === 'SwitchOut' && target) {
+        const swMon = target as SimPokemon;
+        if (typeof swMon.hasAbility === 'function' && swMon.hasAbility('naturalcure')) {
+          frostbittenMons.delete(swMon);
+        }
+      }
+      if (eventid === 'ModifyPriority' && typeof res === 'number' && sourceEffect?.id) {
+        const pm = getPatchModeMove(sourceEffect.id, true);
+        if (pm?.prio !== undefined) {
+          return pm.prio;
+        }
+      }
+      if (eventid === 'ModifySpA' && typeof res === 'number' && target) {
+        if (frostbittenMons.has(target as SimPokemon)) {
+          return Math.max(1, Math.floor(res * 0.5));
+        }
+      }
+      if (eventid === 'Hit' && target && sourceEffect) {
+        const fbChance = (sourceEffect as { __frostbiteChance?: number }).__frostbiteChance;
+        if (typeof fbChance === 'number' && fbChance > 0) {
+          const defSim = target as SimPokemon;
+          if (
+            !defSim.fainted &&
+            !frostbittenMons.has(defSim) &&
+            typeof defSim.hasType === 'function' &&
+            !defSim.hasType('Ice')
+          ) {
+            if (rng() * 100 < fbChance) {
+              frostbittenMons.add(defSim);
+              if (cfg.onLog) {
+                const defZh = getSpeciesZh(defSim.species.id, defSim.name);
+                cfg.onLog(`【冻伤】${defZh} 陷入了冻伤状态（特攻减半）！`, 'status');
+              }
+            }
+          }
+        }
+      }
+      if (eventid === 'Residual' && battle.turn > 0 && lastFrostbiteResidualTurn !== battle.turn) {
+        lastFrostbiteResidualTurn = battle.turn;
+        for (const mon of [...battle.p1.active, ...battle.p2.active]) {
+          if (!mon || mon.fainted || !frostbittenMons.has(mon)) continue;
+          if (typeof mon.hasAbility === 'function' && mon.hasAbility('magicguard')) continue;
+          const chip = Math.max(1, Math.floor(mon.maxhp / 16));
+          battle.damage(chip, mon, mon, Dex.conditions.get('brn') as never);
+          if (cfg.onLog) {
+            const zh = getSpeciesZh(mon.species.id, mon.name);
+            cfg.onLog(`【冻伤】${zh} 因冻伤受到了 ${chip} 点伤害！`, 'status');
+          }
+        }
+      }
+    }
+
+    // Track SwitchOut / Faint to clear persisted Fire Boost, and snapshot active Flash Fire volatiles
+    if (flashFirePatch?.persistFireBoostThroughMega) {
+      if ((eventid === 'SwitchOut' || eventid === 'Faint') && target) {
+        fireBoostedMons.delete(target as SimPokemon);
+      } else if (eventid === 'TryHit' || eventid === 'AfterMega' || eventid === 'BeforeTurn') {
+        syncFireBoostSnapshot();
+      }
+    }
+
+    // Balance Patch: Toxic Boost physical power multiplier (1.5x -> 2.0x while poisoned)
+    // Note: in @pkmn/sim, runEvent('BasePower', attacker, defender, move, bp) passes attacker as `target`!
+    if (
+      eventid === 'BasePower' &&
+      typeof res === 'number' &&
+      target &&
+      sourceEffect?.category === 'Physical' &&
+      toxicBoostPatch?.physicalPoisonPowerMultiplier &&
+      toxicBoostPatch?.nativePhysicalPoisonMultiplier
+    ) {
+      const simAtk = target as SimPokemon;
+      if (
+        typeof simAtk.hasAbility === 'function' &&
+        simAtk.hasAbility('toxicboost') &&
+        (simAtk.status === 'psn' || simAtk.status === 'tox')
+      ) {
+        return Math.round(
+          (res * toxicBoostPatch.physicalPoisonPowerMultiplier) /
+            toxicBoostPatch.nativePhysicalPoisonMultiplier
+        );
+      }
+    }
+
+    // Balance Patch: Flash Fire -> Fire Boost persists 1.5x Fire attack multiplier after Mega Evolution
+    if (
+      (eventid === 'ModifyAtk' || eventid === 'ModifySpA') &&
+      typeof res === 'number' &&
+      target &&
+      sourceEffect?.type === 'Fire' &&
+      flashFirePatch?.persistFireBoostThroughMega
+    ) {
+      const simAtk = target as SimPokemon;
+      if (
+        fireBoostedMons.has(simAtk) &&
+        !simAtk.fainted &&
+        typeof simAtk.hasAbility === 'function' &&
+        !simAtk.hasAbility('flashfire')
+      ) {
+        return Math.floor(res * 1.5);
+      }
+    }
+
     // 1. Authentic GBA Crit Chance Charm/Curse (+1 stage per stack, NEVER +2 focusenergy!)
     if (eventid === 'ModifyCritRatio' && typeof res === 'number' && target) {
       const atkSide = sideOf(target);
@@ -163,12 +471,91 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
     if (eventid === 'ModifyMove' && target && relayVar && typeof relayVar === 'object') {
       const simAtk = target as SimPokemon;
       const mv = relayVar as {
+        id?: string;
         type?: string;
         category?: string;
+        basePower?: number;
+        accuracy?: number | true;
+        priority?: number;
+        willCrit?: boolean;
+        recoil?: [number, number];
+        forceSwitch?: boolean;
         forceSTAB?: boolean;
-        secondary?: { chance?: number; volatileStatus?: string } | null;
-        secondaries?: Array<{ chance?: number; volatileStatus?: string }> | null;
+        flags?: Record<string, number>;
+        self?: unknown;
+        onAfterHit?: unknown;
+        secondary?: { chance?: number; status?: string; volatileStatus?: string; boosts?: Record<string, number>; self?: { boosts?: Record<string, number> } } | null;
+        secondaries?: Array<{ chance?: number; status?: string; volatileStatus?: string; boosts?: Record<string, number>; self?: { boosts?: Record<string, number> } }> | null;
+        __frostbiteChance?: number;
       };
+      // Emerald Rogue Revised / Patch Mode per-battle move overrides (strictly isolated!)
+      if (patchMode && mv.id) {
+        const pm = getPatchModeMove(mv.id, true);
+        if (pm) {
+          if (pm.bp !== undefined) mv.basePower = pm.bp;
+          if (pm.acc !== undefined) mv.accuracy = pm.acc;
+          if (pm.t !== undefined) mv.type = pm.t;
+          if (pm.cat !== undefined) mv.category = pm.cat;
+          if (pm.prio !== undefined) mv.priority = pm.prio;
+          if (pm.crit) mv.willCrit = true;
+          if (pm.recoil33) mv.recoil = [1, 3];
+          if (pm.forceSwitch) mv.forceSwitch = true;
+          if (pm.noSec) {
+            mv.secondary = null;
+            mv.secondaries = null;
+            mv.self = null;
+            mv.onAfterHit = undefined;
+          }
+          if (pm.sec !== undefined) {
+            if (pm.sec <= 0) {
+              mv.secondary = null;
+              mv.secondaries = null;
+            } else {
+              if (mv.secondary) mv.secondary = { ...mv.secondary, chance: pm.sec };
+              if (Array.isArray(mv.secondaries) && mv.secondaries.length > 0) {
+                mv.secondaries = mv.secondaries.map((s, idx) =>
+                  idx === 0 && s ? { ...s, chance: pm.sec } : s
+                );
+              }
+            }
+          }
+          if (pm.status) {
+            const ch = pm.sec ?? mv.secondary?.chance ?? 30;
+            mv.secondary = { chance: ch, status: pm.status };
+            mv.secondaries = [mv.secondary];
+          }
+          if (pm.selfAtkUp) {
+            mv.secondary = { chance: pm.sec ?? 10, self: { boosts: { atk: 1 } } };
+            mv.secondaries = [mv.secondary];
+          }
+          if (pm.spdDrop1) {
+            mv.secondary = { chance: 100, boosts: { spd: -1 } };
+            mv.secondaries = [mv.secondary];
+          }
+          if (pm.fb) {
+            const origChance =
+              pm.sec ??
+              mv.secondary?.chance ??
+              (Array.isArray(mv.secondaries) ? mv.secondaries[0]?.chance : undefined) ??
+              10;
+            mv.__frostbiteChance = origChance;
+            // Remove native Freeze ('frz') so Frostbite replaces it cleanly
+            if (mv.secondary?.status === 'frz') mv.secondary = null;
+            if (Array.isArray(mv.secondaries)) {
+              const filtered = mv.secondaries.filter((s) => s?.status !== 'frz');
+              mv.secondaries = filtered.length > 0 ? filtered : null;
+            }
+          }
+        }
+      }
+      // Balance Patch (Champions v1.3.0): Stalwart ignores targets' Substitute (without bypassing screens)
+      if (
+        stalwartPatch?.bypassSubstitute &&
+        typeof simAtk.hasAbility === 'function' &&
+        simAtk.hasAbility('stalwart')
+      ) {
+        mv.flags = { ...(mv.flags ?? {}), bypasssub: 1 };
+      }
       if (teraEnabled && !(simAtk as unknown as { terastallized?: string }).terastallized) {
         const info = teraMapRef.get(simAtk);
         if (info && mv.type && mv.category !== 'Status') {
@@ -340,14 +727,8 @@ export function cloneBattleWithHooks(
   battleSnapStr: string,
   hookConfig?: Omit<RogueBattleHookConfig, 'teraMap' | 'onLog'>
 ): Battle {
+  ensureBalancePatchesApplied();
   const clone = Battle.fromJSON(JSON.parse(battleSnapStr));
-  if (
-    hookConfig &&
-    ((hookConfig.activeCharms && hookConfig.activeCharms.length > 0) ||
-      (hookConfig.activeCurses && hookConfig.activeCurses.length > 0) ||
-      hookConfig.teraEnabled)
-  ) {
-    attachRogueBattleHooks(clone, hookConfig);
-  }
+  attachRogueBattleHooks(clone, hookConfig ?? {});
   return clone;
 }

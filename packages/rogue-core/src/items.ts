@@ -336,10 +336,11 @@ export const TR_CANDIDATE_CATALOG: TmCatalogEntry[] = [
   { moveId: 'recover', nameZh: '自我再生', type: 'Normal', power: 0, descZh: '单次 TR：回复一半最大 HP', price: 1900, tier: 2 },
   { moveId: 'defog', nameZh: '清除浓雾', type: 'Flying', power: 0, descZh: '单次 TR：清除双方场地钉子与墙', price: 1500, tier: 1 },
   { moveId: 'spikes', nameZh: '撒菱', type: 'Ground', power: 0, descZh: '单次 TR：在对手场地撒下撒菱（最多 3 层）', price: 1600, tier: 2 },
-  { moveId: 'rockslide', nameZh: '岩崩', type: 'Rock', power: 75, descZh: '单次 TR：岩石系全体物攻，30% 畏缩', price: 1600, tier: 2 },
+  { moveId: 'rockslide', nameZh: '岩崩', type: 'Rock', power: 75, descZh: '单次 TR：岩石系全体物攻，20% 畏缩', price: 1600, tier: 2 },
   { moveId: 'scald', nameZh: '热水', type: 'Water', power: 80, descZh: '单次 TR：水系特攻，30% 灼伤', price: 2100, tier: 2 },
   { moveId: 'liquidation', nameZh: '水流裂破', type: 'Water', power: 85, descZh: '单次 TR：水系物攻，20% 降防', price: 1800, tier: 2 },
   { moveId: 'waterfall', nameZh: '攀瀑', type: 'Water', power: 80, descZh: '单次 TR：水系物攻，20% 畏缩', price: 1700, tier: 2 },
+  { moveId: 'wavecrash', nameZh: '波动冲', type: 'Water', power: 120, descZh: '单次 TR：水系超高威力物攻，附带反伤', price: 2100, tier: 3 },
   { moveId: 'hydropump', nameZh: '水炮', type: 'Water', power: 110, descZh: '单次 TR：水系高威力特攻', price: 2000, tier: 3 },
   { moveId: 'fireblast', nameZh: '大字爆炎', type: 'Fire', power: 110, descZh: '单次 TR：火系高威力特攻', price: 2000, tier: 3 },
   { moveId: 'heatwave', nameZh: '热风', type: 'Fire', power: 95, descZh: '单次 TR：火系敌方全体特攻', price: 2000, tier: 2 },
@@ -421,6 +422,23 @@ export function rollRunTrPool(seed: string): string[] {
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   return pool.slice(0, 50).map((m) => m.moveId);
+}
+
+export const PERMANENT_TM_MOVE_IDS: ReadonlySet<string> = new Set(TM_CATALOG.map((m) => m.moveId));
+
+/**
+ * Authentic GBA Emerald Rogue exclusion rule (src/party_menu.c:2043 + src/rogue_controller.c:9292):
+ * - In Hub (no active run TR pool): only the fixed permanent TMs are excluded from the Move Tutor.
+ * - In Run: both fixed permanent TMs and the current run's 50 dynamic TRs are excluded from the
+ *   Move Tutor (they are sold in TM/TR shops instead), while every other learnable move is teachable.
+ */
+export function buildTutorExcludeSet(runTrPool?: readonly string[] | null): ReadonlySet<string> {
+  if (!runTrPool || runTrPool.length === 0) return PERMANENT_TM_MOVE_IDS;
+  const set = new Set<string>(PERMANENT_TM_MOVE_IDS);
+  for (const id of runTrPool) {
+    if (typeof id === 'string' && id) set.add(id.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  }
+  return set;
 }
 
 export function getTmOrTrMeta(moveId: string): TmCatalogEntry | undefined {
@@ -973,6 +991,24 @@ export function getGimmickRequirementForHeldItem(idOrName?: string): 'mega' | 'z
   if (MEGA_STONES_CATALOG.some((m) => m.id === key)) return 'mega';
   if (Z_CRYSTALS_CATALOG.some((z) => z.id === key)) return 'zmove';
   return null;
+}
+
+const PERMANENT_RARE_HELD_ITEM_IDS = new Set<string>([
+  ...MEGA_STONES_CATALOG.map((m) => m.id),
+  ...Z_CRYSTALS_CATALOG.map((z) => z.id),
+  ...RARE_FORM_HELD_ITEMS_CATALOG.map((r) => r.id),
+]);
+
+/**
+ * Returns true for Hub Mastery equipment items that are permanently unlocked on a single purchase
+ * (Mega Stones, Primal Orbs, Signature/Type Z-Crystals, and Legend/Form signature held items).
+ * Consumable gimmick items (Tera Shards, Max Mushrooms) remain multi-purchase consumables.
+ */
+export function isPermanentRareHeldItem(idOrName?: string): boolean {
+  if (!idOrName) return false;
+  const key = idOrName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!key) return false;
+  return PERMANENT_RARE_HELD_ITEM_IDS.has(key);
 }
 
 export interface GimmickConsumableMeta {

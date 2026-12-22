@@ -75,13 +75,48 @@ const types = [
 ];
 for (const t of types) assertPublicFile(`type-icons/${t}.svg`, `type:${t}`);
 
-const bgs = ['meadow', 'cavern', 'coastal', 'gym', 'hideout', 'sanctum'];
-for (const bg of bgs) assertPublicFile(`battle-bg/${bg}.png`, `bg:${bg}`);
+const battlebacks = ['field', 'cave1', 'water', 'indoor3', 'distortion', 'champion1'];
+for (const bb of battlebacks) {
+  assertPublicFile(`sky-ui/battlebacks/${bb}_bg.png`, `battleback:${bb}_bg`);
+  assertPublicFile(`sky-ui/battlebacks/${bb}_base0.png`, `battleback:${bb}_base0`);
+  assertPublicFile(`sky-ui/battlebacks/${bb}_base1.png`, `battleback:${bb}_base1`);
+}
 
 const hazards = ['spikes', 'stealth_rock', 'sticky_web', 'toxic_spikes'];
 for (const h of hazards) assertPublicFile(`sky-ui/hazards/${h}.png`, `hazard:${h}`);
 
-console.log('PASS 6.3: All 8 town buildings, 18 type icons, 6 battle BGs, and 4 hazard sprites verified locally');
+console.log('PASS 6.3: All 8 town buildings, 18 type icons, 18 battleback sprites, and 4 hazard sprites verified locally');
+
+// 3b. Verify ALL item icons, trainer looks catalog sprites, and PWA root assets
+const itemsDir = path.join(PUBLIC_DIR, 'items');
+const itemPngs = fs.readdirSync(itemsDir).filter((f) => f.endsWith('.png'));
+assert.ok(itemPngs.length > 0, 'Expected item PNG assets under apps/web/public/items');
+for (const file of itemPngs) {
+  assertPublicFile(`items/${file}`, `item:${file}`);
+}
+
+const trainerLooksSrc = fs.readFileSync(path.join(WEB_ROOT, 'packages/rogue-core/src/trainerLooks.ts'), 'utf8');
+const lookSprites = Array.from(
+  new Set(Array.from(trainerLooksSrc.matchAll(/trainerSprite:\s*'([^']+)'/g), (m) => m[1]))
+);
+assert.ok(lookSprites.length > 0, 'Expected trainerSprite entries in trainerLooks.ts');
+for (const sp of lookSprites) {
+  const slug = spriteMap.aliases[sp] ?? sp;
+  assertPublicFile(`trainers/${slug}.png`, `look:${sp}`);
+}
+
+for (const pwaAsset of ['icon.svg', 'manifest.webmanifest', 'sw.js']) {
+  assertPublicFile(pwaAsset, `pwa:${pwaAsset}`);
+}
+console.log(
+  `PASS 6.3b: Verified ${itemPngs.length} item PNGs, ${lookSprites.length} trainer look sprites, and 3 PWA root assets`
+);
+
+const staticOnly = process.argv.includes('--static-only');
+if (staticOnly) {
+  console.log('ALL_PHASE_6_STATIC_ASSET_CHECKS_PASSED');
+  process.exit(0);
+}
 
 // 4. Check actual bytes so a preview server's HTML fallback cannot masquerade as an image.
 async function verifyHttp() {

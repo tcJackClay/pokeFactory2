@@ -58,6 +58,7 @@ export function VictoryLapArena({
   const [reporting, setReporting] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   const [countdownMs, setCountdownMs] = useState(2500);
+  const [charmsOpen, setCharmsOpen] = useState(false);
 
   const matchKey = opponent ? `${opponent.matchNumber}-${opponent.championId}` : 'none';
   const { request, needsConfirmation } = useBattleEntry(run, matchKey, reporting || phase !== 'VS_CARD', 'lap');
@@ -87,19 +88,23 @@ export function VictoryLapArena({
   }, [matchKey]);
 
   useEffect(() => {
-    if (phase !== 'VS_CARD' || !opponent || reporting || needsConfirmation) return;
-    const started = Date.now();
+    if (phase !== 'VS_CARD' || !opponent || reporting || needsConfirmation || charmsOpen) return;
+    let lastTick = Date.now();
     const timer = window.setInterval(() => {
-      const elapsed = Date.now() - started;
-      const remaining = Math.max(0, 2500 - elapsed);
-      setCountdownMs(remaining);
-      if (remaining <= 0) {
-        window.clearInterval(timer);
-        setPhase('BATTLE');
-      }
+      const now = Date.now();
+      const delta = Math.max(0, now - lastTick);
+      lastTick = now;
+      setCountdownMs((prev) => {
+        const remaining = Math.max(0, prev - delta);
+        if (remaining <= 0) {
+          window.clearInterval(timer);
+          setPhase('BATTLE');
+        }
+        return remaining;
+      });
     }, 50);
     return () => window.clearInterval(timer);
-  }, [phase, opponent, reporting, matchKey, needsConfirmation]);
+  }, [phase, opponent, reporting, matchKey, needsConfirmation, charmsOpen]);
 
   if (!vl || !opponent) return null;
 
@@ -139,19 +144,8 @@ export function VictoryLapArena({
     const oppCard = getCharacterCardById(opponent.equippedCardId);
 
     return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => request(() => setPhase('BATTLE'))}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            if (!e.repeat) request(() => setPhase('BATTLE'));
-          }
-        }}
-        className="flex h-full cursor-pointer flex-col justify-between gap-3 p-3 text-[var(--wf-ink)] select-none"
-      >
-        {/* Top Victory Lap Progress Header */}
+      <div className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)] select-none">
+        {/* Top Victory Lap Progress Header (kept outside interactive skip zone for valid a11y) */}
         <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
           <div className="flex items-center gap-2">
             <span className="wf-keep-white inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ea580c] px-2.5 py-0.5 text-[11px] font-black text-white">
@@ -167,8 +161,9 @@ export function VictoryLapArena({
               activeCharms={run.activeCharms}
               activeCurses={run.activeCurses}
               variant="bar"
+              onOpenChange={setCharmsOpen}
             />
-            <div className="font-pixel-num flex items-center gap-1 text-xs font-black text-[#d97706]">
+            <div className="font-pixel-num flex items-center gap-1 text-xs font-black text-[#b45309] dark:text-[#fbbf24]">
               <Flame className="h-3.5 w-3.5" />
               <span>{vl.streak} 连胜</span>
             </div>
@@ -191,6 +186,19 @@ export function VictoryLapArena({
           </div>
         )}
 
+        {/* Clickable VS Card + Countdown Skip Area */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => request(() => setPhase('BATTLE'))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              if (!e.repeat) request(() => setPhase('BATTLE'));
+            }
+          }}
+          className="flex flex-1 cursor-pointer flex-col justify-between gap-3 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/50"
+        >
         {/* Center Real-Player Opponent VS Card (1.A: Open 6 Sprites, Hidden Moves & Held Items) */}
         <div
           className={`wf-panel relative flex flex-1 flex-col items-center justify-center gap-3 overflow-hidden p-4 text-center ${
@@ -215,12 +223,12 @@ export function VictoryLapArena({
               </span>
             )}
             {opponent.isCrossDifficulty && (
-              <span className="rounded-full bg-[#e11d48]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#e11d48]">
+              <span className="rounded-full bg-[#e11d48]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#be123c] dark:text-[#fda4af]">
                 跨阶强敌 · {DIFF_LABEL_ZH[opponent.sourceDifficulty]}
               </span>
             )}
             {!opponent.isSelfMirror && !opponent.isCrossDifficulty && (
-              <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#0f766e]">
+              <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                 全服真实冠军 · {getCampaignById(opponent.campaignId).nameZh}
               </span>
             )}
@@ -298,16 +306,16 @@ export function VictoryLapArena({
           {/* Active Rules / Team Status Strip */}
           <div className="flex flex-wrap items-center justify-center gap-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
             <span>
-              我方存活 <strong className="font-pixel-num text-[#0f9d8e]">{livingCount}/{run.party.length}</strong>
+              我方存活 <strong className="font-pixel-num text-[color:var(--skin-accent-strong)]">{livingCount}/{run.party.length}</strong>
             </span>
             {isNoHealCurse && (
-              <span className="inline-flex items-center gap-0.5 text-[#e11d48]">
+              <span className="inline-flex items-center gap-0.5 text-[#be123c] dark:text-[#fda4af]">
                 <ShieldAlert className="h-3 w-3" />
                 战中禁药生效
               </span>
             )}
             {isEnduranceMode && (
-              <span className="text-[#d97706]">耐力期 · 战后不回血</span>
+              <span className="text-[#b45309] dark:text-[#fbbf24]">耐力期 · 战后不回血</span>
             )}
           </div>
         </div>
@@ -315,7 +323,7 @@ export function VictoryLapArena({
         {/* Auto-advance Countdown Bar (Zero extra staging buttons; tap card to skip) */}
         <div className="wf-panel overflow-hidden px-3.5 py-2.5 text-center">
           <div className="text-xs font-black text-[var(--wf-ink)]">
-            {reporting ? '同步战果中…' : needsConfirmation ? battleEntryUi.lapPrompt : '即将开战 · 轻点跳过'}
+            {reporting ? '同步战果中…' : needsConfirmation ? battleEntryUi.lapPrompt : charmsOpen ? '已暂停倒计时' : '即将开战 · 轻点跳过'}
           </div>
           {!needsConfirmation && <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
             <div
@@ -323,6 +331,7 @@ export function VictoryLapArena({
               style={{ width: `${reporting ? 100 : progressPct}%` }}
             />
           </div>}
+        </div>
         </div>
       </div>
     );
@@ -382,6 +391,7 @@ export function VictoryLapArena({
             battleRole: 'OTHER',
             battleSeed: `${run.seed}-vl-${opponent.matchNumber}-${opponent.championId}`,
             expAll: true,
+            patchMode: Boolean(run.patchMode),
           }}
           onFinish={handleBattleFinish}
         />

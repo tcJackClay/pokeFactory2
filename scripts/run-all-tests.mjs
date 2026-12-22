@@ -21,4 +21,12 @@ const res = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-co
   cwd: root,
   stdio: 'inherit',
 });
-process.exit(res.status ?? 1);
+if ((res.status ?? 1) !== 0) {
+  process.exit(res.status ?? 1);
+}
+
+const auditRes = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/battle-audit/cli.ts'], {
+  cwd: root,
+  stdio: 'inherit',
+});
+process.exit(auditRes.status ?? 1);

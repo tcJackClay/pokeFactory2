@@ -164,7 +164,7 @@ export const SAFARI_SHOP_CATALOG: Array<{
   { id: 'great', nameZh: '超级球', spriteKey: 'greatball', price: 400, catchMult: 1.6, requiresDistrictId: 'marts', descZh: '捕获 1.6×' },
   { id: 'ultra', nameZh: '高级球', spriteKey: 'ultraball', price: 850, catchMult: 2.3, requiresUpgradeId: 'town_marts_pokeballs', descZh: '捕获 2.3×' },
   { id: 'master', nameZh: '大师球', spriteKey: 'masterball', price: 8000, catchMult: 100, requiresUpgradeId: 'hub_safari_legends', descZh: '100% 必中必收' },
-  { id: 'razz', nameZh: '蔓莓果', spriteKey: 'sitrusberry', price: 250, catchMult: 1.2, descZh: '停步 5 秒 · 捕获 +12%' },
+  { id: 'razz', nameZh: '蔓莓果', spriteKey: 'razzberry', price: 250, catchMult: 1.2, descZh: '停步 5 秒 · 捕获 +12%' },
 ];
 
 // Kept empty/deprecated in favor of persistent Hub Bag snapshot carry-in (Decision #2)

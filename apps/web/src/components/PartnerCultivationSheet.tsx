@@ -4,7 +4,12 @@ import {
   getNatureZh,
   getSpeciesZh,
 } from '@rogue/assets/client';
-import { createRogueMon, getDexSpeciesById, getHubEvolutionOptions } from '@rogue/battle-adapter/battle';
+import {
+  createRogueMon,
+  getDexSpeciesById,
+  getEffectiveSpeciesAbilities,
+  getHubEvolutionOptions,
+} from '@rogue/battle-adapter/battle';
 import {
   BAKERY_TREATS_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
@@ -14,6 +19,7 @@ import {
   getHeldItemMeta,
   getHeldItemZh,
   hasHubUpgrade,
+  isPermanentRareHeldItem,
   reviewPcCleanup,
   isDoublesUnlocked,
   isTownDistrictUnlocked,
@@ -126,12 +132,14 @@ export function PartnerCultivationSheet({
   const [itemQuery, setItemQuery] = useState('');
   const [confirmDropIvKey, setConfirmDropIvKey] = useState<keyof StatBlock | null>(null);
   const [confirmDeleteMoveIdx, setConfirmDeleteMoveIdx] = useState<number | null>(null);
+  const [confirmActionKey, setConfirmActionKey] = useState<string | null>(null);
   const [organizingMoves, setOrganizingMoves] = useState(false);
 
   useEffect(() => {
     setActiveUid(monUid);
     setConfirmDropIvKey(null);
     setConfirmDeleteMoveIdx(null);
+    setConfirmActionKey(null);
     setOrganizingMoves(false);
   }, [monUid]);
 
@@ -258,22 +266,34 @@ export function PartnerCultivationSheet({
     return legalMoves.filter((m) => !curSet.has(m.id) && m.price === 0).length;
   }, [legalMoves, currentMoves]);
 
-  // Held items in Hub Bag & on other PC partners
+  // Held items in Hub Bag & on other PC partners (union legacy-equipped permanent rare items so they stay freely equippable)
   const hubHeldEntries = useMemo(() => {
     const kw = itemQuery.trim().toLowerCase();
-    return Object.entries(profile.hubBag?.heldItems ?? {})
-      .filter(([, qty]) => qty > 0)
+    const qtyByKey = new Map<string, number>();
+    for (const [key, qty] of Object.entries(profile.hubBag?.heldItems ?? {})) {
+      if (qty > 0) qtyByKey.set(key, isPermanentRareHeldItem(key) ? 1 : qty);
+    }
+    for (const m of pcMons) {
+      if (!m.item) continue;
+      const meta = getHeldItemMeta(m.item);
+      const id = meta?.id ?? m.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (id && isPermanentRareHeldItem(id) && !qtyByKey.has(id)) {
+        qtyByKey.set(id, 1);
+      }
+    }
+    return Array.from(qtyByKey.entries())
       .map(([key, qty]) => {
         const meta = getHeldItemMeta(key);
         return {
           key,
           qty,
+          isPermanent: isPermanentRareHeldItem(key),
           nameZh: meta?.nameZh ?? getHeldItemZh(key),
           descZh: meta?.descZh ?? '',
         };
       })
       .filter((it) => !kw || it.nameZh.toLowerCase().includes(kw) || it.key.includes(kw));
-  }, [profile.hubBag?.heldItems, itemQuery]);
+  }, [profile.hubBag?.heldItems, pcMons, itemQuery]);
 
   const otherPartnerItems = useMemo(() => {
     if (!activeMon) return [];
@@ -282,9 +302,10 @@ export function PartnerCultivationSheet({
       .filter((m) => m.uid !== activeMon.uid && Boolean(m.item))
       .map((m) => {
         const meta = getHeldItemMeta(m.item!);
+        const itemKey = meta?.id ?? m.item!;
         return {
           fromMon: m,
-          itemKey: meta?.id ?? m.item!,
+          itemKey,
           nameZh: meta?.nameZh ?? getHeldItemZh(m.item!),
           descZh: meta?.descZh ?? '',
           ownerNameZh: getSpeciesZh(m.speciesId, m.name),
@@ -292,10 +313,11 @@ export function PartnerCultivationSheet({
       })
       .filter(
         (it) =>
-          !kw ||
-          it.nameZh.toLowerCase().includes(kw) ||
-          it.ownerNameZh.toLowerCase().includes(kw) ||
-          it.itemKey.includes(kw)
+          !isPermanentRareHeldItem(it.itemKey) &&
+          (!kw ||
+            it.nameZh.toLowerCase().includes(kw) ||
+            it.ownerNameZh.toLowerCase().includes(kw) ||
+            it.itemKey.includes(kw))
       );
   }, [pcMons, activeMon, itemQuery]);
 
@@ -316,32 +338,36 @@ export function PartnerCultivationSheet({
 
   const hubEvoOptions = useMemo(() => {
     if (!activeMon) return [];
+    const isPatch = Boolean(profile.patchMode);
     const startLvl = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
     const moveIds =
       activeMon.customMoveIds && activeMon.customMoveIds.length > 0
         ? activeMon.customMoveIds
-        : createRogueMon({ speciesId: activeMon.speciesId, level: startLvl }).moves.map((m) => m.id);
+        : createRogueMon({ speciesId: activeMon.speciesId, level: startLvl, patchMode: isPatch }).moves.map((m) => m.id);
     const tempMon = createRogueMon({
       speciesId: activeMon.speciesId,
       level: activeHubLevel,
       nature: activeMon.nature,
       customMoves: moveIds,
+      patchMode: isPatch,
     });
     tempMon.ivs = { ...activeMon.ivs };
     tempMon.item = activeMon.item ?? '';
     return getHubEvolutionOptions(activeMon.speciesId, activeHubLevel, {
       mon: tempMon,
       evoItemBag: profile.hubBag?.evoItems,
+      patchMode: isPatch,
     });
-  }, [activeMon, activeHubLevel, profile.hubUpgrades, profile.hubBag?.evoItems]);
+  }, [activeMon, activeHubLevel, profile.hubUpgrades, profile.hubBag?.evoItems, profile.patchMode]);
 
   if (!activeMon) return null;
 
   const ivTotal = getIvTotal(activeMon.ivs);
   const hasLockedUniqueAbility = Boolean(activeMon.uniqueMeta?.exoticAbility);
-  const ability0 = dex?.abilities?.['0'];
-  const ability1 = dex?.abilities?.['1'];
-  const hiddenAbility = dex?.abilities?.['H'];
+  const effAbilities = getEffectiveSpeciesAbilities(activeMon.speciesId, Boolean(profile.patchMode));
+  const ability0 = effAbilities['0'];
+  const ability1 = effAbilities['1'];
+  const hiddenAbility = effAbilities['H'];
   const hasAltRegular =
     !hasLockedUniqueAbility &&
     (!hiddenAbility || activeMon.ability !== hiddenAbility) &&
@@ -777,7 +803,7 @@ export function PartnerCultivationSheet({
     <WfModal
       variant="sheet"
       onClose={onClose}
-      panelClassName="h-[min(84dvh,640px)] max-h-[86dvh] p-3.5"
+      panelClassName="h-[min(84dvh,640px)] max-h-[86dvh] p-3.5 pb-[max(0.875rem,var(--sab))]"
     >
       {/* Header: Bare Sprite + Name + Meta + Cry/Close */}
         <div className="flex items-center justify-between gap-2">
@@ -816,7 +842,7 @@ export function PartnerCultivationSheet({
                 <span className="font-pixel-num shrink-0 font-black text-[color:var(--skin-accent-strong)]">
                   Lv.{activeHubLevel}
                 </span>
-                <span className="font-pixel-num shrink-0 font-black text-[#e0760c]">
+                <span className="font-pixel-num shrink-0 font-black text-[#c2410c] dark:text-[#fbbf24]">
                   IV {ivTotal}
                 </span>
               </div>
@@ -874,6 +900,9 @@ export function PartnerCultivationSheet({
                 onClick={() => {
                   setActiveUid(m.uid);
                   setNotice(null);
+                  setConfirmDropIvKey(null);
+                  setConfirmDeleteMoveIdx(null);
+                  setConfirmActionKey(null);
                 }}
                 className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-black ${
                   activeMon.uid === m.uid
@@ -911,17 +940,41 @@ export function PartnerCultivationSheet({
                       tf.speciesId === `${activeMon.speciesId}:pc` &&
                       activeMon.ability === 'Power Construct';
                     const activeForm = isCurrent || isCurrentPc;
+                    const formKey = `form:${tf.speciesId}`;
+                    const isConfirming = confirmActionKey === formKey;
                     return (
                       <button
                         key={tf.speciesId}
                         type="button"
                         disabled={busy || activeForm || !canAffordForm}
-                        onClick={() => handleChangePartnerForm(matchingForm.id, tf.speciesId)}
+                        onClick={() => {
+                          if (!isConfirming) {
+                            setConfirmActionKey(formKey);
+                            return;
+                          }
+                          setConfirmActionKey(null);
+                          void handleChangePartnerForm(matchingForm.id, tf.speciesId);
+                        }}
                         className={`wf-btn h-7 !rounded-lg px-2 text-[10.5px] font-black ${
-                          activeForm ? 'wf-btn-emerald' : canAffordForm ? 'wf-btn-cyan' : 'wf-btn-slate'
+                          activeForm
+                            ? 'wf-btn-emerald'
+                            : isConfirming
+                              ? 'wf-btn-danger'
+                              : canAffordForm
+                                ? 'wf-btn-cyan'
+                                : 'wf-btn-slate'
                         }`}
                       >
-                        {activeForm ? `✓ ${tf.labelZh}` : tf.labelZh}
+                        {activeForm ? (
+                          <>
+                            <Check className="mr-0.5 h-3 w-3 shrink-0" />
+                            <span>{tf.labelZh}</span>
+                          </>
+                        ) : isConfirming ? (
+                          `确认 ${tf.labelZh}`
+                        ) : (
+                          tf.labelZh
+                        )}
                       </button>
                     );
                   })
@@ -929,12 +982,23 @@ export function PartnerCultivationSheet({
                   <button
                     type="button"
                     disabled={busy || !canAffordForm}
-                    onClick={() => handleChangePartnerForm(matchingForm.id)}
+                    onClick={() => {
+                      if (confirmActionKey !== 'form:toggle') {
+                        setConfirmActionKey('form:toggle');
+                        return;
+                      }
+                      setConfirmActionKey(null);
+                      void handleChangePartnerForm(matchingForm.id);
+                    }}
                     className={`wf-btn h-7 !rounded-lg px-2.5 text-[10.5px] font-black ${
-                      canAffordForm ? 'wf-btn-cyan' : 'wf-btn-slate'
+                      confirmActionKey === 'form:toggle'
+                        ? 'wf-btn-danger'
+                        : canAffordForm
+                          ? 'wf-btn-cyan'
+                          : 'wf-btn-slate'
                     }`}
                   >
-                    切换化身 / 灵兽形态
+                    {confirmActionKey === 'form:toggle' ? '确认切换 ₽1,500' : '切换化身 / 灵兽形态'}
                   </button>
                 )}
               </div>
@@ -993,6 +1057,9 @@ export function PartnerCultivationSheet({
             onChange={(next) => {
               setTab(next);
               setNotice(null);
+              setConfirmActionKey(null);
+              setConfirmDropIvKey(null);
+              setConfirmDeleteMoveIdx(null);
             }}
             options={[
               { id: 'iv', label: '个体', activeTone: 'emerald' },
@@ -1094,7 +1161,7 @@ export function PartnerCultivationSheet({
                         </div>
                         <span
                           className={`font-pixel-num w-8 shrink-0 text-right text-[11px] font-black ${
-                            isMax ? 'text-[#e0760c]' : 'text-[var(--wf-ink)]'
+                            isMax ? 'text-[#c2410c] dark:text-[#fbbf24]' : 'text-[var(--wf-ink)]'
                           }`}
                         >
                           {isMax ? '31 V' : val}
@@ -1248,11 +1315,11 @@ export function PartnerCultivationSheet({
                       <button
                         type="button"
                         onClick={() => setShowAllMints((v) => !v)}
-                        className="rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[#0284c7] transition hover:opacity-80"
+                        className="rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[#0369a1] transition hover:opacity-80 dark:text-sky-300"
                       >
                         {showAllMints ? '收起常用 ▴' : `全部 ${NATURE_MINTS_CATALOG.length} 种 ▾`}
                       </button>
-                      <span className="font-pixel-num font-black text-[#e0760c]">
+                      <span className="font-pixel-num font-black text-[#c2410c] dark:text-[#fbbf24]">
                         ₽{TOWN_MINT_PRICE.toLocaleString()}
                       </span>
                     </div>
@@ -1261,19 +1328,30 @@ export function PartnerCultivationSheet({
                   <div className="grid grid-cols-2 gap-1.5">
                     {(showAllMints ? NATURE_MINTS_CATALOG : POPULAR_NATURE_MINTS).map((n) => {
                       const isCur = activeMon.nature === n.nature;
+                      const mintKey = `mint:${n.nature}`;
+                      const isConfirming = confirmActionKey === mintKey;
                       return (
                         <button
                           key={n.nature}
                           type="button"
                           disabled={busy || isCur || profile.money < TOWN_MINT_PRICE}
-                          onClick={() => handleCultivate('mint', n.nature)}
+                          onClick={() => {
+                            if (!isConfirming) {
+                              setConfirmActionKey(mintKey);
+                              return;
+                            }
+                            setConfirmActionKey(null);
+                            void handleCultivate('mint', n.nature);
+                          }}
                           className={`h-8 rounded-lg px-2 text-[10.5px] font-black transition ${
                             isCur
                               ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                              : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] disabled:opacity-45'
+                              : isConfirming
+                                ? 'wf-keep-white bg-[#ff9421] text-white'
+                                : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] disabled:opacity-45'
                           }`}
                         >
-                          {n.shortLabelZh}
+                          {isConfirming ? `确认 ${n.shortLabelZh}` : n.shortLabelZh}
                         </button>
                       );
                     })}
@@ -1301,26 +1379,48 @@ export function PartnerCultivationSheet({
                       <button
                         type="button"
                         disabled={busy || !hasAltRegular || profile.money < TOWN_ABILITY_CAPSULE_PRICE}
-                        onClick={() => handleCultivate('capsule')}
+                        onClick={() => {
+                          if (confirmActionKey !== 'capsule') {
+                            setConfirmActionKey('capsule');
+                            return;
+                          }
+                          setConfirmActionKey(null);
+                          void handleCultivate('capsule');
+                        }}
                         className={`wf-btn h-8 !rounded-lg text-[10.5px] ${
-                          hasAltRegular && profile.money >= TOWN_ABILITY_CAPSULE_PRICE
-                            ? 'wf-btn-cyan'
-                            : 'wf-btn-slate'
+                          confirmActionKey === 'capsule'
+                            ? 'wf-btn-danger'
+                            : hasAltRegular && profile.money >= TOWN_ABILITY_CAPSULE_PRICE
+                              ? 'wf-btn-cyan'
+                              : 'wf-btn-slate'
                         }`}
                       >
-                        特性胶囊 ₽{TOWN_ABILITY_CAPSULE_PRICE.toLocaleString()}
+                        {confirmActionKey === 'capsule'
+                          ? `确认 ₽${TOWN_ABILITY_CAPSULE_PRICE.toLocaleString()}`
+                          : `特性胶囊 ₽${TOWN_ABILITY_CAPSULE_PRICE.toLocaleString()}`}
                       </button>
                       <button
                         type="button"
                         disabled={busy || !canPatch || profile.money < TOWN_ABILITY_PATCH_PRICE}
-                        onClick={() => handleCultivate('patch')}
+                        onClick={() => {
+                          if (confirmActionKey !== 'patch') {
+                            setConfirmActionKey('patch');
+                            return;
+                          }
+                          setConfirmActionKey(null);
+                          void handleCultivate('patch');
+                        }}
                         className={`wf-btn h-8 !rounded-lg text-[10.5px] ${
-                          canPatch && profile.money >= TOWN_ABILITY_PATCH_PRICE
-                            ? 'wf-btn-gold'
-                            : 'wf-btn-slate'
+                          confirmActionKey === 'patch'
+                            ? 'wf-btn-danger'
+                            : canPatch && profile.money >= TOWN_ABILITY_PATCH_PRICE
+                              ? 'wf-btn-gold'
+                              : 'wf-btn-slate'
                         }`}
                       >
-                        {isCurrentlyHidden ? '切普特膏药' : '梦特膏药'} ₽{TOWN_ABILITY_PATCH_PRICE.toLocaleString()}
+                        {confirmActionKey === 'patch'
+                          ? `确认 ₽${TOWN_ABILITY_PATCH_PRICE.toLocaleString()}`
+                          : `${isCurrentlyHidden ? '切普特膏药' : '梦特膏药'} ₽${TOWN_ABILITY_PATCH_PRICE.toLocaleString()}`}
                       </button>
                     </div>
                   </div>
@@ -1342,7 +1442,7 @@ export function PartnerCultivationSheet({
                   <span
                     className={`font-pixel-num rounded-full px-2 py-0.5 text-[10px] font-black ${
                       ppUpCount > 0
-                        ? 'bg-[#f59e0b]/15 text-[#d97706]'
+                        ? 'bg-[#f59e0b]/15 text-[#b45309] dark:text-[#fbbf24]'
                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                     }`}
                     title="可在城镇药店购买 PP 提升剂，直接用于永久提升招式最大 PP"
@@ -1353,11 +1453,22 @@ export function PartnerCultivationSheet({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => handleManageMove('reset')}
-                      className="inline-flex h-7 items-center gap-0.5 rounded-md px-1.5 text-[10.5px] font-black text-[#0284c7]"
+                      onClick={() => {
+                        if (confirmActionKey !== 'moves:reset') {
+                          setConfirmActionKey('moves:reset');
+                          return;
+                        }
+                        setConfirmActionKey(null);
+                        void handleManageMove('reset');
+                      }}
+                      className={`inline-flex h-7 items-center gap-0.5 rounded-md px-1.5 text-[10.5px] font-black ${
+                        confirmActionKey === 'moves:reset'
+                          ? 'bg-rose-500/18 text-[#be123c] dark:text-[#fda4af]'
+                          : 'text-[#0369a1] dark:text-sky-300'
+                      }`}
                     >
                       <RotateCcw className="h-3 w-3" />
-                      默认
+                      {confirmActionKey === 'moves:reset' ? '确认重置' : '默认'}
                     </button>
                   )}
                   <button
@@ -1378,31 +1489,39 @@ export function PartnerCultivationSheet({
               <div className={organizingMoves ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
                 {[0, 1, 2, 3].map((idx) => {
                   const mv = currentMoves[idx];
-                  const selectedSlot = !organizingMoves && slotIdx === idx;
                   const ppUps = mv?.ppUps ?? 0;
                   const canBoostPp = Boolean(
                     mv && ppUpCount > 0 && ppUps < 3 && (mv.ppCap ?? mv.pp) > mv.pp
                   );
+                  const isSelected = !organizingMoves && slotIdx === idx;
                   return (
                     <div
                       key={idx}
                       onClick={() => {
                         if (!organizingMoves) setSlotIdx(idx);
                       }}
-                      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition ${
-                        organizingMoves ? '' : 'cursor-pointer'
-                      } ${
-                        selectedSlot
-                          ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
-                          : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)]'
+                      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[var(--wf-ink)] transition ${
+                        organizingMoves
+                          ? 'bg-[var(--wf-seg-bg)]'
+                          : isSelected
+                            ? 'cursor-pointer bg-[color:var(--skin-accent)]/14 ring-2 ring-[color:var(--skin-accent)]'
+                            : 'cursor-pointer bg-[var(--wf-seg-bg)] hover:bg-[var(--wf-seg-bg)]/80'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[11.5px] font-black">
-                          {mv ? mv.nameZh : `#${idx + 1} 空位`}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate text-[11.5px] font-black">
+                            {mv ? mv.nameZh : `#${idx + 1} 空位`}
+                          </span>
+                          {isSelected && (
+                            <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/20 px-1 py-0.5 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                              替换
+                            </span>
+                          )}
                         </div>
                         {mv && (
                           <div className="mt-0.5 flex items-center gap-1 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            <TypeBadge type={mv.type} size="xs" iconOnly />
                             <SkyCategoryBadge category={mv.category} size="xs" />
                             {mv.power > 0 && (
                               <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]" title={`威力 ${mv.power}`}>
@@ -1412,7 +1531,7 @@ export function PartnerCultivationSheet({
                             )}
                             <span className="font-pixel-num">PP{mv.pp}</span>
                             {ppUps > 0 && (
-                              <span className="ml-1 text-[#d97706]">
+                              <span className="ml-1 text-[#b45309] dark:text-[#fbbf24]">
                                 {ppUps >= 3 ? 'MAX' : `+${ppUps}`}
                               </span>
                             )}
@@ -1428,7 +1547,7 @@ export function PartnerCultivationSheet({
                             void handleUsePpUp(mv);
                           }}
                           title="消耗 1 个 PP 提升剂永久提高最大 PP"
-                          className="font-pixel-num h-7 shrink-0 rounded bg-[#ff9421]/18 px-2 text-[10px] font-black text-[#c45f05] hover:bg-[#ff9421]/30"
+                          className="font-pixel-num h-7 shrink-0 rounded bg-[#ff9421]/18 px-2 text-[10px] font-black text-[#c45f05] hover:bg-[#ff9421]/30 dark:text-[#fbbf24]"
                         >
                           +PP
                         </button>
@@ -1655,34 +1774,52 @@ export function PartnerCultivationSheet({
               )}
 
               <div className="divide-y divide-[var(--wf-border-card)]">
-                {hubHeldEntries.map((it) => (
-                  <div key={it.key} className="flex items-center justify-between gap-2 py-1.5">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <ItemSprite itemKey={it.key} className="h-6 w-6 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                          <span className="truncate">{it.nameZh}</span>
-                          <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
-                            ×{it.qty}
-                          </span>
-                        </div>
-                        {it.descZh && (
-                          <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {it.descZh}
+                {hubHeldEntries.map((it) => {
+                  const activeItemKey = activeMon.item
+                    ? (getHeldItemMeta(activeMon.item)?.id ?? activeMon.item.toLowerCase().replace(/[^a-z0-9]/g, ''))
+                    : '';
+                  const alreadyEquipped = Boolean(activeItemKey && activeItemKey === it.key);
+                  return (
+                    <div key={it.key} className="flex items-center justify-between gap-2 py-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ItemSprite itemKey={it.key} className="h-6 w-6 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                            <span className="truncate">{it.nameZh}</span>
+                            {it.isPermanent ? (
+                              <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                                永久
+                              </span>
+                            ) : (
+                              <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                                ×{it.qty}
+                              </span>
+                            )}
                           </div>
-                        )}
+                          {it.descZh && (
+                            <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                              {it.descZh}
+                            </div>
+                          )}
+                        </div>
                       </div>
+                      {alreadyEquipped ? (
+                        <span className="shrink-0 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
+                          已装备
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleEquipItem(it.key)}
+                          className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                        >
+                          装备
+                        </button>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleEquipItem(it.key)}
-                      className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-                    >
-                      装备
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {otherPartnerItems.map((it) => (
                   <div

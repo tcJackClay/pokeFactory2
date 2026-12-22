@@ -293,7 +293,10 @@ export function TownBakeryPanel({
             <MonPickerStrip
               items={pcMons}
               selectedUid={activeMon?.uid}
-              onSelect={setSelectedUid}
+              onSelect={(uid) => {
+                setSelectedUid(uid);
+                setConfirmKey(null);
+              }}
             />
           )}
         </>
@@ -360,7 +363,7 @@ export function TownBakeryPanel({
                       type="button"
                       disabled={!canPlus1}
                       onClick={() => handleBake(key, 'cupcake')}
-                      className={`wf-btn h-6 !rounded-md px-1.5 text-[10px] ${
+                      className={`wf-btn h-7 !rounded-md px-2 text-[10px] ${
                         canPlus1 ? 'wf-btn-emerald' : 'wf-btn-slate'
                       }`}
                     >
@@ -370,7 +373,7 @@ export function TownBakeryPanel({
                       type="button"
                       disabled={!canPlus5}
                       onClick={() => handleBake(key, 'pie')}
-                      className={`wf-btn h-6 !rounded-md px-1.5 text-[10px] ${
+                      className={`wf-btn h-7 !rounded-md px-2 text-[10px] ${
                         canPlus5 ? 'wf-btn-gold' : 'wf-btn-slate'
                       }`}
                     >
@@ -380,7 +383,7 @@ export function TownBakeryPanel({
                       type="button"
                       disabled={!canMinus5}
                       onClick={() => handleBake(key, 'weaken_tea')}
-                      className="wf-btn wf-btn-slate h-6 !rounded-md px-1.5 text-[10px]"
+                      className="wf-btn wf-btn-slate h-7 !rounded-md px-2 text-[10px]"
                     >
                       -5
                     </button>
@@ -405,11 +408,11 @@ export function TownBakeryPanel({
               <button
                 type="button"
                 onClick={() => setShowAllMints((v) => !v)}
-                className="rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[#0284c7] transition hover:opacity-80"
+                className="rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[#0369a1] transition hover:opacity-80 dark:text-sky-300"
               >
                 {showAllMints ? '收起常用 ▴' : `全部 ${NATURE_MINTS_CATALOG.length} 种 ▾`}
               </button>
-              <span className="font-pixel-num font-black text-[#e0760c]">₽{TOWN_MINT_PRICE}</span>
+              <span className="font-pixel-num font-black text-[#c2410c] dark:text-[#fbbf24]">₽{TOWN_MINT_PRICE}</span>
             </div>
           </div>
           <div className="flex flex-wrap gap-1">
@@ -458,14 +461,25 @@ export function TownBakeryPanel({
               <button
                 type="button"
                 disabled={busy || !hasAltRegular || profile.money < TOWN_ABILITY_CAPSULE_PRICE}
-                onClick={() => handleCultivate('capsule')}
+                onClick={() => {
+                  if (confirmKey !== 'capsule') {
+                    setConfirmKey('capsule');
+                    return;
+                  }
+                  setConfirmKey(null);
+                  void handleCultivate('capsule');
+                }}
                 className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
-                  hasAltRegular && profile.money >= TOWN_ABILITY_CAPSULE_PRICE
-                    ? 'wf-btn-cyan'
-                    : 'wf-btn-slate'
+                  confirmKey === 'capsule'
+                    ? 'wf-btn-danger'
+                    : hasAltRegular && profile.money >= TOWN_ABILITY_CAPSULE_PRICE
+                      ? 'wf-btn-cyan'
+                      : 'wf-btn-slate'
                 }`}
               >
-                胶囊 ₽{TOWN_ABILITY_CAPSULE_PRICE}
+                {confirmKey === 'capsule'
+                  ? `确认 ₽${TOWN_ABILITY_CAPSULE_PRICE}`
+                  : `胶囊 ₽${TOWN_ABILITY_CAPSULE_PRICE}`}
               </button>
               <button
                 type="button"

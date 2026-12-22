@@ -4,22 +4,30 @@ import cors from '@fastify/cors';
 import { ACHIEVEMENTS_CATALOG, CAMPAIGNS_CATALOG } from '@rogue/core';
 import {
   ACTION_PROTOCOL,
+  validParty,
   type AiBattleTelemetry,
   type ApiHealthResponse,
+  type BattleGimmickId,
   type CampaignId,
   type HallOfFameChampion,
   type LeaderboardEntry,
   type PlayerProfile,
+  type RogueMonInstance,
   type RunState,
   type VictoryLapDifficulty,
   type VictoryLapRankEntry,
 } from '@rogue/shared';
 import {
+  flushAiTelemetryNow,
   getActiveAiRemoteConfig,
   getAiTelemetrySummary,
   recordAiBattleTelemetry,
 } from './aiConfigStore.js';
-import { MAX_TRANSFER_PAYLOAD_BYTES, SlimCloudStore } from './slimStore.js';
+import {
+  MAX_TRANSFER_PAYLOAD_BYTES,
+  SlimCloudStore,
+  maskPublicProfileId,
+} from './slimStore.js';
 
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -27,8 +35,9 @@ const HOST = process.env.HOST || '0.0.0.0';
 const VALID_CAMPAIGNS = new Set<string>(CAMPAIGNS_CATALOG.map((c) => c.id));
 const VALID_VL_DIFFS = new Set<VictoryLapDifficulty>(['EASY', 'AVERAGE', 'BRUTAL']);
 const RANKED_DIFFS = new Set<VictoryLapDifficulty>(['AVERAGE', 'BRUTAL']);
+const VALID_GIMMICKS = new Set<BattleGimmickId>(['mega', 'zmove', 'dynamax', 'tera']);
 const PROFILE_ID_RE = /^guest_[a-f0-9]{12}$/;
-const MAX_SCORE_CAP = 120_000;
+const MAX_SCORE_CAP = 250_000;
 const MAX_HOF_PAYLOAD_BYTES = 48 * 1024;
 
 const ALLOWED_CORS_ORIGINS = new Set([
@@ -86,11 +95,40 @@ class WindowRateLimiter {
 
 export async function createSlimCloudServer(store: SlimCloudStore, quiet = false) {
   const app = Fastify({
+    trustProxy: true,
     logger: quiet ? false : { level: process.env.NODE_ENV === 'production' ? 'warn' : 'info' },
     bodyLimit: 600 * 1024,
   });
 
   const limiter = new WindowRateLimiter();
+
+  const readViewerProfileId = (req: { query?: unknown; headers: Record<string, unknown> }): string | undefined => {
+    const q = req.query as Record<string, unknown> | undefined;
+    const raw =
+      typeof q?.viewerId === 'string'
+        ? q.viewerId
+        : typeof req.headers['x-profile-id'] === 'string'
+          ? req.headers['x-profile-id']
+          : '';
+    const cleaned = cleanShortText(raw, 32);
+    return PROFILE_ID_RE.test(cleaned) ? cleaned : undefined;
+  };
+
+  const readHeaderToken = (headers: Record<string, unknown>): string | undefined =>
+    typeof headers['x-profile-token'] === 'string' ? headers['x-profile-token'] : undefined;
+
+  const verifyWriteToken = (
+    profileId: string,
+    headers: Record<string, unknown>,
+    reply: { code: (status: number) => { send: (body: unknown) => unknown } }
+  ): boolean => {
+    const check = store.verifyOrBindProfileToken(profileId, readHeaderToken(headers));
+    if (!check.ok) {
+      reply.code(401).send({ error: '身份凭证校验失败，请刷新页面或重新同步存档' });
+      return false;
+    }
+    return true;
+  };
 
   await app.register(cors, {
     exposedHeaders: ['X-Action-Id', 'X-Action-Revision', 'ETag'],
@@ -145,14 +183,22 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
   });
 
   // 3. Global Leaderboard
-  app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty } }>(
+  app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; viewerId?: string } }>(
     '/api/leaderboard',
     async (req) => {
       const diff =
         req.query.difficulty && RANKED_DIFFS.has(req.query.difficulty)
           ? req.query.difficulty
           : undefined;
-      const items = store.getLeaderboard(req.query.campaignId, diff);
+      const viewerId = readViewerProfileId(req);
+      const items = store.getLeaderboard(req.query.campaignId, diff).map((entry) => {
+        const isSelf = Boolean(viewerId && entry.profileId === viewerId);
+        return {
+          ...entry,
+          profileId: maskPublicProfileId(entry.profileId, viewerId),
+          seed: isSelf ? entry.seed : '',
+        };
+      });
       return { items };
     }
   );
@@ -178,9 +224,10 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
     if (!PROFILE_ID_RE.test(profileId)) {
       return reply.code(400).send({ error: '无效的训练家档案标识' });
     }
-    if (!limiter.allow(`lb:${profileId}`, 15, 60_000)) {
+    if (!limiter.allow(`lb:${profileId}`, 15, 60_000) || !limiter.allow(`lb_ip:${req.ip}`, 45, 60_000)) {
       return reply.code(429).send({ error: '榜单提交过于频繁' });
     }
+    if (!verifyWriteToken(profileId, req.headers, reply)) return;
     const difficulty = raw.difficulty;
     if (!difficulty || !RANKED_DIFFS.has(difficulty)) {
       return reply.code(400).send({ error: '仅排位难度支持提交全服榜' });
@@ -230,16 +277,17 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
       if (!PROFILE_ID_RE.test(profileId) || !nickname) {
         return reply.code(400).send({ error: '无效的昵称同步参数' });
       }
-      if (!limiter.allow(`nick:${profileId}`, 10, 60_000)) {
+      if (!limiter.allow(`nick:${profileId}`, 10, 60_000) || !limiter.allow(`nick_ip:${req.ip}`, 30, 60_000)) {
         return reply.code(429).send({ error: '操作过于频繁' });
       }
+      if (!verifyWriteToken(profileId, req.headers, reply)) return;
       store.syncProfileNickname(profileId, nickname);
       return { ok: true };
     }
   );
 
   // 5. Hall of Fame & Victory Lap Pool / Leaderboard
-  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; limit?: string } }>(
+  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; limit?: string; viewerId?: string } }>(
     '/api/hall-of-fame',
     async (req) => {
       const diff =
@@ -247,19 +295,35 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
           ? req.query.difficulty
           : undefined;
       const limit = clampInt(Number(req.query.limit || 60), 1, 60, 60);
-      const items = store.getActiveHallOfFameSummaries(diff, limit);
+      const viewerId = readViewerProfileId(req);
+      const items = store.getActiveHallOfFameSummaries(diff, limit).map((champ) => {
+        const isSelf = Boolean(viewerId && champ.profileId === viewerId);
+        return {
+          ...champ,
+          profileId: maskPublicProfileId(champ.profileId, viewerId),
+          seed: isSelf ? champ.seed : '',
+        };
+      });
       return { difficulty: diff ?? 'ALL', total: items.length, items };
     }
   );
 
-  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
+  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; viewerId?: string } }>(
     '/api/victory-lap/pool',
     async (req) => {
       const diff =
         req.query.difficulty && VALID_VL_DIFFS.has(req.query.difficulty)
           ? req.query.difficulty
           : undefined;
-      const items = store.getActiveHallOfFameChampions(diff);
+      const viewerId = readViewerProfileId(req);
+      const items = store.getActiveHallOfFameChampions(diff).map((champ) => {
+        const isSelf = Boolean(viewerId && champ.profileId === viewerId);
+        return {
+          ...champ,
+          profileId: maskPublicProfileId(champ.profileId, viewerId),
+          seed: isSelf ? champ.seed : '',
+        };
+      });
       return { difficulty: diff ?? 'ALL', total: items.length, items };
     }
   );
@@ -275,9 +339,10 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
       if (!PROFILE_ID_RE.test(profileId)) {
         return reply.code(400).send({ error: '无效的训练家档案标识' });
       }
-      if (!limiter.allow(`hof:${profileId}`, 10, 60_000)) {
+      if (!limiter.allow(`hof:${profileId}`, 10, 60_000) || !limiter.allow(`hof_ip:${req.ip}`, 30, 60_000)) {
         return reply.code(429).send({ error: '名人堂上报过于频繁' });
       }
+      if (!verifyWriteToken(profileId, req.headers, reply)) return;
       const difficulty = raw.difficulty;
       if (!difficulty || !VALID_VL_DIFFS.has(difficulty)) {
         return reply.code(400).send({ error: '无效的难度标识' });
@@ -285,11 +350,34 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
       if (!Array.isArray(raw.party) || raw.party.length === 0 || raw.party.length > 6) {
         return reply.code(400).send({ error: '冠军阵容数量不合法' });
       }
+      const typedParty = raw.party.slice(0, 6) as RogueMonInstance[];
+      if (
+        !validParty(typedParty) ||
+        typedParty.some(
+          (m) =>
+            m.level > 100 ||
+            m.maxHp > 9999 ||
+            m.moves.length > 4 ||
+            m.speciesId.length > 48 ||
+            m.name.length > 48
+        )
+      ) {
+        return reply.code(400).send({ error: '冠军阵容数据格式无效' });
+      }
       const serializedSize = Buffer.byteLength(JSON.stringify(raw), 'utf8');
       if (serializedSize > MAX_HOF_PAYLOAD_BYTES) {
         return reply.code(413).send({ error: '名人堂冠军数据体积超限' });
       }
       const partySpeciesIds = cleanSpeciesList(raw.partySpeciesIds);
+      const safeGimmicks = Array.isArray(raw.enabledGimmicks)
+        ? Array.from(
+            new Set(
+              raw.enabledGimmicks.filter(
+                (g): g is BattleGimmickId => typeof g === 'string' && VALID_GIMMICKS.has(g as BattleGimmickId)
+              )
+            )
+          ).slice(0, 4)
+        : [];
       const saved = store.recordHallOfFameChampion({
         id: typeof raw.id === 'string' ? raw.id : undefined,
         profileId,
@@ -309,13 +397,13 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
         seed: cleanShortText(raw.seed, 32, 'ROGUE'),
         score: clampInt(raw.score, 0, MAX_SCORE_CAP, 0),
         bestStreak: clampInt(raw.bestStreak, 0, 500, 0),
-        party: raw.party.slice(0, 6),
+        party: typedParty,
         partySpeciesIds:
           partySpeciesIds.length > 0
             ? partySpeciesIds
-            : raw.party.slice(0, 6).map((m) => cleanShortText(m?.speciesId, 40, 'pikachu')),
-        partyShinyFlags: cleanBoolList(raw.partyShinyFlags, raw.party.length),
-        enabledGimmicks: Array.isArray(raw.enabledGimmicks) ? raw.enabledGimmicks.slice(0, 4) : [],
+            : typedParty.map((m) => cleanShortText(m?.speciesId, 40, 'pikachu')),
+        partyShinyFlags: cleanBoolList(raw.partyShinyFlags, typedParty.length),
+        enabledGimmicks: safeGimmicks,
         clearedAt:
           typeof raw.clearedAt === 'string' && Number.isFinite(Date.parse(raw.clearedAt))
             ? raw.clearedAt
@@ -325,7 +413,7 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
     }
   );
 
-  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; limit?: string } }>(
+  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; limit?: string; viewerId?: string } }>(
     '/api/victory-lap/leaderboard',
     async (req) => {
       const difficulty: VictoryLapDifficulty =
@@ -333,7 +421,15 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
           ? req.query.difficulty
           : 'AVERAGE';
       const limit = clampInt(Number(req.query.limit || 50), 1, 50, 50);
-      const items = store.getVictoryLapLeaderboard(difficulty, limit);
+      const viewerId = readViewerProfileId(req);
+      const items = store.getVictoryLapLeaderboard(difficulty, limit).map((entry) => {
+        const isSelf = Boolean(viewerId && entry.profileId === viewerId);
+        return {
+          ...entry,
+          profileId: maskPublicProfileId(entry.profileId, viewerId),
+          seed: isSelf ? entry.seed : '',
+        };
+      });
       return { difficulty, total: items.length, items };
     }
   );
@@ -349,9 +445,10 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
       if (!PROFILE_ID_RE.test(profileId)) {
         return reply.code(400).send({ error: '无效的训练家档案标识' });
       }
-      if (!limiter.allow(`vlr:${profileId}`, 15, 60_000)) {
+      if (!limiter.allow(`vlr:${profileId}`, 15, 60_000) || !limiter.allow(`vlr_ip:${req.ip}`, 45, 60_000)) {
         return reply.code(429).send({ error: '上报过于频繁' });
       }
+      if (!verifyWriteToken(profileId, req.headers, reply)) return;
       const difficulty = raw.difficulty;
       if (!difficulty || !VALID_VL_DIFFS.has(difficulty)) {
         return reply.code(400).send({ error: '无效的难度标识' });
@@ -391,7 +488,7 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
   );
 
   // 6. 10-Minute Cross-Device Transfer Relay (Stateless Blob)
-  app.post<{ Body: { profile?: PlayerProfile; activeRun?: RunState | null } }>(
+  app.post<{ Body: { profile?: PlayerProfile; activeRun?: RunState | null; authToken?: string } }>(
     '/api/transfer/create',
     async (req, reply) => {
       if (!limiter.allow(`tr:${req.ip}`, 10, 60_000)) {
@@ -401,18 +498,27 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
       if (!profile || typeof profile !== 'object' || !PROFILE_ID_RE.test(String(profile.id ?? ''))) {
         return reply.code(400).send({ error: '无效的存档数据' });
       }
+      if (!verifyWriteToken(profile.id, req.headers, reply)) return;
       const activeRun =
         req.body?.activeRun && typeof req.body.activeRun === 'object' ? req.body.activeRun : null;
-      const bytes = Buffer.byteLength(JSON.stringify({ profile, activeRun }), 'utf8');
+      const rawRelayToken =
+        typeof req.body?.authToken === 'string' ? req.body.authToken.trim() : readHeaderToken(req.headers)?.trim();
+      const authToken =
+        rawRelayToken && rawRelayToken.length >= 16 && rawRelayToken.length <= 128 ? rawRelayToken : undefined;
+      const relayBlob = { profile, activeRun, ...(authToken ? { authToken } : {}) };
+      const bytes = Buffer.byteLength(JSON.stringify(relayBlob), 'utf8');
       if (bytes > MAX_TRANSFER_PAYLOAD_BYTES) {
         return reply.code(413).send({ error: '存档体积超过中转限制（最大 512 KB），请使用 JSON 导出备份' });
       }
-      const issued = store.createTransferRelay({ profile, activeRun });
+      const issued = store.createTransferRelay(relayBlob);
       return { ok: true, ...issued };
     }
   );
 
   app.post<{ Body: { code?: string } }>('/api/profile/transfer-preview', async (req, reply) => {
+    if (!limiter.allow(`tr_prev:${req.ip}`, 30, 60_000)) {
+      return reply.code(429).send({ error: '查询过于频繁，请稍后再试' });
+    }
     const rawCode = typeof req.body?.code === 'string' ? req.body.code : '';
     const hit = store.peekTransferCode(rawCode);
     if (!hit) {
@@ -436,16 +542,20 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
   });
 
   app.post<{ Body: { code?: string } }>('/api/profile/transfer-redeem', async (req, reply) => {
+    if (!limiter.allow(`tr_redeem:${req.ip}`, 15, 60_000)) {
+      return reply.code(429).send({ error: '引继尝试过于频繁，请稍后再试' });
+    }
     const rawCode = typeof req.body?.code === 'string' ? req.body.code : '';
     const consumed = store.consumeTransferCode(rawCode);
     if (!consumed) {
       return reply.code(404).send({ error: '引继码无效、已使用或已过期（请重新生成）' });
     }
-    const { profile, activeRun } = consumed;
+    const { profile, activeRun, authToken } = consumed;
     return {
       ok: true,
       profile,
       activeRun,
+      ...(authToken ? { authToken } : {}),
       hasActiveRun: Boolean(activeRun && activeRun.status === 'ACTIVE'),
     };
   });
@@ -465,6 +575,7 @@ async function start() {
 
   const shutdown = async () => {
     clearInterval(maintenanceTimer);
+    flushAiTelemetryNow();
     try {
       await app.close();
     } finally {

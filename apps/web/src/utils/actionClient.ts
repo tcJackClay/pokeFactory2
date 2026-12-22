@@ -6,6 +6,7 @@ import {
 import { actionUi, progressUi } from '../data/uiStrings';
 import { validProfile } from './profileSession';
 import { checkpointStamp, readRunCheckpoint, validRun } from './runRecovery';
+import { jsonResponse } from './jsonResponse';
 
 const REQUEST_TIMEOUT = 12_000;
 const MARKER_PREFIX = 'rogue_pending_action:';
@@ -36,7 +37,7 @@ function randomId() {
 }
 
 function local(error: string, pending = false) {
-  return Response.json({ error, code: pending ? 'ACTION_PENDING' : 'ACTION_LOCAL' }, { status: pending ? 503 : 409 });
+  return jsonResponse({ error, code: pending ? 'ACTION_PENDING' : 'ACTION_LOCAL' }, { status: pending ? 503 : 409 });
 }
 
 async function requestJson(request: Transport, url: string, init: RequestInit, timeout: number) {
@@ -393,13 +394,13 @@ export class ActionClient {
         return local(actionUi.changed);
       }
       if ([400, 404, 409].includes(res.status) && typeof data.error === 'string' && data.error.trim()) {
-        return Response.json(data, { status: res.status });
+        return jsonResponse(data, { status: res.status });
       }
       const profile = data.profile as PlayerProfile | undefined;
       if (res.status !== 200 || data.ok !== true || data.error != null ||
           !validProfile(profile) || profile.id !== binding.id || !hasFieldSnapshot(profile) ||
           !validRun(data.run as RunState | undefined, binding.id, runId)) return pending();
-      return Response.json(data);
+      return jsonResponse(data);
     } catch {
       return pending();
     } finally {
@@ -596,7 +597,7 @@ export class ActionClient {
       ticket.next = revision;
       if (!rejected && action === 'runs/start') ticket.runId = (data.run as RunState).id;
       if (!rejected && action === 'runs/abandon') ticket.runId = null;
-      const response = Response.json(data, { status: res.status, headers: {
+      const response = jsonResponse(data, { status: res.status, headers: {
         'x-action-id': actionId, 'x-action-revision': revision,
       } });
       if (rejected || !defer) {

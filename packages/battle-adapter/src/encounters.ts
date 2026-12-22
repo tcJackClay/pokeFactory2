@@ -272,6 +272,7 @@ export interface WildEncounterParams {
   uniqueSignals?: UniqueLabSignalDefinition[];
   uniqueOffers?: DynamicUniqueOffer[];
   uniqueRollChance?: number;
+  patchMode?: boolean;
 }
 
 /**
@@ -454,6 +455,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
       shiny,
       minIv: 20,
       perfectIvCount: 3,
+      patchMode: Boolean(params.patchMode),
       rng,
     });
     return {
@@ -670,6 +672,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
     minIv: Math.min(31, baseMinIv + ivBonus),
     perfectIvCount: isWildDen || paidHoney ? 3 : isHoneyTree || isContest ? 2 : 0,
     item: guaranteedItem,
+    patchMode: Boolean(params.patchMode),
     rng,
   });
   if (params.wildIvCharmDelta) applyWildIvCharmDelta(primaryMon, params.wildIvCharmDelta);
@@ -682,7 +685,9 @@ export function generateWildEncounter(params: WildEncounterParams): {
       level: Math.min(100, baseLevel),
       shiny: rng() < computeSpeciesShinyChance(secondSp.id),
       minIv: Math.min(31, baseMinIv + ivBonus),
+      perfectIvCount: isWildDen || paidHoney ? 3 : isHoneyTree || isContest ? 2 : 0,
       item: rollWildHeldItem(secondSp, wildItemRng, params.roomType),
+      patchMode: Boolean(params.patchMode),
       rng,
     });
     if (params.wildIvCharmDelta) applyWildIvCharmDelta(secondMon, params.wildIvCharmDelta);

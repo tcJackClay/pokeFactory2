@@ -508,7 +508,7 @@ export function pickNextVictoryLapOpponent(
   // Priority 4: All real players in DB defeated in current cycle -> reset window & start next cycle!
   if (opts.defeatedChampionIds.length > 0) {
     const nextCycle = opts.cycle + 1;
-    const notice = `🔥 已横扫全服现役冠军，开启第 ${nextCycle} 轮巡礼！`;
+    const notice = `已横扫全服现役冠军，开启第 ${nextCycle} 轮巡礼！`;
     const swept = runPick([], nextCycle, notice);
     if (swept) return swept;
   }

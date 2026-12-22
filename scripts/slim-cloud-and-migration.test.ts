@@ -11,6 +11,7 @@ import {
   healStuckVictoryLapOpponent,
   LocalProfileStore,
   sanitizeImportedProfile,
+  sanitizeImportedRun,
 } from '../packages/game-engine/src/index.js';
 import { createRogueMon } from '../packages/battle-adapter/src/index.js';
 import { DEFAULT_AI_REMOTE_CONFIG } from '../packages/shared/src/index.js';
@@ -35,12 +36,14 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
 
   test('Slim server exposes health(mode=slim-cloud), disables legacy-cloud/pull, and serves leaderboard, HoF, transfer relay, and bounded AI telemetry', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rogue-slim-cloud-'));
+    const prevAiDir = process.env.ROGUE_AI_DATA_DIR;
+    process.env.ROGUE_AI_DATA_DIR = tmpDir;
     const dbFile = path.join(tmpDir, 'rogue.sqlite');
     const store = new SlimCloudStore(dbFile);
     const app = await createSlimCloudServer(store, true);
 
     try {
-      // 0. Fresh slim SQLite schema only creates the 4 cross-user tables (no legacy cloud save tables)
+      // 0. Fresh slim SQLite schema only creates the 5 cross-user/auth tables (no legacy cloud save tables)
       const inspectDb = new DatabaseSync(dbFile, { readOnly: true });
       const tableNames = inspectDb
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -50,6 +53,7 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
       assert.deepEqual(tableNames, [
         'hall_of_fame_champions',
         'leaderboard',
+        'profile_write_tokens',
         'transfer_codes',
         'victory_lap_rankings',
       ]);
@@ -164,6 +168,55 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
       assert.equal(lbQuery.statusCode, 200);
       assert.equal(lbQuery.json().items.length, 1);
       assert.equal(lbQuery.json().items[0].score, 48500);
+
+      // Legitimate high-score (>120,000, e.g. BRUTAL one_hp) must NOT be truncated; extreme fake scores clamp to 250,000
+      const lbHighSubmit = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        payload: {
+          entry: {
+            profileId: legacyProfile.id,
+            nickname: '纯本地老玩家',
+            difficulty: 'BRUTAL',
+            campaignId: 'one_hp',
+            battleFormat: 'SINGLES',
+            victory: true,
+            badges: 14,
+            battlesWon: 45,
+            monsCaught: 12,
+            score: 168500,
+            partySpeciesIds: ['swampert', 'garchomp'],
+            partyShinyFlags: [true, false],
+            finishedAt: new Date().toISOString(),
+          },
+        },
+      });
+      assert.equal(lbHighSubmit.statusCode, 200);
+      assert.equal(lbHighSubmit.json().entry.score, 168500);
+
+      const lbClampSubmit = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        payload: {
+          entry: {
+            profileId: legacyProfile.id,
+            nickname: '纯本地老玩家',
+            difficulty: 'BRUTAL',
+            campaignId: 'one_hp',
+            battleFormat: 'SINGLES',
+            victory: true,
+            badges: 14,
+            battlesWon: 45,
+            monsCaught: 12,
+            score: 999999,
+            partySpeciesIds: ['swampert', 'garchomp'],
+            partyShinyFlags: [true, false],
+            finishedAt: new Date().toISOString(),
+          },
+        },
+      });
+      assert.equal(lbClampSubmit.statusCode, 200);
+      assert.equal(lbClampSubmit.json().entry.score, 250000);
 
       // Nickname sync updates leaderboard
       const nickSync = await app.inject({
@@ -313,6 +366,8 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
     } finally {
       await app.close();
       store.close();
+      if (prevAiDir === undefined) delete process.env.ROGUE_AI_DATA_DIR;
+      else process.env.ROGUE_AI_DATA_DIR = prevAiDir;
       try {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       } catch {
@@ -496,6 +551,183 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
       assert.equal(store.getActiveRun(profile.id), null, 'Town backup with activeRun:null must clear stale active run');
     } finally {
       await app.close();
+    }
+  });
+
+  test('enforces TOFU profile token auth, masks public profileIds, prevents cross-profile overwrites, validates HoF party, and sanitizes legacy/malformed imports', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rogue-slim-sec-'));
+    const dbFile = path.join(tmpDir, 'rogue.sqlite');
+    const store = new SlimCloudStore(dbFile);
+    const app = await createSlimCloudServer(store, true);
+
+    try {
+      const victimId = 'guest_111111111111';
+      const victimToken = 'v'.repeat(48);
+      const attackerId = 'guest_222222222222';
+      const attackerToken = 'a'.repeat(48);
+      const validMon = createRogueMon({ speciesId: 'swampert', level: 80 });
+
+      // 1. Victim binds token via first write
+      const lbVictim = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { 'x-profile-token': victimToken },
+        payload: {
+          entry: {
+            id: 'lb_1111111111',
+            profileId: victimId,
+            nickname: '正牌冠军',
+            difficulty: 'AVERAGE',
+            campaignId: 'standard',
+            seed: 'SECRET-SEED-1',
+            score: 52000,
+            partySpeciesIds: ['swampert'],
+          },
+        },
+      });
+      assert.equal(lbVictim.statusCode, 200);
+
+      // Missing or mismatched token on bound profile must be rejected with 401
+      const noTokRename = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/sync-nickname',
+        payload: { profileId: victimId, nickname: '被篡改昵称' },
+      });
+      assert.equal(noTokRename.statusCode, 401);
+
+      const wrongTokRename = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/sync-nickname',
+        headers: { 'x-profile-token': attackerToken },
+        payload: { profileId: victimId, nickname: '被篡改昵称' },
+      });
+      assert.equal(wrongTokRename.statusCode, 401);
+
+      // 2. Cross-profile ID collision must NOT overwrite victim's leaderboard row
+      const lbCollision = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { 'x-profile-token': attackerToken },
+        payload: {
+          entry: {
+            id: 'lb_1111111111',
+            profileId: attackerId,
+            nickname: '冒充者',
+            difficulty: 'AVERAGE',
+            campaignId: 'standard',
+            score: 1000,
+            partySpeciesIds: ['mudkip'],
+          },
+        },
+      });
+      assert.equal(lbCollision.statusCode, 200);
+      assert.notEqual(lbCollision.json().entry.id, 'lb_1111111111', 'Must allocate a fresh ID instead of overwriting victim');
+
+      // 3. Public GET masks non-self profileId & seed, while preserving self when viewer header matches
+      const anonBoard = await app.inject({ method: 'GET', url: '/api/leaderboard?difficulty=AVERAGE' });
+      assert.equal(anonBoard.statusCode, 200);
+      const anonTop = anonBoard.json().items[0];
+      assert.equal(anonTop.nickname, '正牌冠军');
+      assert.match(anonTop.profileId, /^pub_[a-f0-9]{10}$/, 'Public leaderboard must pseudonymize non-self profileId');
+      assert.equal(anonTop.seed, '', 'Public leaderboard must not leak non-self seed');
+
+      const selfBoard = await app.inject({
+        method: 'GET',
+        url: '/api/leaderboard?difficulty=AVERAGE',
+        headers: { 'x-profile-id': victimId },
+      });
+      assert.equal(selfBoard.statusCode, 200);
+      assert.equal(selfBoard.json().items[0].profileId, victimId, 'Self viewer retains exact profileId for isSelf');
+      assert.equal(selfBoard.json().items[0].seed, 'SECRET-SEED-1');
+      assert.match(selfBoard.json().items[1].profileId, /^pub_[a-f0-9]{10}$/);
+
+      // 4. Malformed Hall of Fame party must be rejected with 400; valid party whitelists enabledGimmicks
+      const badHof = await app.inject({
+        method: 'POST',
+        url: '/api/hall-of-fame/submit',
+        headers: { 'x-profile-token': victimToken },
+        payload: {
+          champion: {
+            profileId: victimId,
+            difficulty: 'AVERAGE',
+            party: [{ ...validMon, level: 999 }],
+          },
+        },
+      });
+      assert.equal(badHof.statusCode, 400, 'Over-level/malformed HoF party must be rejected');
+
+      const goodHof = await app.inject({
+        method: 'POST',
+        url: '/api/hall-of-fame/submit',
+        headers: { 'x-profile-token': victimToken },
+        payload: {
+          champion: {
+            profileId: victimId,
+            nickname: '正牌冠军',
+            difficulty: 'AVERAGE',
+            battleFormat: 'SINGLES',
+            campaignId: 'standard',
+            score: 52000,
+            party: [validMon],
+            partySpeciesIds: ['swampert'],
+            enabledGimmicks: ['mega', 'evil_hack' as never, 'tera'],
+          },
+        },
+      });
+      assert.equal(goodHof.statusCode, 200);
+      assert.deepEqual(goodHof.json().champion.enabledGimmicks, ['mega', 'tera']);
+      const victimChampId = goodHof.json().champion.id;
+
+      // Attacker cannot inflate victim's champion bestStreak via victory-lap submit
+      const hijackVl = await app.inject({
+        method: 'POST',
+        url: '/api/victory-lap/leaderboard/submit',
+        headers: { 'x-profile-token': attackerToken },
+        payload: {
+          entry: {
+            profileId: attackerId,
+            championId: victimChampId,
+            difficulty: 'AVERAGE',
+            bestStreak: 99,
+            score: 1000,
+            partySpeciesIds: ['mudkip'],
+          },
+        },
+      });
+      assert.equal(hijackVl.statusCode, 200);
+      const hofAfterHijack = store.getActiveHallOfFameChampions('AVERAGE').find((c) => c.id === victimChampId);
+      assert.equal(hofAfterHijack?.bestStreak, 0, 'Other profiles must not mutate victim HoF bestStreak');
+
+      // 5. saveSecurity: HARD->AVERAGE migration, legacy removed upgrade refund, unconditional offer/overworld/run sanitization
+      const migrated = sanitizeImportedProfile(
+        {
+          id: victimId,
+          nickname: '老玩家',
+          buildingSupplies: 5,
+          townDistricts: ['town_square', 'prof_lab', 'safari_zone', 'berry_field'],
+          hubUpgrades: ['town_market_blender' as never, 'hub_daycare_partner' as never],
+          victoryLapMilestoneClaimed: { HARD: [5, 10] } as never,
+          victoryLapBestStreakByDifficulty: { HARD: 12, AVERAGE: 4 } as never,
+          uniqueLabOffers: [{ id: 'bad', speciesId: 'nonexistent_mon' } as never],
+          safariOverworld: { area: 'grass', roamingUids: ['ghost_uid'] } as never,
+        },
+        { signed: true, safeProfileId: victimId }
+      );
+      assert.deepEqual(migrated.victoryLapMilestoneClaimed?.AVERAGE, [5, 10]);
+      assert.equal(migrated.victoryLapBestStreakByDifficulty?.AVERAGE, 12);
+      assert.equal(migrated.buildingSupplies, 23, 'Must refund 8 + 10 supplies for removed legacy upgrades');
+      assert.ok(migrated.townDistricts?.includes('daycare'), 'hub_daycare_partner must unlock daycare district');
+      assert.deepEqual(migrated.uniqueLabOffers, [], 'Malformed uniqueLabOffers must be stripped even when signed');
+      assert.deepEqual(migrated.safariOverworld?.roamingUids, [], 'Orphan roamingUids must be stripped even when signed');
+      assert.equal(sanitizeImportedRun({ id: 'bad_run', status: 'ACTIVE', stage: 1, party: [] }, victimId), null);
+    } finally {
+      await app.close();
+      store.close();
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // ignore windows lock
+      }
     }
   });
 });

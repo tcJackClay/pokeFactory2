@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh } from '@rogue/assets/client';
-import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
+import { getDexSpeciesById, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
 import {
   ACHIEVEMENTS_CATALOG,
   computeQuestRewards,
@@ -53,6 +53,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
     setExpandedQuestIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
   const [claimingAll, setClaimingAll] = useState(false);
+  const [showAllMastered, setShowAllMastered] = useState(false);
   const [toast, setToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -317,7 +318,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
       <div className="flex flex-col gap-2">
         {(profile?.masteredSpeciesIds?.length ?? 0) > 0 && category === 'ALL' && !query.trim() && (
           <div className="wf-panel !border-[#ff9421]/65 p-3">
-            <div className="flex items-center justify-between text-xs font-black text-[#e0760c]">
+            <div className="flex items-center justify-between text-xs font-black text-[#c25e00] dark:text-[#fbbf24]">
               <span className="flex items-center gap-1.5">
                 <Crown className="h-4 w-4" />
                 名人堂精通墙
@@ -325,16 +326,35 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               <span className="font-pixel-num">{profile?.masteredSpeciesIds?.length ?? 0} 种</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {(profile?.masteredSpeciesIds ?? []).slice(0, 24).map((spId) => (
+              {(showAllMastered
+                ? profile?.masteredSpeciesIds ?? []
+                : (profile?.masteredSpeciesIds ?? []).slice(0, 24)
+              ).map((spId) => (
                 <div
                   key={spId}
                   className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink)]"
                 >
-                  <PokemonSprite speciesId={spId} variant="gen5" className="h-6 w-6 object-contain" />
+                  <PokemonSprite
+                    speciesId={spId}
+                    dexNum={getDexSpeciesById(spId)?.num || undefined}
+                    variant="gen5"
+                    className="h-6 w-6 object-contain"
+                  />
                   <span>{getSpeciesZh(spId, spId)}</span>
                 </div>
               ))}
             </div>
+            {(profile?.masteredSpeciesIds?.length ?? 0) > 24 && (
+              <button
+                type="button"
+                onClick={() => setShowAllMastered((v) => !v)}
+                className="mt-2 w-full rounded-lg bg-[var(--wf-seg-bg)] py-1 text-[10.5px] font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)]"
+              >
+                {showAllMastered
+                  ? '收起精通墙'
+                  : `展开全部 ${(profile?.masteredSpeciesIds?.length ?? 0)} 种精通宝可梦`}
+              </button>
+            )}
           </div>
         )}
 
@@ -401,7 +421,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 pl-5 text-[10.5px]">
                       {rewards.money > 0 && (
-                        <span className="font-pixel-num font-black text-[#e0760c]">
+                        <span className="font-pixel-num font-black text-[#c25e00] dark:text-[#fbbf24]">
                           ₽{rewards.money.toLocaleString()}
                         </span>
                       )}
@@ -410,11 +430,11 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                           ◈+{rewards.supplies}
                         </span>
                       )}
-                      {titleDef && <span className="font-black text-[#d97706]">称号·{titleDef.nameZh}</span>}
-                      {frameDef && <span className="font-black text-[#d97706]">头像框·{frameDef.nameZh}</span>}
-                      {cardDef && <span className="font-black text-[#0284c7]">角色卡·{cardDef.nameZh}</span>}
+                      {titleDef && <span className="font-black text-[#b45309] dark:text-[#fbbf24]">称号·{titleDef.nameZh}</span>}
+                      {frameDef && <span className="font-black text-[#b45309] dark:text-[#fbbf24]">头像框·{frameDef.nameZh}</span>}
+                      {cardDef && <span className="font-black text-[#0369a1] dark:text-sky-300">角色卡·{cardDef.nameZh}</span>}
                       {shopItemLabels.map((label) => (
-                        <span key={label} className="font-black text-[#059669]">商店·{label}</span>
+                        <span key={label} className="font-black text-[#047857] dark:text-emerald-300">商店·{label}</span>
                       ))}
                     </div>
                   </button>
@@ -531,13 +551,13 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     </span>
                   )}
                   {frameDef && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[9.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
                       <Sparkles className="h-2.5 w-2.5" />
                       头像框·{frameDef.nameZh}
                     </span>
                   )}
                   {cardDef && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[9.5px] font-black text-[#0284c7]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[9.5px] font-black text-[#0369a1] dark:text-sky-300">
                       <IdCard className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                       <span>角色卡·{cardDef.nameZh}</span>
                     </span>
@@ -545,7 +565,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                   {shopItemLabels.map((label) => (
                     <span
                       key={label}
-                      className="inline-flex items-center gap-0.5 rounded-full bg-[#059669]/15 px-2 py-0.5 text-[9.5px] font-black text-[#059669]"
+                      className="inline-flex items-center gap-0.5 rounded-full bg-[#059669]/15 px-2 py-0.5 text-[9.5px] font-black text-[#047857] dark:text-emerald-300"
                     >
                       <ShoppingBag className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                       <span>商店·{label}</span>
@@ -557,7 +577,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               <div className="mt-2 flex items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {rewards.money > 0 && (
-                    <span className="font-pixel-num text-[11px] font-black text-[#e0760c]">
+                    <span className="font-pixel-num text-[11px] font-black text-[#c25e00] dark:text-[#fbbf24]">
                       ₽{rewards.money.toLocaleString()}
                     </span>
                   )}

@@ -248,6 +248,8 @@ export interface RunState {
   enabledGimmicks?: BattleGimmickId[]; // GBA Challenge Frontier pedestals: mega / zmove / dynamax / tera
   enemyGimmicksEnabled?: boolean; // Plan A optional high-bounty toggle: bosses also use unlocked gimmicks (+30% hub rewards)
   healingFlaskEnabled?: boolean; // GBA ITEM_HEALING_FLASK challenge toggle (off = key-battle auto-heal, on = progressive flask)
+  /** Frozen Emerald Rogue Revised / Patch Mode snapshot at run start (isolated from Hub toggles). */
+  patchMode?: boolean;
   wildCaptureBonusMult?: number; // Marts Catch Master + Character Card wild capture boost
   equippedCardId?: string; // Snapshot of equipped character card at run start
   equippedLookId?: string | null; // Snapshot of decoupled trainer look at run start
@@ -438,6 +440,7 @@ export interface RunLaunchConfig {
   enabledGimmicks?: BattleGimmickId[];
   enemyGimmicksEnabled?: boolean;
   healingFlaskMode?: boolean;
+  patchMode?: boolean;
   expAll: boolean;
   overLevel: boolean;
   evGain?: boolean;
@@ -465,6 +468,7 @@ export interface StartRunRequest {
   enabledGimmicks?: BattleGimmickId[];
   enemyGimmicksEnabled?: boolean;
   healingFlaskMode?: boolean;
+  patchMode?: boolean;
   seed?: string;
 }
 

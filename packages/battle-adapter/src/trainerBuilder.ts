@@ -3,6 +3,7 @@ import { Dex as SimDex } from '@pkmn/sim';
 import {
   getAbilityZh,
   getPokedexVariantByKey,
+  getRawPatchModeSpecies,
   getSpeciesCompetitiveSets,
   getSpeciesZh,
   getTypeZh,
@@ -27,6 +28,7 @@ import {
   getVariantSpeciesPools,
   isLegendaryOrMythicalSpecies,
 } from './encounters.js';
+import { getEffectiveSpeciesTypes } from './balancePatch.js';
 import { createRogueMon, isSimBattleSpecies } from './monFactory.js';
 
 const BOSS_TACTICAL_ITEMS = [
@@ -316,9 +318,10 @@ export function buildTrainerMonWithCompetitiveSet(opts: {
   shiny?: boolean;
   pokeball?: PokeballId;
   scratch: TrainerHeldItemScratch;
+  patchMode?: boolean;
   rng: () => number;
 }): RogueMonInstance {
-  const { sp, level, difficulty, stage, isKeyTrainer, monIndex, totalMonCount, doubles, isToughRoute, isBattleSim, fixedIv, shiny, pokeball, scratch, rng } = opts;
+  const { sp, level, difficulty, stage, isKeyTrainer, monIndex, totalMonCount, doubles, isToughRoute, isBattleSim, fixedIv, shiny, pokeball, scratch, patchMode, rng } = opts;
 
   const useComp = shouldUseCompetitiveSet({
     difficulty,
@@ -383,6 +386,7 @@ export function buildTrainerMonWithCompetitiveSet(opts: {
     fixedIv,
     shiny,
     pokeball,
+    patchMode: Boolean(patchMode),
     rng,
   });
 }
@@ -1333,6 +1337,7 @@ export interface TrainerEncounterParams {
   hideoutRole?: 'GRUNT' | 'ADMIN' | 'LEADER';
   teamSizeOverride?: number;
   doubles: boolean;
+  patchMode?: boolean;
 }
 
 export function generateTrainerEncounter(params: TrainerEncounterParams): {
@@ -1414,6 +1419,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         fixedIv,
         shiny: aceShiny,
         scratch: hideoutScratch,
+        patchMode: Boolean(params.patchMode),
         rng,
       });
     });
@@ -1495,6 +1501,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         isToughRoute,
         fixedIv,
         scratch: routeScratch,
+        patchMode: Boolean(params.patchMode),
         rng,
       });
     });
@@ -1585,6 +1592,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         shiny: Boolean(params.rivalHasShiny && isAce),
         pokeball: rivalBallId,
         scratch: rivalScratch,
+        patchMode: Boolean(params.patchMode),
         rng,
       });
     });
@@ -1638,6 +1646,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         isBattleSim: true,
         fixedIv: 31, // Authentic BATTLE_SIM fixedIV = 31 (rogue_trainers.c:1683-1686)
         scratch: simScratch,
+        patchMode: Boolean(params.patchMode),
         rng,
       })
     );
@@ -1750,6 +1759,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       shiny: Boolean(isAce && bossAceShiny),
       pokeball: bossBallId,
       scratch: bossScratch,
+      patchMode: Boolean(params.patchMode),
       rng,
     });
   });
@@ -1783,7 +1793,8 @@ export function generateRentalParty(
   level: number,
   count = 3,
   stage = 6,
-  doubles = false
+  doubles = false,
+  patchMode = false
 ): RogueMonInstance[] {
   const rng = createEncounterRng(`${seed}-rental`);
   const simTierStage = Math.max(6, Math.min(10, stage + 3));
@@ -1811,6 +1822,7 @@ export function generateRentalParty(
       fixedIv: 31,
       scratch: rentalScratch,
       rng,
+      patchMode,
     })
   );
 }
@@ -1863,12 +1875,18 @@ export function generateGameshowQuizSuite(
   seed: string,
   pokedexVariant?: string,
   roundCount = 3,
-  theme?: GameshowTheme
+  theme?: GameshowTheme,
+  patchMode = false
 ): GameshowServerRound[] {
   const rng = createEncounterRng(theme ? `${seed}-gameshow-${theme}` : `${seed}-gameshow-suite`);
   const pools = getVariantSpeciesPools(pokedexVariant);
   const fullPool = pools.allRegular.length >= 15 ? pools.allRegular : getAllBattleCompatibleSpecies(8);
   const baseOnlyPool = fullPool.filter((sp) => !sp.forme);
+  // Exclude species whose base stats or abilities differ in Patch Mode so stat/ability quizzes
+  // never produce cross-mode disputes (91-704 unrevised species remain in every variant).
+  const statSafePool = fullPool.filter((sp) => !getRawPatchModeSpecies(sp.id)?.bs);
+  const abilitySafeBasePool = baseOnlyPool.filter((sp) => !getRawPatchModeSpecies(sp.id)?.ab);
+  const abilitySafeFullPool = fullPool.filter((sp) => !getRawPatchModeSpecies(sp.id)?.ab);
   const usedAcrossRounds = new Set<string>();
   const usedAbilities = new Set<string>();
 
@@ -1919,7 +1937,21 @@ export function generateGameshowQuizSuite(
     const isStatMode =
       mode === 'bst' || mode === 'spe' || mode === 'atk' || mode === 'spa' || mode === 'def' || mode === 'hp';
     const isAbilityMode = mode === 'ability';
-    const pool = (isMediaMode || isAbilityMode) && baseOnlyPool.length >= 12 ? baseOnlyPool : fullPool;
+    const pool = isAbilityMode
+      ? abilitySafeBasePool.length >= 12
+        ? abilitySafeBasePool
+        : abilitySafeFullPool.length >= 12
+          ? abilitySafeFullPool
+          : baseOnlyPool.length >= 12
+            ? baseOnlyPool
+            : fullPool
+      : isStatMode
+        ? statSafePool.length >= 12
+          ? statSafePool
+          : fullPool
+        : isMediaMode && baseOnlyPool.length >= 12
+          ? baseOnlyPool
+          : fullPool;
     const optionCount = theme ? (r === 0 ? 3 : 4) : isMediaMode ? Math.min(4, 3 + Math.floor(r / 2)) : 3;
 
     const getMetric = (sp: Species): number => {
@@ -2058,7 +2090,7 @@ export function generateGameshowQuizSuite(
           .map((a) => getAbilityZh(a, a))
           .join(' / ');
       }
-      return sp.types.map((t) => getTypeZh(t)).join('/');
+      return getEffectiveSpeciesTypes(sp.id, patchMode).map((t) => getTypeZh(t)).join('/');
     };
 
     const options = picked.map((sp, idx) => {
@@ -2068,7 +2100,7 @@ export function generateGameshowQuizSuite(
         label: zh,
         speciesId: sp.id,
         dexNum: sp.num,
-        types: [...sp.types],
+        types: getEffectiveSpeciesTypes(sp.id, patchMode),
       };
     });
 

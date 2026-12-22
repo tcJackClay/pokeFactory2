@@ -17,7 +17,7 @@ import type {
   VictoryLapDifficulty,
   VictoryLapRankEntry,
 } from '@rogue/shared';
-import { ArrowLeft, Crown, Hash, Medal, RefreshCw, Shield } from 'lucide-react';
+import { ArrowLeft, Crown, Hash, Medal, RefreshCw, Shield, Star } from 'lucide-react';
 import { FramedTrainerAvatar } from '../components/FramedTrainerAvatar';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ProfileCopyButton, ProfileCopyNote, useProfileCopy } from '../components/ProfileCopy';
@@ -100,7 +100,7 @@ function RankBadge({ rank }: { rank: number }) {
 export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
   const copy = useProfileCopy();
   const [boardDiff, setBoardDiff] = useState<VictoryLapDifficulty>('AVERAGE');
-  const [boardTab, setBoardTab] = useState<BoardViewTab>(() => (profile ? 'VICTORY_LAP' : 'VICTORY_LAP'));
+  const [boardTab, setBoardTab] = useState<BoardViewTab>('VICTORY_LAP');
   const [lbCampaign, setLbCampaign] = useState<'ALL' | CampaignId>('ALL');
   const [myRecords, setMyRecords] = useState<LeaderboardEntry[]>([]);
   const [vlRanks, setVlRanks] = useState<VictoryLapRankEntry[]>([]);
@@ -223,7 +223,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
     const seedKey = 'seed-' + rowId;
     const reportKey = 'report-' + rowId;
     return (
-      <div className="mt-1.5 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1 ring-1 ring-[var(--wf-border-card)]">
+      <div className="mt-1.5 border-t border-[var(--wf-border-card)] pt-1.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex min-w-0 flex-1 basis-16 items-center gap-1 text-[11px]">
             <Hash className="h-3 w-3 shrink-0 text-[color:var(--skin-accent-strong)]" />
@@ -291,7 +291,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
       const dateStr = formatShortDate(c.clearedAt);
       return {
         key: `hof-top-${c.id}`,
-        prefix: '★ 已入选近期殿堂',
+        prefix: '已入选近期殿堂',
         rank: idx + 1,
         metric: `${dateStr ? `${dateStr}通关 · ` : ''}${Number(c.score ?? 0).toLocaleString()}分`,
         seed: c.seed,
@@ -322,7 +322,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
         </button>
 
         <div className="flex items-center gap-1.5">
-          <Medal className="h-4 w-4 text-[#e0760c]" />
+          <Medal className="h-4 w-4 text-[#c25e00] dark:text-[#fbbf24]" />
           <span className="text-xs font-black text-[var(--wf-ink)]">排行榜</span>
         </div>
 
@@ -352,7 +352,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
         />
 
         {/* Difficulty + Mode Filter Strip */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1.5">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2">
           <div className="flex items-center gap-1" role="tablist" aria-label="榜单难度筛选">
             {DIFFICULTY_TABS.map((t) => {
               const active = boardDiff === t.id;
@@ -394,8 +394,11 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
         {/* Personal Best Anchor */}
         {myRankBanner && (
           <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)]/45 bg-[color:var(--skin-accent)]/10 px-2.5 py-1.5 text-[10.5px]">
-            <span className="font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-              {myRankBanner.prefix ?? `★ 我的最佳 #${myRankBanner.rank}`} · {myRankBanner.metric}
+            <span className="inline-flex min-w-0 items-center gap-1 font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+              <Star className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
+              <span className="truncate">
+                {myRankBanner.prefix ?? `我的最佳 #${myRankBanner.rank}`} · {myRankBanner.metric}
+              </span>
             </span>
             {myRankBanner.seed && (
               <ProfileCopyButton
@@ -490,7 +493,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                       </span>
                                     )}
                                     {entry.victory && (
-                                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[#d97706]">
+                                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[#b45309] dark:text-[#fbbf24]">
                                         <Crown className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                                         <span>通关</span>
                                       </span>
@@ -505,7 +508,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                       {entry.battleFormat === 'DOUBLES' ? '双打' : '单打'}
                                     </span>
                                     {entry.campaignId !== 'standard' && (
-                                      <span className="rounded bg-[#0284c7]/15 px-1 py-0.5 text-[8.5px] font-black leading-none text-[#0284c7]">
+                                      <span className="rounded bg-[#0284c7]/15 px-1 py-0.5 text-[8.5px] font-black leading-none text-[#0369a1] dark:text-sky-300">
                                         {camp.nameZh}
                                       </span>
                                     )}
@@ -610,7 +613,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                       {entry.battleFormat === 'DOUBLES' ? '双打' : '单打'}
                                     </span>
                                     {entry.campaignId !== 'standard' && (
-                                      <span className="rounded bg-[#0284c7]/15 px-1 py-0.5 text-[8.5px] font-black leading-none text-[#0284c7]">
+                                      <span className="rounded bg-[#0284c7]/15 px-1 py-0.5 text-[8.5px] font-black leading-none text-[#0369a1] dark:text-sky-300">
                                         {getCampaignById(entry.campaignId).nameZh}
                                       </span>
                                     )}
@@ -618,7 +621,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                 </div>
                               </div>
                               <div className="shrink-0 text-right">
-                                <div className="font-pixel-num text-sm font-black text-[#d97706]">
+                                <div className="font-pixel-num text-sm font-black text-[#b45309] dark:text-[#fbbf24]">
                                   {entry.bestStreak}连胜
                                 </div>
                                 <div className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
@@ -724,7 +727,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                   </span>
                                 )}
                                 {champ.bestStreak > 0 && (
-                                  <span className="font-pixel-num rounded-full bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                                  <span className="font-pixel-num rounded-full bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
                                     {champ.bestStreak}连胜
                                   </span>
                                 )}
@@ -826,6 +829,14 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                       <Shield className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                                       {card.nameZh}
                                     </span>
+                                    <span className="rounded bg-[var(--wf-seg-bg)] px-1 py-0.5 text-[8.5px] font-black leading-none text-[var(--wf-ink-muted)]">
+                                      {entry.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+                                    </span>
+                                    {entry.campaignId !== 'standard' && (
+                                      <span className="rounded bg-[#0284c7]/15 px-1 py-0.5 text-[8.5px] font-black leading-none text-[#0369a1] dark:text-sky-300">
+                                        {getCampaignById(entry.campaignId).nameZh}
+                                      </span>
+                                    )}
                                     <span>
                                       {entry.badges}徽章·{entry.battlesWon}胜
                                     </span>

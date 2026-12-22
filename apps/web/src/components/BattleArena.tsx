@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrowserWorkerDecider,
   createShedinjaClone,
   evolveRogueMon,
+  getBaseEggSpeciesId,
   getMonPendingEvoIds,
   getMoveLearnPreview,
   refreshPendingEvolutions,
   RogueBattleSession,
   syncKeldeoResoluteForm,
 } from '@rogue/battle-adapter/battle';
+import { getMaxPartySize } from '@rogue/core';
 import {
   BOOST_STAT_ZH,
   getCategoryZh,
@@ -272,13 +274,32 @@ export function BattleArena({
   onFinish,
 }: BattleArenaProps) {
   const isRentalSim = Boolean(isRentalSimProp ?? roomType === 'BATTLE_SIM');
+  const preBattlePendingMovesByUid = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const m of initialParty) {
+      if (m.pendingLearnMoves?.length) {
+        map.set(m.uid, new Set(m.pendingLearnMoves));
+      }
+    }
+    return map;
+  }, [initialParty]);
+  const preBattlePendingEvosByUid = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const m of initialParty) {
+      const targets = getMonPendingEvoIds(m);
+      if (targets.length > 0) {
+        map.set(m.uid, new Set(targets));
+      }
+    }
+    return map;
+  }, [initialParty]);
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const [bag, setBag] = useState<RunBag>(() => structuredClone(initialBag));
   const [selectedTargetSlot, setSelectedTargetSlot] = useState(1);
   const [actionTab, setActionTab] = useState<ActionTab>('moves');
   const [infoTab, setInfoTab] = useState<InfoPanelTab>('log');
   const [infoExpanded, setInfoExpanded] = useState(
-    () => typeof window !== 'undefined' && window.innerHeight >= 800
+    () => !config.doubles && typeof window !== 'undefined' && window.innerHeight >= 800
   );
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -293,6 +314,7 @@ export function BattleArena({
   const [bagSubTab, setBagSubTab] = useState<'balls' | 'heals'>(() =>
     config.kind === 'WILD' ? 'balls' : 'heals'
   );
+  const [pendingHealItem, setPendingHealItem] = useState<{ itemId: BagHealItemId; label: string } | null>(null);
   const [inspectMove, setInspectMove] = useState<BattleMoveChoice | null>(null);
   const [busyAnimating, setBusyAnimating] = useState(false);
   const [activeActor, setActiveActor] = useState<{
@@ -326,6 +348,12 @@ export function BattleArena({
   const [replaceUid, setReplaceUid] = useState<string | null>(null);
   const [confirmMasterBall, setConfirmMasterBall] = useState(false);
   const [confirmRareFlee, setConfirmRareFlee] = useState(false);
+
+  useEffect(() => {
+    if (!confirmRareFlee) return;
+    const timer = window.setTimeout(() => setConfirmRareFlee(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmRareFlee]);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const [confirmSurrenderOpen, setConfirmSurrenderOpen] = useState(false);
@@ -474,8 +502,7 @@ export function BattleArena({
     };
   }, [showVsBanner, isLegendaryIntro]);
 
-  const maxPartySize =
-    config.maxPartySize ?? (config.activeCurses?.includes('curse_party_limit') ? 4 : 6);
+  const maxPartySize = config.maxPartySize ?? getMaxPartySize(config.activeCurses);
 
   const sessionRef = useRef<RogueBattleSession | null>(null);
   if (!sessionRef.current) {
@@ -1063,6 +1090,7 @@ export function BattleArena({
 
   const dispatchAction = async (action: Parameters<RogueBattleSession['submitAction']>[0]) => {
     if (!sessionRef.current || busyAnimating || dispatchingActionRef.current) return;
+    if (confirmRareFlee) setConfirmRareFlee(false);
 
     if (action.type === 'ball') {
       if (!snapshot.canCatch || snapshot.speciesClauseBlocked || (bag.balls[action.ballId] ?? 0) <= 0) return;
@@ -1112,10 +1140,11 @@ export function BattleArena({
       } else if (isPpItem) {
         if (targetMon.fainted || targetMon.hp <= 0) return;
         const isControlledActive = controlledActive && targetMon.uid === controlledActive.uid;
-        const hasMissingPp =
-          controlledActive?.hasMissingPp ??
-          snapshot.availableMoves.some((m) => m.id !== 'struggle' && m.pp < m.maxPp);
-        if (isControlledActive && !hasMissingPp) return;
+        const hasMissingPp = isControlledActive
+          ? (controlledActive?.hasMissingPp ??
+              snapshot.availableMoves.some((m) => m.id !== 'struggle' && m.pp < m.maxPp))
+          : Boolean(targetMon.hasMissingPp);
+        if (!hasMissingPp) return;
       } else if (action.itemId === 'full-restore') {
         if (targetMon.fainted || targetMon.hp <= 0) return;
         if (targetMon.hp >= targetMon.maxHp && !targetMon.status) return;
@@ -1150,10 +1179,13 @@ export function BattleArena({
         }));
       }
     } else if (action.type === 'heal') {
-      setBag((prev) => ({
-        ...prev,
-        heals: { ...prev.heals, [action.itemId]: Math.max(0, (prev.heals[action.itemId] ?? 0) - 1) },
-      }));
+      if (!nextSnap.lastHealRejected) {
+        setBag((prev) => ({
+          ...prev,
+          heals: { ...prev.heals, [action.itemId]: Math.max(0, (prev.heals[action.itemId] ?? 0) - 1) },
+        }));
+      }
+      setPendingHealItem(null);
     }
 
     if (nextSnap.forceSwitch) setActionTab('party');
@@ -1250,7 +1282,11 @@ export function BattleArena({
         choice: !snapshot.caughtMon ? { kind: 'none' }
           : mode === 'safari_only' ? { kind: 'safari' }
           : config.activeCurses?.includes('curse_species_clause') &&
-            syncedParty.some(m => m.currentHp > 0 && m.speciesId === snapshot.caughtMon!.speciesId)
+            syncedParty.some(
+              (m) =>
+                m.speciesId === snapshot.caughtMon!.speciesId ||
+                getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(snapshot.caughtMon!.speciesId)
+            )
             ? { kind: 'restricted' }
           : effectiveOccupiedSlots >= maxPartySize && replaceUid
             ? { kind: 'replace', uid: replaceUid } : { kind: 'join' },
@@ -1258,7 +1294,11 @@ export function BattleArena({
     if (snapshot.caughtMon && mode !== 'safari_only' && !contestBattle) {
       const speciesClauseBlocked =
         Boolean(config.activeCurses?.includes('curse_species_clause')) &&
-        syncedParty.some((m) => m.currentHp > 0 && m.speciesId === snapshot.caughtMon!.speciesId);
+        syncedParty.some(
+          (m) =>
+            m.speciesId === snapshot.caughtMon!.speciesId ||
+            getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(snapshot.caughtMon!.speciesId)
+        );
       if (!speciesClauseBlocked) {
         if (effectiveOccupiedSlots < maxPartySize) {
           // Do NOT overwrite fainted mons client-side: append caughtMon so server releases fainted mons, returns held items, then keeps caughtMon!
@@ -1320,7 +1360,8 @@ export function BattleArena({
     0
   );
 
-  const toggleLocalSpeed = (next: BattleSpeedMode) => {
+  const cycleLocalSpeed = () => {
+    const next: BattleSpeedMode = speedMode === 1 ? 2 : speedMode === 2 ? 'skip' : 1;
     battleAudio.setSpeedMode(next);
   };
 
@@ -1405,7 +1446,7 @@ export function BattleArena({
           weather={snapshot.weather}
           terrain={snapshot.terrain}
           pseudoWeathers={snapshot.pseudoWeathers}
-          stageClassName={`${snapshot.doubles ? '!h-[clamp(216px,30dvh,248px)] ' : ''}${
+          stageClassName={`${snapshot.doubles ? '!h-[clamp(188px,27.5dvh,222px)] ' : ''}${
             speedMode === 2 ? 'battle-speed-2x ' : speedMode === 'skip' ? 'battle-speed-skip ' : ''
           }${
             stageShake === 'heavy'
@@ -1449,7 +1490,9 @@ export function BattleArena({
         {moveBanner && (
           <div
             key={`move-banner-${moveBanner.key}`}
-            className="animate-move-callout pointer-events-none absolute left-1/2 top-1.5 z-30 -translate-x-1/2"
+            className={`animate-move-callout pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
+              snapshot.doubles ? 'top-[49px]' : 'top-1.5'
+            }`}
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/88 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-lg backdrop-blur-[2px]">
               <span
@@ -1464,54 +1507,6 @@ export function BattleArena({
           </div>
         )}
 
-        {/* Top-Right Controls Inside Canvas: Compact Audio & Speed (Enemy Pokéballs moved below Enemy HUD in Singles to never overlap Name/Level!) */}
-        <div className="absolute right-2 top-1.5 z-20 flex items-center gap-1">
-          {snapshot.doubles && snapshot.enemyPartyTotal > 1 && (
-            <div className="flex items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/75 px-1.5 py-0.5 shadow backdrop-blur-[2px]">
-              {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {
-                const alive = idx < snapshot.enemyPartyRemaining;
-                return <PokeballStatusIcon key={idx} alive={alive} className="h-3 w-3" />;
-              })}
-            </div>
-          )}
-          <button
-            type="button"
-            title={muted ? '开启战斗音效' : '静音战斗音效'}
-            aria-label={muted ? '开启战斗音效' : '静音战斗音效'}
-            aria-pressed={muted}
-            onClick={() => battleAudio.setMuted(!muted)}
-            className={`inline-flex h-[22px] w-[22px] items-center justify-center rounded-lg border border-white/15 bg-slate-950/80 shadow transition ${
-              muted ? 'text-rose-400' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
-          </button>
-          <div className="flex overflow-hidden rounded-lg border border-white/15 bg-slate-950/80 p-0.5 shadow">
-            {([1, 2, 'skip'] as const).map((spd) => (
-              <button
-                key={String(spd)}
-                type="button"
-                title={spd === 'skip' ? '跳过战斗动画' : `${spd}倍战斗速度`}
-                aria-label={spd === 'skip' ? '跳过战斗动画' : `${spd}倍战斗速度`}
-                onClick={() => toggleLocalSpeed(spd)}
-                className={`font-pixel-num inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-bold leading-none transition ${
-                  speedMode === spd
-                    ? spd === 'skip'
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-rose-500 text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {spd === 'skip' ? (
-                  <SkipForward className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
-                ) : (
-                  `x${spd}`
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Weather / Terrain / Trick Room Micro-Rail (positioned away from enemy sprite & HUD) */}
         {(() => {
           const trickRoom = snapshot.pseudoWeathers?.find((p) => p.id === 'trickroom');
@@ -1520,8 +1515,8 @@ export function BattleArena({
             <div
               className={`pointer-events-none absolute z-20 flex gap-1 text-[8.5px] ${
                 snapshot.doubles
-                  ? 'no-scrollbar left-2 top-1.5 max-w-[46%] flex-row flex-nowrap items-center overflow-x-auto'
-                  : 'bottom-[68px] right-2 flex-row flex-wrap items-center justify-end'
+                  ? 'no-scrollbar left-2 top-[49px] max-w-[48%] flex-row flex-nowrap items-center overflow-x-auto'
+                  : 'bottom-[82px] right-2 flex-row flex-wrap items-center justify-end'
               }`}
             >
               {snapshot.weather && (
@@ -1568,27 +1563,14 @@ export function BattleArena({
                 activeActor?.side === 'enemy' && activeActor.slot === 0 && activeActor.style === 'dash';
               return (
                 <>
-                  <div className="absolute left-2 top-2 z-20 flex w-[54%] max-w-[192px] flex-col items-start gap-1">
-                    <div className="w-full">
-                      <BattleHudPlate
-                        key={`single-enemy-hud-${enemy.uid}`}
-                        mon={enemy}
-                        side="enemy"
-                        compact
-                        speedMode={speedMode}
-                      />
-                    </div>
-                    {snapshot.enemyPartyTotal > 1 && (
-                      <div
-                        className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-slate-950/75 px-1.5 py-0.5 shadow backdrop-blur-[2px]"
-                        aria-label={`敌方剩余 ${snapshot.enemyPartyRemaining}/${snapshot.enemyPartyTotal} 只宝可梦`}
-                      >
-                        {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {
-                          const alive = idx < snapshot.enemyPartyRemaining;
-                          return <PokeballStatusIcon key={idx} alive={alive} className="h-3 w-3" />;
-                        })}
-                      </div>
-                    )}
+                  <div className="absolute left-2 top-2 z-20 w-[54%] max-w-[192px]">
+                    <BattleHudPlate
+                      key={`single-enemy-hud-${enemy.uid}`}
+                      mon={enemy}
+                      side="enemy"
+                      compact
+                      speedMode={speedMode}
+                    />
                   </div>
                   <div
                     className={`absolute right-[6%] top-[16%] flex h-[96px] w-[140px] shrink-0 items-end justify-center ${
@@ -1680,7 +1662,7 @@ export function BattleArena({
               return (
                 <>
                   {/* Top Doubles Enemy HUD Row */}
-                  <div className="absolute inset-x-2 top-8 z-20 grid grid-cols-2 gap-1.5">
+                  <div className="absolute inset-x-1.5 top-1.5 z-20 grid grid-cols-2 gap-1.5">
                     {snapshot.enemyActives.map((enemy, idx) => {
                       const slotNum = idx + 1;
                       return (
@@ -1716,9 +1698,9 @@ export function BattleArena({
                       activeActor?.side === 'enemy' && activeActor.slot === idx && activeActor.style === 'dash';
                     const posCls =
                       idx === 0
-                        ? `right-[30%] top-[32%] ${isActingDash ? 'z-[24]' : 'z-10'} h-[68px] w-[100px]`
-                        : `right-[4%] top-[38%] ${isActingDash ? 'z-[24]' : 'z-[12]'} h-[72px] w-[104px]`;
-                    const spriteSizeCls = idx === 0 ? 'h-[62px] w-[62px]' : 'h-[68px] w-[68px]';
+                        ? `right-[24%] top-[25%] ${isActingDash ? 'z-[24]' : 'z-10'} h-[66px] w-[94px]`
+                        : `right-[2%] top-[34%] ${isActingDash ? 'z-[24]' : 'z-[12]'} h-[66px] w-[94px]`;
+                    const spriteSizeCls = 'h-[62px] w-[62px]';
                     return (
                       <button
                         key={`enemy-sprite-${enemy.uid}-${idx}`}
@@ -1735,15 +1717,13 @@ export function BattleArena({
                         <img
                           src={biome.enemyBaseImage}
                           alt=""
-                          className={`pixelated pointer-events-none absolute -bottom-1 h-9 w-28 object-contain ${
+                          className={`pixelated pointer-events-none absolute -bottom-1 h-8 w-24 object-contain ${
                             targeted ? 'drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]' : ''
                           }`}
                         />
                         <span
                           aria-hidden="true"
-                          className={`pointer-events-none absolute bottom-0.5 h-2.5 rounded-full bg-slate-950/38 blur-[2px] ${
-                            idx === 0 ? 'w-12' : 'w-[52px]'
-                          }`}
+                          className="pointer-events-none absolute bottom-0.5 h-2.5 w-14 rounded-full bg-slate-950/38 blur-[2px]"
                         />
                         {targeted && (
                           <span
@@ -1924,15 +1904,15 @@ export function BattleArena({
                       activeActor?.side === 'player' && activeActor.slot === idx && activeActor.style === 'dash';
                     const posCls =
                       idx === 0
-                        ? `left-[3%] bottom-[23%] ${isActingDash ? 'z-[24]' : 'z-[15]'} h-[80px] w-[112px]`
-                        : `left-[28%] bottom-[29%] ${isActingDash ? 'z-[24]' : 'z-[13]'} h-[76px] w-[108px]`;
-                    const spriteSizeCls = idx === 0 ? 'h-[72px] w-[72px]' : 'h-[68px] w-[68px]';
+                        ? `left-[2%] bottom-[26%] ${isActingDash ? 'z-[24]' : 'z-[13]'} h-[66px] w-[94px]`
+                        : `left-[24%] bottom-[11%] ${isActingDash ? 'z-[24]' : 'z-[15]'} h-[66px] w-[94px]`;
+                    const spriteSizeCls = 'h-[62px] w-[62px]';
                     const inner = (
                       <>
                         <img
                           src={biome.playerBaseImage}
                           alt=""
-                          className={`pixelated pointer-events-none absolute -bottom-1.5 h-9 w-32 object-contain ${
+                          className={`pixelated pointer-events-none absolute -bottom-1 h-8 w-24 object-contain ${
                             isControlling
                               ? 'drop-shadow-[0_0_8px_rgba(31,195,179,0.65)]'
                               : targeted
@@ -1942,9 +1922,7 @@ export function BattleArena({
                         />
                         <span
                           aria-hidden="true"
-                          className={`pointer-events-none absolute bottom-0.5 h-3 rounded-full bg-slate-950/40 blur-[2px] ${
-                            idx === 0 ? 'w-16' : 'w-14'
-                          }`}
+                          className="pointer-events-none absolute bottom-0.5 h-2.5 w-14 rounded-full bg-slate-950/40 blur-[2px]"
                         />
                         {isControlling && (
                           <span
@@ -2019,7 +1997,7 @@ export function BattleArena({
                   })}
 
                   {/* Bottom Doubles Player HUD Row */}
-                  <div className="absolute inset-x-2 bottom-1.5 z-20 grid grid-cols-2 gap-1.5">
+                  <div className="absolute inset-x-1.5 bottom-1 z-20 grid grid-cols-2 gap-1.5">
                     {snapshot.playerActives.map((mon, idx) => {
                       const isControlling = snapshot.activeControlSlot === idx && snapshot.outcome === 'ONGOING';
                       const isAllyTapAllowed = idx !== snapshot.activeControlSlot && !mon.fainted;
@@ -2397,29 +2375,87 @@ export function BattleArena({
           if (e.layers) return `${e.label} ×${e.layers}`;
           return e.label;
         };
-        const hasCharmsOrCurses =
-          (config.activeCharms?.length ?? 0) > 0 || (config.activeCurses?.length ?? 0) > 0;
-        const showBattleHeaderStrip = hasCharmsOrCurses || (Boolean(titleBadge) && !snapshot.doubles);
+        const battleHeaderTitle =
+          titleBadge || config.enemyName.replace(/[（(][^）)]*系[）)]/g, '').trim();
         return (
           <TacticalInfoCard
             header={
               <div>
-                {showBattleHeaderStrip && (
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-strong)]">
-                    <span className="truncate">
-                      {titleBadge || config.enemyName.replace(/[（(][^）)]*系[）)]/g, '').trim()}
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-1">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span className="truncate text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
+                      {battleHeaderTitle}
                     </span>
+                    {snapshot.enemyPartyTotal > 1 && (
+                      <div
+                        className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-1.5 py-0.5"
+                        aria-label={`敌方剩余 ${snapshot.enemyPartyRemaining}/${snapshot.enemyPartyTotal} 只宝可梦`}
+                      >
+                        {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {
+                          const alive = idx < snapshot.enemyPartyRemaining;
+                          return <PokeballStatusIcon key={idx} alive={alive} className="h-2.5 w-2.5" />;
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
                     <RunCharmsCursesTrigger
                       activeCharms={config.activeCharms}
                       activeCurses={config.activeCurses}
                       variant="bar"
                     />
+                    <button
+                      type="button"
+                      title={muted ? '开启战斗音效' : '静音战斗音效'}
+                      aria-label={muted ? '开启战斗音效' : '静音战斗音效'}
+                      aria-pressed={muted}
+                      onClick={() => battleAudio.setMuted(!muted)}
+                      className={`inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border transition ${
+                        muted
+                          ? 'border-rose-400/50 bg-rose-500/10 text-rose-500 dark:text-rose-400'
+                          : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+                      }`}
+                    >
+                      {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                    </button>
+                    <button
+                      type="button"
+                      title={
+                        speedMode === 'skip'
+                          ? '跳过动画（点击切回 ×1）'
+                          : speedMode === 2
+                            ? '×2 倍速（点击切换跳过动画）'
+                            : '×1 常速（点击切换 ×2 倍速）'
+                      }
+                      aria-label={
+                        speedMode === 'skip'
+                          ? '跳过战斗动画，点击切回1倍战斗速度'
+                          : `${speedMode}倍战斗速度，点击切换下一档`
+                      }
+                      onClick={cycleLocalSpeed}
+                      className={`font-pixel-num inline-flex h-[22px] min-w-[38px] items-center justify-center gap-0.5 rounded-md border px-1.5 text-[10px] font-black leading-none transition active:scale-95 ${
+                        speedMode === 'skip'
+                          ? 'border-amber-500/55 bg-amber-400/20 text-[#b45309] dark:bg-amber-400/25 dark:text-amber-300'
+                          : speedMode === 2
+                            ? 'border-[color:var(--skin-accent)]/55 bg-[color:var(--skin-accent)] text-white shadow-2xs'
+                            : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+                      }`}
+                    >
+                      {speedMode === 'skip' ? (
+                        <>
+                          <SkipForward className="h-2.5 w-2.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+                          <span>跳过</span>
+                        </>
+                      ) : (
+                        `×${speedMode}`
+                      )}
+                    </button>
                   </div>
-                )}
+                </div>
                 <div
                   role="tablist"
                   aria-label="战斗信息面板"
-                  className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-1 pt-1 text-[11px] font-bold"
+                  className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-1 pt-0.5 text-[10.5px] font-bold"
                 >
                   <div className="grid flex-1 grid-cols-3">
                 <button
@@ -2427,7 +2463,7 @@ export function BattleArena({
                   role="tab"
                   aria-selected={infoTab === 'log'}
                   onClick={() => setInfoTab('log')}
-                  className={`ui-tab rounded-t-lg py-1.5 transition-colors ${
+                  className={`ui-tab rounded-t-lg py-1 transition-colors ${
                     infoTab === 'log'
                       ? 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink)]'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
@@ -2440,7 +2476,7 @@ export function BattleArena({
                   role="tab"
                   aria-selected={infoTab === 'field'}
                   onClick={() => setInfoTab('field')}
-                  className={`ui-tab relative rounded-t-lg py-1.5 transition-colors ${
+                  className={`ui-tab relative rounded-t-lg py-1 transition-colors ${
                     infoTab === 'field'
                       ? 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink)]'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
@@ -2456,7 +2492,7 @@ export function BattleArena({
                   role="tab"
                   aria-selected={infoTab === 'boosts'}
                   onClick={() => setInfoTab('boosts')}
-                  className={`ui-tab relative rounded-t-lg py-1.5 transition-colors ${
+                  className={`ui-tab relative rounded-t-lg py-1 transition-colors ${
                     infoTab === 'boosts'
                       ? 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink)]'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
@@ -2472,7 +2508,7 @@ export function BattleArena({
                     type="button"
                     onClick={() => setInfoExpanded((v) => !v)}
                     aria-label={infoExpanded ? '收起情报区' : '展开情报区'}
-                    className="mb-1 ml-1 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]"
+                    className="mb-0.5 ml-1 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]"
                   >
                     {infoExpanded ? '收起▴' : '展开▾'}
                   </button>
@@ -2492,13 +2528,13 @@ export function BattleArena({
                     key={log.id}
                     className={`border-l-2 py-[1px] pl-2 ${
                       log.kind === 'damage'
-                        ? 'border-rose-500/70 text-rose-500'
+                        ? 'border-rose-500/70 text-rose-600 dark:text-rose-400'
                         : log.kind === 'status'
-                          ? 'border-amber-500/75 text-[#d97706]'
+                          ? 'border-amber-500/75 text-[#b45309] dark:text-amber-300'
                           : log.kind === 'capture' || log.kind === 'exp'
-                            ? 'border-emerald-500/70 text-[#0f9d8e]'
+                            ? 'border-emerald-500/70 text-[#0f766e] dark:text-emerald-300'
                             : log.kind === 'system'
-                              ? 'border-sky-500/70 font-semibold text-[#0284c7]'
+                              ? 'border-sky-500/70 font-semibold text-[#0369a1] dark:text-sky-300'
                               : 'border-[var(--wf-border-card)] text-[var(--wf-ink)]'
                     }`}
                   >
@@ -2519,7 +2555,7 @@ export function BattleArena({
               >
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">天气</span>
-                  <span className={snapshot.weather ? 'inline-flex items-center gap-1 font-black text-[#d97706]' : 'inline-flex items-center text-[var(--wf-ink-muted)]'}>
+                  <span className={snapshot.weather ? 'inline-flex items-center gap-1 font-black text-[#b45309] dark:text-amber-300' : 'inline-flex items-center text-[var(--wf-ink-muted)]'}>
                     {snapshot.weather ? (
                       <>
                         <span>{getWeatherZh(snapshot.weather)}</span>
@@ -2539,7 +2575,7 @@ export function BattleArena({
                 </div>
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">场地</span>
-                  <span className={snapshot.terrain ? 'inline-flex items-center gap-1 font-black text-[#0f9d8e]' : 'text-[var(--wf-ink-muted)]'}>
+                  <span className={snapshot.terrain ? 'inline-flex items-center gap-1 font-black text-[#0f766e] dark:text-emerald-300' : 'text-[var(--wf-ink-muted)]'}>
                     {snapshot.terrain ? (
                       <>
                         <span>{getTerrainZh(snapshot.terrain)}</span>
@@ -2582,7 +2618,7 @@ export function BattleArena({
                     {snapshot.pseudoWeathers?.map((pw) => (
                       <span
                         key={pw.id}
-                        className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
+                        className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-violet-300"
                       >
                         {formatTimed(pw)}
                       </span>
@@ -2596,7 +2632,7 @@ export function BattleArena({
                       {snapshot.playerSideEffects?.map((se) => (
                         <span
                           key={se.id}
-                          className="rounded bg-emerald-500/15 px-1 py-0.5 text-[9.5px] font-black text-[#0f9d8e]"
+                          className="rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-black text-[#0f766e] dark:text-emerald-300"
                         >
                           {formatTimed(se)}
                         </span>
@@ -2613,7 +2649,7 @@ export function BattleArena({
                       {snapshot.enemySideEffects?.map((se) => (
                         <span
                           key={se.id}
-                          className="rounded bg-rose-500/15 px-1 py-0.5 text-[9.5px] font-black text-rose-500"
+                          className="rounded bg-rose-500/15 px-1 py-0.5 text-[10px] font-black text-rose-600 dark:text-rose-400"
                         >
                           {formatTimed(se)}
                         </span>
@@ -2642,19 +2678,21 @@ export function BattleArena({
                       key={`p-${mon.uid}`}
                       className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5"
                     >
-                      <span className="font-black text-[#0f9d8e]">
+                      <span className="font-black text-[#0f766e] dark:text-emerald-300">
                         我方 {getSpeciesZh(mon.speciesId, mon.name)}
                       </span>
                       {stLabel && (
-                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-[#b45309] dark:text-amber-300">
                           {stLabel}
                         </span>
                       )}
                       {list.map((b) => (
                         <span
                           key={b.key}
-                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[9.5px] font-black ${
-                            b.positive ? 'bg-emerald-500/15 text-[#0f9d8e]' : 'bg-rose-500/15 text-rose-500'
+                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[10px] font-black ${
+                            b.positive
+                              ? 'bg-emerald-500/15 text-[#0f766e] dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {b.label}
@@ -2663,7 +2701,7 @@ export function BattleArena({
                       {vols.map((v) => (
                         <span
                           key={v.id}
-                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
+                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-violet-300"
                         >
                           {formatTimed(v)}
                         </span>
@@ -2683,19 +2721,21 @@ export function BattleArena({
                       key={`e-${mon.uid}`}
                       className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5"
                     >
-                      <span className="font-black text-rose-500">
+                      <span className="font-black text-rose-600 dark:text-rose-400">
                         敌方 {getSpeciesZh(mon.speciesId, mon.name)}
                       </span>
                       {stLabel && (
-                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-[#b45309] dark:text-amber-300">
                           {stLabel}
                         </span>
                       )}
                       {list.map((b) => (
                         <span
                           key={b.key}
-                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[9.5px] font-black ${
-                            b.positive ? 'bg-emerald-500/15 text-[#0f9d8e]' : 'bg-rose-500/15 text-rose-500'
+                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[10px] font-black ${
+                            b.positive
+                              ? 'bg-emerald-500/15 text-[#0f766e] dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {b.label}
@@ -2704,7 +2744,7 @@ export function BattleArena({
                       {vols.map((v) => (
                         <span
                           key={v.id}
-                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
+                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-violet-300"
                         >
                           {formatTimed(v)}
                         </span>
@@ -2737,43 +2777,52 @@ export function BattleArena({
                   type="button"
                   aria-pressed={effectiveTab === 'moves'}
                   disabled={snapshot.forceSwitch || busyAnimating || aiThinking}
-                  onClick={() => setActionTab('moves')}
-                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
+                  onClick={() => {
+                    setConfirmRareFlee(false);
+                    setActionTab('moves');
+                  }}
+                  className={`flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'moves'
                       ? 'border-b-2 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   } disabled:opacity-40`}
                 >
-                  <BattleActionIcon kind="moves" className="h-[18px] w-[18px]" />
+                  <BattleActionIcon kind="moves" className="h-[16px] w-[16px]" />
                   招式
                 </button>
                 <button
                   type="button"
                   aria-pressed={effectiveTab === 'bag'}
                   disabled={snapshot.forceSwitch || busyAnimating || aiThinking || isRentalSim}
-                  onClick={() => setActionTab('bag')}
+                  onClick={() => {
+                    setConfirmRareFlee(false);
+                    setActionTab('bag');
+                  }}
                   title={isRentalSim ? '模拟竞技战禁止使用背包道具' : undefined}
-                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
+                  className={`flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'bag'
                       ? 'border-b-2 border-[#ff9421] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   } disabled:opacity-40`}
                 >
-                  <BattleActionIcon kind="bag" className="h-[18px] w-[18px]" />
+                  <BattleActionIcon kind="bag" className="h-[16px] w-[16px]" />
                   道具
                 </button>
                 <button
                   type="button"
                   aria-pressed={effectiveTab === 'party'}
                   disabled={busyAnimating || aiThinking}
-                  onClick={() => setActionTab('party')}
-                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
+                  onClick={() => {
+                    setConfirmRareFlee(false);
+                    setActionTab('party');
+                  }}
+                  className={`flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'party'
                       ? 'border-b-2 border-[#0ea5e9] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   } disabled:opacity-40`}
                 >
-                  <BattleActionIcon kind="party" className="h-[18px] w-[18px]" />
+                  <BattleActionIcon kind="party" className="h-[16px] w-[16px]" />
                   {snapshot.forceSwitch ? '换人!' : '宝可梦'}
                 </button>
                 <button
@@ -2784,26 +2833,28 @@ export function BattleArena({
                       setConfirmSurrenderOpen(true);
                       return;
                     }
-                    const hasRareEnemy =
+                    const needsFleeConfirm =
                       roomType === 'LEGENDARY' ||
+                      roomType === 'HONEY_TREE' ||
+                      roomType === 'CATCHING_CONTEST' ||
                       snapshot.enemyActives.some(
                         (e) => !e.fainted && (e.shiny || Boolean(e.uniqueRarity))
                       );
-                    if (hasRareEnemy && !confirmRareFlee) {
+                    if (needsFleeConfirm && !confirmRareFlee) {
                       setConfirmRareFlee(true);
                       return;
                     }
                     setConfirmRareFlee(false);
                     dispatchAction({ type: 'run' });
                   }}
-                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition disabled:opacity-35 ${
+                  className={`flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg text-xs font-black transition disabled:opacity-35 ${
                     confirmRareFlee
-                      ? 'bg-rose-500/18 text-rose-600 dark:text-rose-300'
+                      ? 'bg-rose-500/18 text-rose-600 ring-1 ring-inset ring-rose-500/40 dark:text-rose-300'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   }`}
                 >
-                  <BattleActionIcon kind="run" className="h-[18px] w-[18px]" />
-                  {allowSurrender && !snapshot.canRun ? '退出' : confirmRareFlee ? '确认逃?' : '逃跑'}
+                  {!confirmRareFlee && <BattleActionIcon kind="run" className="h-[16px] w-[16px]" />}
+                  {allowSurrender && !snapshot.canRun ? '退出' : confirmRareFlee ? '确认逃跑' : '逃跑'}
                 </button>
               </TacticalTabBar>
             ) : undefined
@@ -2831,7 +2882,11 @@ export function BattleArena({
               snapshot.outcome === 'CAUGHT' &&
               Boolean(snapshot.caughtMon) &&
               Boolean(config.activeCurses?.includes('curse_species_clause')) &&
-              postParty.some((m) => m.currentHp > 0 && m.speciesId === snapshot.caughtMon!.speciesId);
+              postParty.some(
+                (m) =>
+                  m.speciesId === snapshot.caughtMon!.speciesId ||
+                  getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(snapshot.caughtMon!.speciesId)
+              );
             const isPartyFullOnCatch =
               snapshot.outcome === 'CAUGHT' &&
               Boolean(snapshot.caughtMon) &&
@@ -2843,8 +2898,12 @@ export function BattleArena({
             const pendingEvoMons =
               snapshot.outcome !== 'LOSE' && !config.activeCurses?.includes('curse_everstone')
                 ? postParty
-                    .filter((m) => m.currentHp > 0)
-                    .map((m) => ({ mon: m, targets: getMonPendingEvoIds(m) }))
+                    .filter((m) => m.currentHp > 0 && !m.suppressEvoPrompt)
+                    .map((m) => {
+                      const prevSet = preBattlePendingEvosByUid.get(m.uid);
+                      const targets = getMonPendingEvoIds(m).filter((id) => !prevSet?.has(id));
+                      return { mon: m, targets };
+                    })
                     .filter((x) => x.targets.length > 0)
                 : [];
             const pendingMoveMons =
@@ -2852,12 +2911,15 @@ export function BattleArena({
                 ? postParty
                     .filter((m) => m.currentHp > 0 && (m.pendingLearnMoves?.length ?? 0) > 0)
                     .map((m) => {
-                      const moveNames = (m.pendingLearnMoves ?? []).map((mvId) => {
+                      const prevSet = preBattlePendingMovesByUid.get(m.uid);
+                      const newlyUnlocked = (m.pendingLearnMoves ?? []).filter((mvId) => !prevSet?.has(mvId));
+                      const moveNames = newlyUnlocked.map((mvId) => {
                         const prev = getMoveLearnPreview(mvId);
                         return getMoveZh(mvId, prev?.name ?? mvId);
                       });
                       return { mon: m, moveNames };
                     })
+                    .filter((entry) => entry.moveNames.length > 0)
                 : [];
             const selectedReplaceMon = postParty.find((m) => m.uid === replaceUid);
             let pending = progressUi.pending;
@@ -3030,22 +3092,23 @@ export function BattleArena({
           })()
         ) : (
           <>
-            {snapshot.doubles && snapshot.outcome === 'ONGOING' && (() => {
+            {/* Standalone Doubles Slot Bar only when NOT on Moves tab (on Moves tab it merges cleanly with Gimmick Bar to save 40px!) */}
+            {snapshot.doubles && snapshot.outcome === 'ONGOING' && effectiveTab !== 'moves' && (() => {
               const p0 = snapshot.playerActives[0];
               const p1 = snapshot.playerActives[1];
               const q0 = snapshot.pendingDoublesChoices?.find((c) => c.slot === 0);
               const q1 = snapshot.pendingDoublesChoices?.find((c) => c.slot === 1);
               const hasUndo = Boolean(snapshot.pendingDoublesChoices && snapshot.pendingDoublesChoices.length > 0);
               return (
-                <div className="mb-1.5 flex items-center justify-between gap-1.5 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 py-1.5 text-[10.5px]">
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                <div className="mb-1 flex items-center justify-between gap-1.5 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1 text-[10px]">
+                  <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
                     {p0 && (!p0.fainted || snapshot.forceSwitch) && (
                       <span
-                        className={`inline-flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 font-black ${
+                        className={`inline-flex min-w-0 items-center gap-0.5 truncate rounded-md px-1.5 py-0.5 font-black ${
                           snapshot.activeControlSlot === 0
                             ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)] ring-1 ring-[color:var(--skin-accent)]/50'
                             : q0
-                              ? 'bg-emerald-500/15 text-emerald-600'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
                               : 'text-[var(--wf-ink-muted)]'
                         }`}
                       >
@@ -3062,11 +3125,11 @@ export function BattleArena({
                     )}
                     {p1 && (!p1.fainted || snapshot.forceSwitch) && (
                       <span
-                        className={`inline-flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 font-black ${
+                        className={`inline-flex min-w-0 items-center gap-0.5 truncate rounded-md px-1.5 py-0.5 font-black ${
                           snapshot.activeControlSlot === 1
                             ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)] ring-1 ring-[color:var(--skin-accent)]/50'
                             : q1
-                              ? 'bg-emerald-500/15 text-emerald-600'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
                               : 'text-[var(--wf-ink-muted)]'
                         }`}
                       >
@@ -3093,9 +3156,9 @@ export function BattleArena({
                         setArmedGimmick(null);
                         dispatchAction({ type: 'undo' });
                       }}
-                      className="wf-btn wf-btn-slate h-8 shrink-0 gap-1 !rounded-md px-2.5 text-[11px] font-black"
+                      className="wf-btn wf-btn-slate h-7 shrink-0 gap-1 !rounded-md px-2 text-[10.5px] font-black"
                     >
-                      <Undo2 className="h-3.5 w-3.5" />
+                      <Undo2 className="h-3 w-3" />
                       重选①
                     </button>
                   )}
@@ -3175,13 +3238,73 @@ export function BattleArena({
               };
 
               return (
-                <div className="flex min-h-full flex-1 flex-col gap-1.5">
-                  {/* Tactile Battle Gimmick Bar: Official FRDA Emblem Buttons (Zero-Bloom Hard-Edge Tactile States + Numeric Turn Badge + Unified Grayscale Unavailable) */}
-                  {hasAnyGimmickBtn && gm && (() => {
+                <div className="flex min-h-full flex-1 flex-col gap-1">
+                  {/* Unified Compact Strip: Doubles Slot Indicator (Left) + Battle Gimmick Emblems (Right) */}
+                  {(snapshot.doubles || (hasAnyGimmickBtn && gm)) && (() => {
+                    const p0 = snapshot.playerActives[0];
+                    const p1 = snapshot.playerActives[1];
+                    const q0 = snapshot.pendingDoublesChoices?.find((c) => c.slot === 0);
+                    const q1 = snapshot.pendingDoublesChoices?.find((c) => c.slot === 1);
+                    const hasUndo = Boolean(snapshot.pendingDoublesChoices && snapshot.pendingDoublesChoices.length > 0);
                     const controlledActive =
                       snapshot.playerActives[snapshot.activeControlSlot] ?? snapshot.playerActives[0];
+                    const showGimmicks = Boolean(hasAnyGimmickBtn && gm);
+                    const compactRow = Boolean(snapshot.doubles && showGimmicks);
                     return (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 items-center justify-between gap-1.5">
+                      {snapshot.doubles && (
+                        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-1.5 py-0.5 text-[10px]">
+                          {p0 && (!p0.fainted || snapshot.forceSwitch) && (
+                            <span
+                              className={`inline-flex min-w-0 items-center gap-0.5 truncate rounded px-1 py-[2px] font-black ${
+                                snapshot.activeControlSlot === 0
+                                  ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)] ring-1 ring-[color:var(--skin-accent)]/50'
+                                  : q0
+                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                    : 'text-[var(--wf-ink-muted)]'
+                              }`}
+                            >
+                              <span>①</span>
+                              <span className="truncate">{getSpeciesZh(p0.speciesId, p0.name)}</span>
+                            </span>
+                          )}
+                          {p1 && (!p1.fainted || snapshot.forceSwitch) && (
+                            <span
+                              className={`inline-flex min-w-0 items-center gap-0.5 truncate rounded px-1 py-[2px] font-black ${
+                                snapshot.activeControlSlot === 1
+                                  ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)] ring-1 ring-[color:var(--skin-accent)]/50'
+                                  : q1
+                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                    : 'text-[var(--wf-ink-muted)]'
+                              }`}
+                            >
+                              <span>②</span>
+                              <span className="truncate">{getSpeciesZh(p1.speciesId, p1.name)}</span>
+                              {!compactRow && !q1 && snapshot.activeControlSlot !== 1 && (
+                                <span className="shrink-0 opacity-75">·待命</span>
+                              )}
+                            </span>
+                          )}
+                          {hasUndo && (
+                            <button
+                              type="button"
+                              disabled={busyAnimating}
+                              onClick={() => {
+                                setSelectedMoveSlot(null);
+                                setArmedGimmick(null);
+                                dispatchAction({ type: 'undo' });
+                              }}
+                              title="重选①"
+                              className="wf-btn wf-btn-slate ml-auto h-6 shrink-0 gap-0.5 !rounded px-1.5 text-[9.5px] font-black"
+                            >
+                              <Undo2 className="h-3 w-3" />
+                              <span>①</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {showGimmicks && gm && (
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                       {(gm.isUltraBurst && gm.canMega && !gm.enabledInBattle.includes('mega')
                         ? (['mega', ...gm.enabledInBattle] as BattleGimmickId[])
                         : gm.enabledInBattle
@@ -3261,20 +3384,20 @@ export function BattleArena({
                               role="status"
                               aria-label={turnsLeft ? `${accessibleName} 剩余 ${turnsLeft} 回合` : accessibleName}
                               title={turnsLeft ? `${accessibleName} · 剩余 ${turnsLeft} 回合` : accessibleName}
-                              className={`relative inline-flex h-8 items-center justify-center gap-1 rounded-full transition ${
-                                hasExtraChip ? 'px-2' : 'w-8'
+                              className={`relative inline-flex ${compactRow ? 'h-7' : 'h-8'} items-center justify-center gap-0.5 rounded-full transition ${
+                                hasExtraChip ? 'px-1.5' : compactRow ? 'w-7' : 'w-8'
                               } ${theme.active}`}
                             >
                               <GimmickIcon
                                 kind={gId}
                                 teraType={teraTypeToShow}
-                                className="h-5 w-5"
+                                className={compactRow ? 'h-4 w-4' : 'h-5 w-5'}
                               />
                               {gId === 'tera' && teraTypeToShow && (
-                                <TypeBadge type={teraTypeToShow} size="xs" iconOnly />
+                                <TypeBadge type={teraTypeToShow} size={compactRow ? '2xs' : 'xs'} iconOnly />
                               )}
                               {turnsLeft !== undefined && (
-                                <span className="font-pixel-num wf-keep-white inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-[1.5px] border-white bg-slate-950 px-1 text-[10.5px] font-black leading-none text-white">
+                                <span className="font-pixel-num wf-keep-white inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full border-[1.5px] border-white bg-slate-950 px-0.5 text-[9.5px] font-black leading-none text-white">
                                   {turnsLeft}
                                 </span>
                               )}
@@ -3294,17 +3417,17 @@ export function BattleArena({
                               aria-label={accessibleName}
                               title={isArmed ? `${accessibleName} · 点击招式发动` : accessibleName}
                               onClick={() => setArmedGimmick((g) => (g === gId ? null : gId))}
-                              className={`relative inline-flex h-8 items-center justify-center gap-1 rounded-full transition active:translate-y-px active:scale-95 ${
-                                showTeraChip ? 'px-2' : 'w-8'
+                              className={`relative inline-flex ${compactRow ? 'h-7' : 'h-8'} items-center justify-center gap-0.5 rounded-full transition active:translate-y-px active:scale-95 ${
+                                showTeraChip ? 'px-1.5' : compactRow ? 'w-7' : 'w-8'
                               } ${isArmed ? theme.armed : theme.ready}`}
                             >
                               <GimmickIcon
                                 kind={gId}
                                 teraType={teraTypeToShow}
-                                className="h-5 w-5"
+                                className={compactRow ? 'h-4 w-4' : 'h-5 w-5'}
                               />
                               {showTeraChip && teraTypeToShow && (
-                                <TypeBadge type={teraTypeToShow} size="xs" iconOnly />
+                                <TypeBadge type={teraTypeToShow} size={compactRow ? '2xs' : 'xs'} iconOnly />
                               )}
                             </button>
                           );
@@ -3320,22 +3443,24 @@ export function BattleArena({
                                 : `${accessibleName} · 无能量`
                             }
                             aria-label={accessibleName}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--wf-seg-bg)] opacity-30 grayscale transition"
+                            className={`inline-flex ${compactRow ? 'h-7 w-7' : 'h-8 w-8'} items-center justify-center rounded-full bg-[var(--wf-seg-bg)] opacity-30 grayscale transition`}
                           >
                             <GimmickIcon
                               kind={gId}
                               teraType={teraTypeToShow}
-                              className="h-5 w-5"
+                              className={compactRow ? 'h-4 w-4' : 'h-5 w-5'}
                             />
                           </span>
                         );
                       })}
+                      </div>
+                      )}
                     </div>
                     );
                   })()}
 
-                  {/* Responsive 2x2 Move Buttons (adapts from 54px on short screens up to 68px on tall phones) */}
-                  <div className="grid max-h-[clamp(180px,24dvh,232px)] min-h-[108px] flex-1 grid-cols-2 grid-rows-2 gap-2">
+                  {/* Responsive 2x2 Move Buttons (fits cleanly above the fold even on 360x660 doubles!) */}
+                  <div className="grid max-h-[clamp(100px,22dvh,220px)] min-h-[94px] flex-1 grid-cols-2 grid-rows-2 gap-1.5">
                     {snapshot.availableMoves.map((rawMove) => {
                       const move = resolveEffectiveMove(rawMove);
                       const isSelected = activeSelectedMove?.slotIndex === rawMove.slotIndex;
@@ -3398,7 +3523,7 @@ export function BattleArena({
                             }
                             triggerMove(rawMove);
                           }}
-                          className={`relative flex h-full min-h-[50px] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
+                          className={`relative flex h-full min-h-[44px] w-full select-none items-center justify-between gap-1 overflow-hidden rounded-xl border pl-2.5 pr-2 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
                             move.disabled || busyAnimating || zBlocked ? 'opacity-45' : ''
                           } ${isSelected ? 'shadow-md' : 'shadow-xs'}`}
                           style={{
@@ -3471,7 +3596,7 @@ export function BattleArena({
 
                     return (
                     <div
-                      className="wf-panel relative flex min-h-[58px] shrink-0 items-center justify-between gap-2.5 overflow-hidden !rounded-xl py-2 pl-3.5 pr-2.5"
+                      className="wf-panel relative flex min-h-[46px] shrink-0 items-center justify-between gap-2 overflow-hidden !rounded-xl py-1.5 pl-3 pr-2"
                     >
                       <span
                         aria-hidden="true"
@@ -3480,8 +3605,8 @@ export function BattleArena({
                       />
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
                         {snapshot.doubles && activeScope && (
-                          <div className="flex flex-wrap items-center gap-1">
-                            <span className="text-[10px] font-black text-[var(--wf-ink-muted)]">目标</span>
+                          <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto">
+                            <span className="shrink-0 text-[10px] font-black text-[var(--wf-ink-muted)]">目标</span>
                             {(activeScope === 'foe_only' || activeScope === 'foe_or_ally') &&
                               snapshot.enemyActives.map((foe, idx) => {
                                 if (!foe || foe.fainted) return null;
@@ -3493,7 +3618,7 @@ export function BattleArena({
                                     key={`tgt-foe-${fSlot}`}
                                     type="button"
                                     onClick={() => setSelectedTargetSlot(fSlot)}
-                                    className={`inline-flex h-6 max-w-[120px] items-center gap-0.5 truncate rounded-md px-1.5 text-[10px] font-black transition ${
+                                    className={`inline-flex h-6 max-w-[96px] shrink-0 items-center gap-0.5 truncate rounded-md px-1.5 text-[10px] font-black transition ${
                                       active
                                         ? 'wf-keep-white bg-amber-500 text-white shadow-2xs'
                                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
@@ -3514,14 +3639,14 @@ export function BattleArena({
                                 <button
                                   type="button"
                                   onClick={() => setSelectedTargetSlot(-(allyIdx + 1))}
-                                  className={`inline-flex h-6 max-w-[120px] items-center gap-0.5 truncate rounded-md px-1.5 text-[10px] font-black transition ${
+                                  className={`inline-flex h-6 max-w-[84px] shrink-0 items-center gap-0.5 truncate rounded-md px-1.5 text-[10px] font-black transition ${
                                     resolvedActiveTarget === -(allyIdx + 1)
                                       ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-2xs'
                                       : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
                                   }`}
                                 >
                                   <span className="truncate">
-                                    队友 {getSpeciesZh(allyMon.speciesId, allyMon.name)}
+                                    友·{getSpeciesZh(allyMon.speciesId, allyMon.name)}
                                   </span>
                                   <EffectivenessIcon
                                     eff={activeSelectedMove.effectivenessByTarget?.[-(allyIdx + 1)]}
@@ -3623,25 +3748,13 @@ export function BattleArena({
                         type="button"
                         disabled={activeSelectedMove.disabled || busyAnimating || activeZBlocked}
                         onClick={() => triggerMove(activeSelectedMove)}
-                        className="wf-btn wf-btn-gold h-10 shrink-0 px-4 text-xs"
+                        className="wf-btn wf-btn-gold h-9 shrink-0 px-3.5 text-xs"
                       >
                         出招
                       </button>
                     </div>
                     );
-                  })() : (
-                    <div
-                      className={`flex min-h-[58px] shrink-0 items-center justify-center rounded-xl px-3 text-[11px] font-bold text-[var(--wf-ink-muted)] ${
-                        snapshot.turn <= 3 ? 'border border-dashed border-[var(--wf-border-card)]' : 'opacity-70'
-                      }`}
-                    >
-                      {snapshot.turn <= 3
-                        ? snapshot.doubles
-                          ? '点选招式 · 可切换目标'
-                          : '点选招式出招'
-                        : '长按招式查看详情'}
-                    </div>
-                  )}
+                  })() : null}
                 </div>
               );
             })()}
@@ -3743,15 +3856,86 @@ export function BattleArena({
                 ) : (
                   <div className="flex flex-col gap-1.5">
                     {config.activeCurses?.includes('curse_no_battle_heal') && (
-                      <div className="rounded-lg bg-rose-500/12 px-2.5 py-1 text-center text-[11px] font-black text-rose-500">
+                      <div className="rounded-lg bg-rose-500/12 px-2.5 py-1 text-center text-[11px] font-black text-rose-600 dark:text-rose-400">
                         禁药生效 · 无法用药
                       </div>
                     )}
                     {snapshot.doubles && (snapshot.pendingDoublesChoices?.length ?? 0) > 0 && (
-                      <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
+                      <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#b45309] dark:text-amber-300">
                         用药请先点上方「重选①」
                       </div>
                     )}
+                    {(() => {
+                      const isMonEligibleForHeal = (
+                        itemId: BagHealItemId,
+                        mon: BattleSnapshot['playerParty'][number]
+                      ): boolean => {
+                        const isRevive = itemId === 'revive' || itemId === 'max-revive';
+                        const isPp = itemId === 'ether' || itemId === 'max-ether' || itemId === 'max-elixir';
+                        if (isRevive) return mon.fainted || mon.hp <= 0;
+                        if (mon.fainted || mon.hp <= 0) return false;
+                        if (itemId === 'full-heal') return Boolean(mon.status);
+                        if (itemId === 'full-restore') return mon.hp < mon.maxHp || Boolean(mon.status);
+                        if (isPp) return Boolean(mon.hasMissingPp);
+                        return mon.hp < mon.maxHp;
+                      };
+
+                      if (pendingHealItem) {
+                        return (
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-1 text-[11px] font-black text-[var(--wf-ink)]">
+                              <span>选择目标 · {pendingHealItem.label}</span>
+                              <button
+                                type="button"
+                                onClick={() => setPendingHealItem(null)}
+                                className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                              >
+                                返回
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              {snapshot.playerParty.map((m) => {
+                                const canUse = isMonEligibleForHeal(pendingHealItem.itemId, m);
+                                return (
+                                  <PartyMonCard
+                                    key={m.uid}
+                                    speciesId={m.speciesId}
+                                    name={m.name}
+                                    dexNum={m.dexNum}
+                                    shiny={m.shiny}
+                                    level={m.level}
+                                    hp={m.hp}
+                                    maxHp={m.maxHp}
+                                    status={m.status}
+                                    item={m.item}
+                                    highlighted={canUse}
+                                    fainted={m.fainted && !canUse}
+                                    disabled={!canUse || busyAnimating}
+                                    badge={
+                                      canUse ? (
+                                        <span className="font-sans font-bold text-[#0f766e] dark:text-emerald-300">
+                                          {m.fainted ? '可复活' : '可用'}
+                                        </span>
+                                      ) : null
+                                    }
+                                    onClick={() => {
+                                      setPendingHealItem(null);
+                                      setActionTab('moves');
+                                      dispatchAction({
+                                        type: 'heal',
+                                        itemId: pendingHealItem.itemId,
+                                        partySlot: m.slotIndex,
+                                      });
+                                    }}
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
                     <div className="grid grid-cols-2 gap-2">
                       {(
                         [
@@ -3782,42 +3966,34 @@ export function BattleArena({
                           );
                           const activeMon =
                             snapshot.playerActives[snapshot.activeControlSlot] ?? snapshot.playerActives[0];
-                          const hasFaintedMon = snapshot.playerParty.some((p) => p.fainted || p.hp <= 0);
-                          const isRevive = itemId === 'revive' || itemId === 'max-revive';
                           const isDire = itemId === 'dire-hit';
                           const isXStat =
                             itemId === 'x-attack' ||
                             itemId === 'x-defense' ||
                             itemId === 'x-sp-atk' ||
                             itemId === 'x-speed';
-                          const isPp = itemId === 'ether' || itemId === 'max-ether' || itemId === 'max-elixir';
-                          const isHpHeal =
-                            itemId === 'potion' ||
-                            itemId === 'super-potion' ||
-                            itemId === 'hyper-potion' ||
-                            itemId === 'max-potion';
-                          const hasMissingPp =
-                            activeMon?.hasMissingPp ??
-                            snapshot.availableMoves.some((m) => m.id !== 'struggle' && m.pp < m.maxPp);
-                          const activeFullHp = Boolean(activeMon && activeMon.hp >= activeMon.maxHp);
+                          const isSelfOnly = isDire || isXStat;
+                          const eligibleTargets = isSelfOnly
+                            ? []
+                            : snapshot.playerParty.filter((p) => isMonEligibleForHeal(itemId, p));
                           const itemBlocked =
                             doublesQueuedBlocked ||
-                            (isRevive && !hasFaintedMon) ||
-                            (isDire && Boolean(activeMon?.volatiles?.some((v) => v.id === 'focusenergy'))) ||
-                            (itemId === 'full-heal' && !activeMon?.status) ||
-                            (itemId === 'full-restore' && activeFullHp && !activeMon?.status) ||
-                            (isHpHeal && activeFullHp) ||
-                            (isPp && !hasMissingPp) ||
-                            (isXStat &&
-                              (activeMon?.boosts?.[
-                                itemId === 'x-attack'
-                                  ? 'atk'
-                                  : itemId === 'x-defense'
-                                    ? 'def'
-                                    : itemId === 'x-sp-atk'
-                                      ? 'spa'
-                                      : 'spe'
-                              ] ?? 0) >= 6);
+                            (isSelfOnly
+                              ? !activeMon ||
+                                activeMon.fainted ||
+                                activeMon.hp <= 0 ||
+                                (isDire && Boolean(activeMon.volatiles?.some((v) => v.id === 'focusenergy'))) ||
+                                (isXStat &&
+                                  (activeMon.boosts?.[
+                                    itemId === 'x-attack'
+                                      ? 'atk'
+                                      : itemId === 'x-defense'
+                                        ? 'def'
+                                        : itemId === 'x-sp-atk'
+                                          ? 'spa'
+                                          : 'spe'
+                                  ] ?? 0) >= 6)
+                              : eligibleTargets.length === 0);
                           return (
                             <BagItemButton
                               key={itemId}
@@ -3827,13 +4003,28 @@ export function BattleArena({
                               accent="emerald"
                               disabled={count <= 0 || busyAnimating || curseBlocked || itemBlocked}
                               onClick={() => {
-                                setActionTab('moves');
-                                dispatchAction({ type: 'heal', itemId });
+                                if (isSelfOnly) {
+                                  setActionTab('moves');
+                                  dispatchAction({ type: 'heal', itemId });
+                                  return;
+                                }
+                                if (eligibleTargets.length === 1) {
+                                  setActionTab('moves');
+                                  dispatchAction({
+                                    type: 'heal',
+                                    itemId,
+                                    partySlot: eligibleTargets[0].slotIndex,
+                                  });
+                                  return;
+                                }
+                                setPendingHealItem({ itemId, label });
                               }}
                             />
                           );
                         })}
                     </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -3842,12 +4033,12 @@ export function BattleArena({
             {effectiveTab === 'party' && (
               <div className="flex flex-col gap-1.5">
                 {snapshot.reviving && (
-                  <div className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#0f9d8e]">
+                  <div className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#0f766e] dark:text-emerald-300">
                     复生祈祷 · 选濒死队友复活 50% HP
                   </div>
                 )}
                 {snapshot.trapped && !snapshot.forceSwitch && (
-                  <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
+                  <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#b45309] dark:text-amber-300">
                     已被束缚，无法换人
                   </div>
                 )}

@@ -42,6 +42,7 @@ import {
   getZMoveBasePower,
   isMoveAbilityDelayed,
 } from './ai.js';
+import { getPatchModeMove, hasSpeciesProfileRevision } from './balancePatch.js';
 import { isMegaSpecies, isPrimalSpecies } from './dexLookup.js';
 import { resolveEffectiveAiTier, type ResolvedAiTier } from './ai/config.js';
 import {
@@ -53,7 +54,7 @@ import { BattleHabitObserver } from './ai/opponentModel.js';
 import { RevealedIntelTracker } from './ai/revealedIntel.js';
 import { buildScrubbedHypotheses } from './ai/scrub.js';
 import { pickBestForceSwitch } from './ai/turnSearch.js';
-import { attachRogueBattleHooks, serializeTeraMap } from './battleHooks.js';
+import { attachRogueBattleHooks, serializeFrostbiteSet, serializeTeraMap } from './battleHooks.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
 import { applyPostTrainerNatureEvGain, calcMaxHp, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
@@ -444,6 +445,7 @@ export class RogueBattleSession {
   private playerDynamaxUsed = false;
   private enemyDynamaxUsed = false;
   private lastBallRejected = false;
+  private lastHealRejected = false;
   private battleRng: () => number;
   private transformedShinyMap = new Map<SimPokemon, boolean>();
   private activeIllusionSpecies = new Map<SimPokemon, string>();
@@ -656,6 +658,7 @@ export class RogueBattleSession {
       teraEnabled:
         this.enabledBattleGimmicks.includes('tera') || this.enemyEnabledBattleGimmicks.includes('tera'),
       teraMap: this.teraMap,
+      patchMode: Boolean(this.config.patchMode),
       rng: () => this.battleRng(),
       onLog: (text, kind) => this.appendLog(text, kind),
     });
@@ -2230,6 +2233,7 @@ export class RogueBattleSession {
             softLevelCap: softCap,
             overLevel: allowOverLevel,
             expMult,
+            patchMode: Boolean(this.config.patchMode),
           });
           // Sync mid-battle level-up HP, level & live combat stats cleanly
           // (preserving Zygarde-Complete / Terapagos form HP, while keeping transformed Ditto's true base HP & copied combat stats!) (D14, D23)
@@ -2570,6 +2574,8 @@ export class RogueBattleSession {
       teraEnabled:
         this.enabledBattleGimmicks.includes('tera') || this.enemyEnabledBattleGimmicks.includes('tera'),
       teraBySideIndex: serializeTeraMap(this.battle, this.teraMap),
+      patchMode: Boolean(this.config.patchMode),
+      frostbiteBySideIndex: serializeFrostbiteSet(this.battle),
     };
   }
 
@@ -3019,6 +3025,7 @@ export class RogueBattleSession {
 
   public submitAction(action: BattlePlayerAction): BattleSnapshot {
     this.lastBallRejected = false;
+    this.lastHealRejected = false;
     if (this.outcome !== 'ONGOING') {
       return this.getSnapshot();
     }
@@ -3188,11 +3195,15 @@ export class RogueBattleSession {
 
     if (action.type === 'heal') {
       if (this.config.activeCurses?.includes('curse_no_battle_heal')) {
+        this.lastHealRejected = true;
         this.appendLog('【禁药诅咒】生效中，战斗内无法使用恢复类道具！', 'system');
         return this.getSnapshot();
       }
       const item = HEAL_ITEMS[action.itemId];
-      if (!item) return this.getSnapshot();
+      if (!item) {
+        this.lastHealRejected = true;
+        return this.getSnapshot();
+      }
 
       const controlSlot = this.getCurrentControlSlot();
       const activeSim = this.battle.p1.active[controlSlot] ?? this.battle.p1.active[0];
@@ -3208,18 +3219,24 @@ export class RogueBattleSession {
         if (faintedIdx >= 0) targetIdx = faintedIdx;
       }
       const simMon = this.battle.p1.pokemon[targetIdx];
-      if (!simMon) return this.getSnapshot();
+      if (!simMon) {
+        this.lastHealRejected = true;
+        return this.getSnapshot();
+      }
 
       if (item.fieldOnly) {
+        this.lastHealRejected = true;
         this.appendLog(`${item.nameZh} 只能在战斗外的队伍整备界面使用！`, 'system');
         return this.getSnapshot();
       }
       if (item.gimmickRechargeAll) {
         if (this.gimmickCharges === null || this.enabledBattleGimmicks.length === 0) {
+          this.lastHealRejected = true;
           this.appendLog('当前对战无需机制充能。', 'system');
           return this.getSnapshot();
         }
         if (!this.hasAnyDepletedGimmickCharge()) {
+          this.lastHealRejected = true;
           this.appendLog('所有战斗机制均已充能就绪，无需充能！', 'system');
           return this.getSnapshot();
         }
@@ -3228,11 +3245,15 @@ export class RogueBattleSession {
         }
         this.appendLog(`✨ 使用了 ${item.nameZh}，所有战斗机制已重新点亮充能！`, 'status');
       } else if (item.statBoost || item.critBoost) {
-        if (!activeSim || activeSim.fainted) return this.getSnapshot();
+        if (!activeSim || activeSim.fainted) {
+          this.lastHealRejected = true;
+          return this.getSnapshot();
+        }
         const activeZh = getSpeciesZh(activeSim.species.id, activeSim.name);
         if (item.statBoost) {
           const cur = (activeSim.boosts as unknown as Record<string, number>)[item.statBoost] ?? 0;
           if (cur >= 6) {
+            this.lastHealRejected = true;
             this.appendLog(`${activeZh} 的能力已经无法再提升了！`, 'system');
             return this.getSnapshot();
           }
@@ -3241,6 +3262,7 @@ export class RogueBattleSession {
           this.appendLog(`对 ${activeZh} 使用了 ${item.nameZh}，${statZh[item.statBoost]}大幅提升 2 级！`, 'status');
         } else {
           if (activeSim.volatiles?.focusenergy) {
+            this.lastHealRejected = true;
             this.appendLog(`${activeZh} 已经处于要害集中状态！`, 'system');
             return this.getSnapshot();
           }
@@ -3249,6 +3271,7 @@ export class RogueBattleSession {
         }
       } else if (item.revive) {
         if (!simMon.fainted) {
+          this.lastHealRejected = true;
           this.appendLog('当前队伍中没有需要复活的濒死宝可梦。', 'system');
           return this.getSnapshot();
         }
@@ -3283,28 +3306,38 @@ export class RogueBattleSession {
         }
       } else if (item.restorePp) {
         if (simMon.fainted) {
+          this.lastHealRejected = true;
           this.appendLog('无法对失去战斗能力的宝可梦使用 PP 恢复道具。', 'system');
           return this.getSnapshot();
         }
         if (item.restorePp === 'allFull') {
+          if (simMon.moveSlots.every((s) => s.pp >= s.maxpp)) {
+            this.lastHealRejected = true;
+            this.appendLog(`${getSpeciesZh(simMon.species.id, simMon.name)} 的招式 PP 已满！`, 'system');
+            return this.getSnapshot();
+          }
           for (const slot of simMon.moveSlots) slot.pp = slot.maxpp;
           this.appendLog(`对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，所有招式 PP 已回满！`, 'status');
         } else {
           const targetSlot =
             (typeof action.moveSlot === 'number' ? simMon.moveSlots[action.moveSlot] : undefined) ??
-            simMon.moveSlots.find((s) => s.pp < s.maxpp) ??
-            simMon.moveSlots[0];
-          if (targetSlot) {
-            targetSlot.pp = item.restorePp === 'single10' ? Math.min(targetSlot.maxpp, targetSlot.pp + 10) : targetSlot.maxpp;
-            this.appendLog(`对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，招式 PP 已回复！`, 'status');
+            simMon.moveSlots.find((s) => s.pp < s.maxpp);
+          if (!targetSlot || targetSlot.pp >= targetSlot.maxpp) {
+            this.lastHealRejected = true;
+            this.appendLog(`${getSpeciesZh(simMon.species.id, simMon.name)} 的招式 PP 已满！`, 'system');
+            return this.getSnapshot();
           }
+          targetSlot.pp = item.restorePp === 'single10' ? Math.min(targetSlot.maxpp, targetSlot.pp + 10) : targetSlot.maxpp;
+          this.appendLog(`对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，招式 PP 已回复！`, 'status');
         }
       } else {
         if (simMon.fainted) {
+          this.lastHealRejected = true;
           this.appendLog('无法对失去战斗能力的宝可梦使用伤药。', 'system');
           return this.getSnapshot();
         }
         const before = simMon.hp;
+        const hadStatus = Boolean(simMon.status);
         if (item.amount > 0) {
           simMon.hp = Math.min(simMon.maxhp, simMon.hp + item.amount);
         }
@@ -3312,6 +3345,11 @@ export class RogueBattleSession {
           simMon.clearStatus();
         }
         const healed = simMon.hp - before;
+        if (healed <= 0 && !(item.cureStatus && hadStatus)) {
+          this.lastHealRejected = true;
+          this.appendLog(`${getSpeciesZh(simMon.species.id, simMon.name)} 当前无需使用 ${item.nameZh}。`, 'system');
+          return this.getSnapshot();
+        }
         this.appendLog(
           item.amount > 0
             ? `对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，回复了 ${healed} 点体力！`
@@ -3810,16 +3848,26 @@ export class RogueBattleSession {
       shiny: displayShiny,
       fainted: simMon.fainted,
       boosts: { ...(simMon.boosts as unknown as Record<string, number>) },
-      volatiles: extractTimedMap(
-        simMon.volatiles as unknown as Record<string, unknown>,
-        (id) => VOLATILE_ZH[id] ?? null
-      ),
+      volatiles: (() => {
+        const list = extractTimedMap(
+          simMon.volatiles as unknown as Record<string, unknown>,
+          (id) => VOLATILE_ZH[id] ?? null
+        );
+        const fbSet = (this.battle as unknown as { __patchFrostbittenMons?: Set<SimPokemon> }).__patchFrostbittenMons;
+        if (fbSet?.has(simMon) && !simMon.fainted) {
+          list.unshift({ id: 'frostbite', label: '冻伤' });
+        }
+        return list;
+      })(),
       terastallizedType:
         (simMon as unknown as { terastallized?: string }).terastallized ||
         this.teraMap.get(simMon)?.teraType,
       isDynamaxed: Boolean((simMon.volatiles as Record<string, unknown>)?.dynamax),
       isMega: isMegaSpecies(simMon.species),
+      isPrimal: isPrimalSpecies(simMon.species),
+      isUltraBurst: simMon.species.id === 'necrozmaultra',
       uniqueRarity: src?.uniqueMeta?.rarity,
+      isRevised: Boolean(this.config.patchMode && hasSpeciesProfileRevision(displaySpeciesId)),
       hasMissingPp: simMon.moveSlots.some((s) => s.pp < s.maxpp),
     };
   }
@@ -3909,20 +3957,25 @@ export class RogueBattleSession {
           (rawMoves.length === (playerActiveSim?.moveSlots.length ?? 0)
             ? playerActiveSim?.moveSlots[idx]
             : undefined);
+      const patchMove = !isDynamaxed ? getPatchModeMove(effectiveMoveId, this.config.patchMode) : undefined;
       let category =
         isDynamaxed && effectiveMoveId !== 'maxguard' && baseDexMove.exists
           ? baseDexMove.category
-          : dexMove.exists
-            ? dexMove.category
-            : 'Physical';
-      let moveType: string = dexMove.exists ? dexMove.type : 'Normal';
+          : patchMove?.cat
+            ? patchMove.cat
+            : dexMove.exists
+              ? dexMove.category
+              : 'Physical';
+      let moveType: string = patchMove?.t ?? (dexMove.exists ? dexMove.type : 'Normal');
       // Compute REAL Gen 8 Max Move base power (90-150 BP, never @pkmn/dex's placeholder 10!) (D20)
       let displayBasePower =
         isDynamaxed && maxMovesArr[idx]?.move
           ? getMaxMoveBasePower(baseDexMove)
-          : dexMove.exists
-            ? dexMove.basePower
-            : 0;
+          : patchMove?.bp !== undefined
+            ? patchMove.bp
+            : dexMove.exists
+              ? dexMove.basePower
+              : 0;
 
       // Dynamic live basePower & type for conditional moves (matches @pkmn/sim basePowerCallback)
       if (!isDynamaxed && playerActiveSim && dexMove.exists && category !== 'Status') {
@@ -4061,11 +4114,13 @@ export class RogueBattleSession {
 
       const basePriority = isDynamaxed
         ? 0
-        : playerActiveSim && dexMove.exists
-          ? getEffectiveMovePriority(dexMove, playerActiveSim, this.battle)
-          : dexMove.exists
-            ? dexMove.priority
-            : 0;
+        : patchMove?.prio !== undefined
+          ? patchMove.prio
+          : playerActiveSim && dexMove.exists
+            ? getEffectiveMovePriority(dexMove, playerActiveSim, this.battle)
+            : dexMove.exists
+              ? dexMove.priority
+              : 0;
       const effectivePriority =
         !isDynamaxed &&
         basePriority === 0 &&
@@ -4083,8 +4138,9 @@ export class RogueBattleSession {
         category,
         target: effectiveTarget,
         basePower: displayBasePower,
-        accuracy: dexMove.exists ? dexMove.accuracy : 100,
+        accuracy: patchMove?.acc !== undefined ? patchMove.acc : (dexMove.exists ? dexMove.accuracy : 100),
         shortDesc: getMoveDescZh(effectiveMoveId, dexMove.exists ? dexMove.shortDesc : ''),
+        ...(patchMove ? { isRevised: true } : {}),
         pp: ppVal,
         maxPp: maxPpVal,
         disabled: disabledVal,
@@ -4300,6 +4356,7 @@ export class RogueBattleSession {
         active: activeSet.has(simMon),
         shiny: Boolean(src?.shiny),
         item: simMon.item || '',
+        hasMissingPp: simMon.moveSlots.some((s) => s.pp < s.maxpp),
       };
     });
 
@@ -4357,6 +4414,7 @@ export class RogueBattleSession {
       trapped,
       ...(speciesClauseBlocked ? { speciesClauseBlocked: true } : {}),
       ...(this.lastBallRejected ? { lastBallRejected: true } : {}),
+      ...(this.lastHealRejected ? { lastHealRejected: true } : {}),
       pendingSwitchUids: pendingSwitchUids.length > 0 ? pendingSwitchUids : undefined,
       pendingDoublesChoices: pendingDoublesChoicesList.length > 0 ? pendingDoublesChoicesList : undefined,
       lastTurnMoves: this.lastTurnMoves.length > 0 ? [...this.lastTurnMoves] : undefined,

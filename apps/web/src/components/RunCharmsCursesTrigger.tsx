@@ -106,6 +106,7 @@ export interface RunCharmsCursesTriggerProps {
   activeCurses?: string[];
   variant?: 'bar' | 'overlay';
   className?: string;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function RunCharmsCursesTrigger({
@@ -113,6 +114,7 @@ export function RunCharmsCursesTrigger({
   activeCurses,
   variant = 'bar',
   className = '',
+  onOpenChange,
 }: RunCharmsCursesTriggerProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
@@ -199,6 +201,7 @@ export function RunCharmsCursesTrigger({
     const onClose = () => {
       dialog.returnValue = '';
       setOpen(false);
+      onOpenChange?.(false);
     };
     dialog.addEventListener('close', onClose);
 
@@ -240,6 +243,7 @@ export function RunCharmsCursesTrigger({
     const dialog = dialogRef.current;
     if (!dialog || dialog.open) return;
     setOpen(true);
+    onOpenChange?.(true);
     dialog.showModal();
   };
 

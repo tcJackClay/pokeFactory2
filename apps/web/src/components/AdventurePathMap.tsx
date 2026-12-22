@@ -430,7 +430,7 @@ export function AdventurePathMap({
         <NoticeBar
           tone="error"
           variant="inline"
-          icon={<Skull className="h-3.5 w-3.5 shrink-0 text-[#e11d48]" />}
+          icon={<Skull className="h-3.5 w-3.5 shrink-0 text-[#e11d48] dark:text-[#fda4af]" />}
           onDismiss={onDismissFallenNotice}
           className="mx-2 mt-1.5 shrink-0"
         >
@@ -443,9 +443,7 @@ export function AdventurePathMap({
       <div
         ref={scrollRef}
         onClick={() => onSelectNode(null)}
-        className={`wf-map-canvas relative flex-1 overflow-y-auto overflow-x-auto px-2 pt-2 ${
-          selectedNode ? 'pb-32' : 'pb-2'
-        }`}
+        className="wf-map-canvas relative flex-1 overflow-y-auto overflow-x-auto px-2 pb-2 pt-2"
       >
         <div
           className={`map-biome-${biome.id} relative mx-auto`}
@@ -492,11 +490,15 @@ export function AdventurePathMap({
 
                 return (
                   <g key={`${from.id}-${toId}`}>
-                    {/* Warm Sand-Road Base Trail */}
+                    {/* Warm Sand-Road Base Trail (dark-mode aware) */}
                     <path
                       d={d}
                       fill="none"
-                      stroke={isCompletedEdge || isActiveEdge || isFutureEdge ? '#e6dcc8' : '#e2e8f0'}
+                      className={
+                        isCompletedEdge || isActiveEdge || isFutureEdge
+                          ? 'stroke-[#e6dcc8] dark:stroke-[#2b3a4f]'
+                          : 'stroke-[#e2e8f0] dark:stroke-[#1e293b]'
+                      }
                       strokeWidth={isCompletedEdge || isActiveEdge ? 10 : 8}
                       strokeLinecap="round"
                       opacity={isCompletedEdge || isActiveEdge || isFutureEdge ? 0.92 : 0.45}
@@ -515,7 +517,7 @@ export function AdventurePathMap({
                         <path
                           d={d}
                           fill="none"
-                          stroke="#0f766e"
+                          className="stroke-[#0f766e] dark:stroke-[#5eead4]"
                           strokeWidth={3.2}
                           strokeDasharray="0.1 9"
                           strokeLinecap="round"
@@ -535,7 +537,7 @@ export function AdventurePathMap({
                       <path
                         d={d}
                         fill="none"
-                        stroke="#b5a68c"
+                        className="stroke-[#b5a68c] dark:stroke-[#64748b]"
                         strokeWidth={2}
                         strokeDasharray="4 5"
                         strokeLinecap="round"
@@ -544,7 +546,7 @@ export function AdventurePathMap({
                       <path
                         d={d}
                         fill="none"
-                        stroke="#cbd5e1"
+                        className="stroke-[#cbd5e1] dark:stroke-[#334155]"
                         strokeWidth={1.75}
                         strokeDasharray="3 5"
                         strokeLinecap="round"
@@ -878,7 +880,7 @@ export function AdventurePathMap({
                     if (scouted.aceMon) parts.push(`王牌:${getSpeciesZh(scouted.aceMon.speciesId, scouted.aceMon.name)}`);
                     if (parts.length > 0) {
                       return (
-                        <span className="block truncate text-[10px] font-bold text-[#0284c7]">
+                        <span className="line-clamp-2 text-[10px] font-bold leading-snug text-[#0369a1] dark:text-[#7dd3fc]">
                           {parts.join(' · ')}
                         </span>
                       );

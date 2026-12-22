@@ -168,6 +168,7 @@ export function SafariZonePage({
     setNotice(null);
     return () => {
       interaction.invalidate();
+      cancelAnimationFrame(swipeRafRef.current);
       for (const timer of timersRef.current) window.clearTimeout(timer);
       timersRef.current = [];
     };
@@ -770,11 +771,11 @@ export function SafariZonePage({
       const ringTightness = closestActor.ringPhase;
       if (selectedItem === 'master' || (closestDistPx <= 22 && ringTightness >= 0.58)) {
         accuracy = 'excellent';
-        ratingLabel = 'Excellent! 1.8×';
+        ratingLabel = 'Excellent! 1.55×';
         ratingTone = 'gold';
       } else if (closestDistPx <= 34 && ringTightness >= 0.3) {
         accuracy = 'great';
-        ratingLabel = 'Great! 1.35×';
+        ratingLabel = 'Great! 1.25×';
         ratingTone = 'mint';
       } else {
         accuracy = 'nice';
@@ -912,7 +913,7 @@ export function SafariZonePage({
             type="button"
             disabled={view.blocked}
             onClick={() => handleRefreshArea('grass', false)}
-            className={`rounded-lg px-2 py-1 text-[11px] font-black transition ${
+            className={`h-8 rounded-lg px-2.5 text-[11px] font-black transition ${
               activeArea === 'grass'
                 ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
                 : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
@@ -924,7 +925,7 @@ export function SafariZonePage({
             type="button"
             disabled={view.blocked}
             onClick={() => handleRefreshArea('legends_cave', false)}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-black transition ${
+            className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-black transition ${
               !hasLegendsCave
                 ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-60'
                 : activeArea === 'legends_cave'
@@ -941,7 +942,7 @@ export function SafariZonePage({
           <button
             type="button"
             onClick={() => setRosterOpen(true)}
-            className="wf-btn wf-btn-slate h-7 gap-1 !rounded-lg px-2 text-[10.5px]"
+            className="wf-btn wf-btn-slate h-8 gap-1 !rounded-lg px-2.5 text-[10.5px]"
           >
             <ClipboardList className="h-3.5 w-3.5" />
             名录
@@ -952,7 +953,7 @@ export function SafariZonePage({
             disabled={view.blocked || !canPaidRefresh || (profile?.money ?? 0) < SAFARI_REFRESH_COST}
             onClick={() => handleRefreshArea(activeArea, true)}
             title="花费 ₽300 刷新漫游宝可梦"
-            className={`wf-btn h-7 gap-1 !rounded-lg px-2 text-[10.5px] ${
+            className={`wf-btn h-8 gap-1 !rounded-lg px-2.5 text-[10.5px] ${
               canPaidRefresh && (profile?.money ?? 0) >= SAFARI_REFRESH_COST
                 ? 'wf-btn-gold'
                 : 'wf-btn-slate'
@@ -970,6 +971,7 @@ export function SafariZonePage({
         {...fieldPress}
         onClick={handleFieldClick}
         onPointerDown={(e) => {
+          if ((e.target as Element | null)?.closest('button')) return;
           if (uiPrefs.safariTapThrow || view.blocked || roamingEntries.length === 0) return;
           const el = fieldRef.current;
           if (!el) return;
@@ -1054,19 +1056,21 @@ export function SafariZonePage({
           if (e.pointerType === 'mouse' && !swipeSamplesRef.current) setFocusedUid(null);
         }}
         className={`wf-panel theme-keep-dark relative flex-1 min-h-[290px] touch-none cursor-crosshair select-none overflow-hidden border-2 ${
-          activeArea === 'legends_cave' ? '!border-amber-500/50' : '!border-[color:var(--skin-accent)]/60'
+          activeArea === 'legends_cave'
+            ? '!border-amber-500/50'
+            : 'wf-safari-grass !border-[color:var(--skin-accent)]/60'
         }`}
-        style={{
-          background:
-            activeArea === 'legends_cave'
-              ? 'radial-gradient(circle at 50% 35%, #3b2d4a 0%, #1e1930 62%, #131122 100%)'
-              : 'radial-gradient(circle at 50% 30%, #7ad899 0%, #52b878 65%, #3b915f 100%)',
-        }}
+        style={
+          activeArea === 'legends_cave'
+            ? { background: 'radial-gradient(circle at 50% 35%, #3b2d4a 0%, #1e1930 62%, #131122 100%)' }
+            : undefined
+        }
       >
         {/* Overlay Status Toast (zero layout shift on the grass field!) */}
         {view.notice && (
           <div
             onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
             className={`absolute inset-x-2.5 bottom-2.5 z-40 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-black shadow-lg backdrop-blur-sm ${
               view.notice.kind === 'aim' || view.notice.kind === 'collected' || view.notice.kind === 'refund'
                 ? 'bg-amber-950/88 text-amber-200 ring-1 ring-amber-400/50'
@@ -1428,7 +1432,7 @@ export function SafariZonePage({
                 type="button"
                 disabled={view.blocked || (profile?.money ?? 0) < selectedShopDef.price}
                 onClick={() => handleBuyItem(selectedShopDef.id, false)}
-                className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10.5px]"
+                className="wf-btn wf-btn-gold h-8 !rounded-lg px-2.5 text-[10.5px]"
               >
                 +1 ₽{selectedShopDef.price}
               </button>
@@ -1437,7 +1441,7 @@ export function SafariZonePage({
                   type="button"
                   disabled={view.blocked || (profile?.money ?? 0) < selectedShopDef.bundlePrice}
                   onClick={() => handleBuyItem(selectedShopDef.id, true)}
-                  className="wf-btn wf-btn-emerald h-7 !rounded-lg px-2 text-[10.5px]"
+                  className="wf-btn wf-btn-emerald h-8 !rounded-lg px-2.5 text-[10.5px]"
                 >
                   +{selectedShopDef.bundleQty} ₽{selectedShopDef.bundlePrice}
                 </button>
@@ -1447,7 +1451,7 @@ export function SafariZonePage({
             <button
               type="button"
               onClick={onGoTown}
-              className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
+              className="wf-btn wf-btn-slate h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
             >
               {selectedUnlockHint} ›
             </button>
@@ -1522,7 +1526,7 @@ export function SafariZonePage({
                         <div className="font-pixel-num text-xs font-black text-[#e0760c] dark:text-[#fbbf24]">
                           IV {totalIv} {bestV > 0 ? `(${bestV}V)` : ''}
                         </div>
-                        <div className="mt-1 grid w-[168px] grid-cols-6 gap-0.5 text-center">
+                        <div className="mt-1 grid w-[138px] grid-cols-6 gap-0.5 text-center">
                           {(
                             [
                               ['HP', m.ivs.hp],

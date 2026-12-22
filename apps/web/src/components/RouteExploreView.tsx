@@ -418,7 +418,7 @@ export function RouteExploreView({
           const spawned = launchWildBattle(picked, true);
           appendLog(
             spawned?.shiny ? 'ok' : 'system',
-            `${spawned?.shiny ? '★ 闪光野生 ' : '野生 '}${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
+            `${spawned?.shiny ? '闪光野生 ' : '野生 '}${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
           );
         });
       } else {
@@ -466,7 +466,7 @@ export function RouteExploreView({
         const alreadySeen = consumedSpotIds.includes(spot.id);
         appendLog(
           'system',
-          `野生 ${!alreadySeen && spot.mon.shiny ? '★ ' : ''}${getSpeciesZh(
+          `野生 ${!alreadySeen && spot.mon.shiny ? '闪光 ' : ''}${getSpeciesZh(
             spot.mon.speciesId,
             spot.mon.name
           )} Lv.${spot.mon.level} 出现`
@@ -684,7 +684,7 @@ export function RouteExploreView({
     } else if (result.outcome === 'CAUGHT' && result.caughtMon) {
       appendLog(
         'ok',
-        `${result.caughtMon.shiny ? '★ 闪光 ' : ''}${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)} · ${syncRes.capture ?? progressUi.checkCapture}`
+        `${result.caughtMon.shiny ? '闪光 ' : ''}${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)} · ${syncRes.capture ?? progressUi.checkCapture}`
       );
     } else if (result.outcome === 'WIN') {
       appendLog(
@@ -743,6 +743,7 @@ export function RouteExploreView({
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}-r${wildRepeatCounts[activeBattle.spotId] ?? 0}`,
+          patchMode: Boolean(run.patchMode),
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={handleSubBattleFinish}
@@ -767,11 +768,11 @@ export function RouteExploreView({
           {/* Top Overlay Inside Canvas: Route Title (Left) + Gatekeeper / Prep (Right) */}
           <div className="relative z-20 flex flex-wrap items-center justify-between gap-1.5 px-2.5 pt-2">
             <div className="flex min-w-0 items-center gap-1">
-              <span className="truncate rounded-md border border-white/15 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-slate-100 shadow">
+              <span className="inline-flex h-6 items-center truncate rounded-md border border-white/15 bg-slate-950/75 px-2 text-[10.5px] font-bold text-slate-100 shadow">
                 {routeData.routeTitle}
               </span>
               {stageWeather && routeData.weatherHint && (
-                <span className="shrink-0 rounded-md border border-sky-400/40 bg-slate-950/75 px-1.5 py-0.5 text-[9.5px] font-bold text-sky-200 shadow">
+                <span className="inline-flex h-6 shrink-0 items-center rounded-md border border-sky-400/40 bg-slate-950/75 px-1.5 text-[10px] font-bold text-sky-200 shadow">
                   {routeData.weatherHint.slice(0, 2)}
                 </span>
               )}
@@ -783,20 +784,22 @@ export function RouteExploreView({
                 variant="overlay"
               />
               {run.wildChain && run.wildChain.count > 0 && (
-                <span className="font-pixel-num flex items-center gap-1 rounded-md border border-amber-400/55 bg-slate-950/85 px-1.5 py-0.5 text-[10px] font-black text-amber-300 shadow">
+                <div className="flex items-center gap-0.5">
                   <PokemonSprite
                     speciesId={run.wildChain.speciesId}
                     variant="gen5"
-                    className="h-5 w-5 object-contain"
+                    className="h-5 w-5 object-contain drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]"
                   />
-                  <ShinyIcon className="h-3 w-3 shrink-0" />
-                  <span>×{run.wildChain.count}</span>
-                </span>
+                  <span className="font-pixel-num inline-flex h-6 items-center gap-0.5 rounded-md border border-amber-400/55 bg-slate-950/85 px-1.5 text-[10px] font-black text-amber-300 shadow">
+                    <ShinyIcon className="h-3 w-3 shrink-0" />
+                    <span>×{run.wildChain.count}</span>
+                  </span>
+                </div>
               )}
               <PrepTriggerButton
                 variant="overlay"
                 badgeCount={prepBadgeCount}
-                disabled={busyAction || Boolean(spottingId)}
+                disabled={busyAction || busySync || Boolean(spottingId)}
                 onClick={onOpenPrep}
               />
             </div>
@@ -833,7 +836,7 @@ export function RouteExploreView({
                       type="button"
                       disabled={Boolean(spottingId)}
                       onClick={() => battleEntry.request(handleEvadeActiveTrainer, true)}
-                      className="flex h-8 items-center gap-1 rounded-lg border border-white/20 bg-slate-800 px-2.5 text-[11px] font-bold text-slate-200 active:bg-slate-700"
+                      className="flex h-9 items-center gap-1 rounded-lg border border-white/20 bg-slate-800 px-2.5 text-[11px] font-bold text-slate-200 active:bg-slate-700"
                     >
                       <EyeOff className="h-3.5 w-3.5" />
                       绕行 {activeTrainerEncounter.evadeChance ?? 68}%
@@ -842,7 +845,7 @@ export function RouteExploreView({
                       type="button"
                       disabled={Boolean(spottingId)}
                       onClick={() => battleEntry.request(() => launchTrainerBattle(activeTrainerEncounter))}
-                      className="h-8 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400"
+                      className="h-9 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400"
                     >
                       迎战
                     </button>
@@ -862,7 +865,7 @@ export function RouteExploreView({
                     <button
                       type="button"
                       onClick={() => setConfirmGatekeeper(false)}
-                      className="flex h-8 items-center rounded-lg border border-white/20 bg-slate-800 px-3 text-[11px] font-bold text-slate-200 active:bg-slate-700"
+                      className="flex h-9 items-center rounded-lg border border-white/20 bg-slate-800 px-3 text-[11px] font-bold text-slate-200 active:bg-slate-700"
                     >
                       取消
                     </button>
@@ -873,7 +876,7 @@ export function RouteExploreView({
                         setConfirmGatekeeper(false);
                         launchTrainerBattle(gatekeeper);
                       })}
-                      className="h-8 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400 disabled:opacity-50"
+                      className="h-9 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400 disabled:opacity-50"
                     >
                       确认迎战
                     </button>
@@ -918,7 +921,7 @@ export function RouteExploreView({
                   {recentFallen.length} 只已离队
                 </button>
               ) : (
-                <span className="font-pixel-num text-[10.5px] font-bold text-[#0f9d8e]">
+                <span className="font-pixel-num text-[10.5px] font-bold text-[color:var(--skin-accent-strong)]">
                   发现 {discoveredWildIds.length}/{visibleWildSpots.length}
                 </span>
               )}
@@ -931,11 +934,11 @@ export function RouteExploreView({
                 key={entry.id}
                 className={`border-l-2 py-0.5 pl-2 ${
                   entry.kind === 'warn'
-                    ? 'border-rose-500/70 text-rose-500'
+                    ? 'border-rose-500/70 text-rose-600 dark:text-rose-400'
                     : entry.kind === 'ok'
-                      ? 'border-emerald-500/70 text-emerald-600'
+                      ? 'border-emerald-500/70 text-emerald-700 dark:text-emerald-400'
                       : entry.kind === 'loot'
-                        ? 'border-amber-500/70 text-amber-600'
+                        ? 'border-amber-500/70 text-amber-700 dark:text-amber-300'
                         : 'border-sky-500/70 text-[var(--wf-ink)]'
                 }`}
               >
@@ -1120,7 +1123,7 @@ export function RouteExploreView({
                       ) : fainted ? (
                         <span className="font-sans font-bold text-rose-500">濒死·复活</span>
                       ) : (
-                        <span className="font-sans text-[9px] text-[#0284c7]">点换首发</span>
+                        <span className="font-sans text-[10px] font-bold text-[color:var(--skin-accent-strong)]">点换首发</span>
                       )
                     }
                   />

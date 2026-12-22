@@ -7,6 +7,7 @@ import {
 import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
 import { getMoveDescZh, getMoveZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
+  buildTutorExcludeSet,
   EVO_ITEMS_CATALOG,
   getHubShopDiscount,
   getMaxPartySize,
@@ -109,6 +110,9 @@ export function ReststopStallPanel({
   // Special + Egg Move Tutor state (target Pokémon driven directly by shared top RunHudHeader Party Strip)
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
   const [tutorQuery, setTutorQuery] = useState('');
+  const [confirmTutorId, setConfirmTutorId] = useState<string | null>(null);
+  const [confirmCourierKey, setConfirmCourierKey] = useState<string | null>(null);
+  const [confirmPhoneKey, setConfirmPhoneKey] = useState<string | null>(null);
   const activeMon =
     (externalSelectedMonUid ? run.party.find((m) => m.uid === externalSelectedMonUid) : undefined) ??
     run.party[0];
@@ -118,6 +122,7 @@ export function ReststopStallPanel({
 
   useEffect(() => {
     setSelectedSlotIdx(0);
+    setConfirmTutorId(null);
   }, [activeMon?.uid]);
 
   useEffect(() => {
@@ -128,7 +133,8 @@ export function ReststopStallPanel({
   }, [activeMon?.moves.length, selectedSlotIdx]);
 
   const tutorMoves = useMemo(() => {
-    const raw = activeMon ? getSpeciesTutorMoves(activeMon) : [];
+    const excludeSet = buildTutorExcludeSet(run.runTrPool);
+    const raw = activeMon ? getSpeciesTutorMoves(activeMon, excludeSet, Boolean(run.patchMode)) : [];
     const kw = tutorQuery.trim().toLowerCase();
     if (!kw) return raw;
     return raw.filter(
@@ -137,7 +143,7 @@ export function ReststopStallPanel({
         mv.id.includes(kw) ||
         getTypeZh(mv.type).includes(kw)
     );
-  }, [activeMon, tutorQuery]);
+  }, [activeMon, run.runTrPool, run.patchMode, tutorQuery]);
 
   // Item Courier state (GBA Rogue_Encounter_DayCare full-catalog order delivered at next Reststop)
   const [courierCat, setCourierCat] = useState<'held_item' | 'evo_item' | 'tm'>('held_item');
@@ -147,7 +153,7 @@ export function ReststopStallPanel({
     const map = new Map<string, string[]>();
     for (const mon of run.party) {
       const monZh = getSpeciesZh(mon.speciesId, mon.name);
-      for (const pair of getItemEvolutionsForMon(mon.speciesId)) {
+      for (const pair of getItemEvolutionsForMon(mon.speciesId, Boolean(run.patchMode))) {
         const list = map.get(pair.itemId);
         if (list) {
           if (!list.includes(monZh)) list.push(monZh);
@@ -157,7 +163,7 @@ export function ReststopStallPanel({
       }
     }
     return map;
-  }, [run.party]);
+  }, [run.party, run.patchMode]);
 
   const courierItems = useMemo(() => {
     const kw = courierQuery.trim().toLowerCase();
@@ -372,13 +378,26 @@ export function ReststopStallPanel({
                 run.money < phoneCost ||
                 legendLocked ||
                 speciesBlocked;
+              const choiceKey = sp.uid ?? sp.id;
+              const isConfirmingPhone = confirmPhoneKey === choiceKey;
               return (
                 <button
-                  key={sp.uid ?? sp.id}
+                  key={choiceKey}
                   type="button"
                   disabled={disabled}
-                  onClick={() => void handleCallDaycare(sp.id, sp.uid)}
-                  className="relative flex w-full min-w-0 flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-45"
+                  onClick={() => {
+                    if (!isConfirmingPhone) {
+                      setConfirmPhoneKey(choiceKey);
+                      return;
+                    }
+                    setConfirmPhoneKey(null);
+                    void handleCallDaycare(sp.id, sp.uid);
+                  }}
+                  className={`relative flex w-full min-w-0 flex-col items-center rounded-xl p-2 text-center transition active:scale-95 disabled:opacity-45 ${
+                    isConfirmingPhone
+                      ? 'bg-[#ff9421]/18 ring-2 ring-[#ff9421]'
+                      : 'bg-[var(--wf-bg-card)]'
+                  }`}
                 >
                   {sp.uniqueMeta && (
                     <UniqueBadge
@@ -397,15 +416,15 @@ export function ReststopStallPanel({
                   />
                   <span className="mt-1 inline-flex w-full items-center justify-center gap-0.5 truncate text-[11px] font-black text-[var(--wf-ink)]">
                     {sp.shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
-                    <span className="truncate">{sp.zhName}</span>
+                    <span className="truncate">{isConfirmingPhone ? `确认 ₽${phoneCost}` : sp.zhName}</span>
                   </span>
                   {(sp.natureZh || sp.ivSum !== undefined) && (
-                    <span className="mt-0.5 w-full truncate text-[9px] font-bold text-[var(--wf-ink-muted)]">
+                    <span className="mt-0.5 w-full truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
                       {[sp.natureZh, sp.ivSum !== undefined ? `IV ${sp.ivSum}` : undefined].filter(Boolean).join(' · ')}
                     </span>
                   )}
                   {(legendLocked || speciesBlocked) && (
-                    <span className="mt-0.5 rounded bg-rose-500/15 px-1 text-[8.5px] font-black text-rose-500">
+                    <span className="mt-0.5 rounded bg-rose-500/15 px-1 text-[10px] font-black text-rose-600 dark:text-rose-400">
                       {legendLocked ? '第5关解锁' : '同种限制'}
                     </span>
                   )}
@@ -438,6 +457,7 @@ export function ReststopStallPanel({
           onChange={(next) => {
             setCourierCat(next);
             setCourierQuery('');
+            setConfirmCourierKey(null);
           }}
           options={[
             { id: 'held_item', label: '携带物', badge: NON_BERRY_HELD_ITEMS.length, activeTone: 'cyan' },
@@ -483,16 +503,29 @@ export function ReststopStallPanel({
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => void handleCourierOrder(it.key)}
+                    onClick={() => {
+                      if (confirmCourierKey !== it.key) {
+                        setConfirmCourierKey(it.key);
+                        return;
+                      }
+                      setConfirmCourierKey(null);
+                      void handleCourierOrder(it.key);
+                    }}
                     className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[11px] ${
-                      it.ownedTm || stageLocked ? 'wf-btn-slate' : 'wf-btn-cyan'
+                      it.ownedTm || stageLocked
+                        ? 'wf-btn-slate'
+                        : confirmCourierKey === it.key
+                          ? 'wf-btn-gold'
+                          : 'wf-btn-cyan'
                     }`}
                   >
                     {it.ownedTm
                       ? '已拥有'
                       : stageLocked
                         ? `第${it.tier === 2 ? 4 : 6}关`
-                        : `₽${it.price}`}
+                        : confirmCourierKey === it.key
+                          ? `确认 ₽${it.price}`
+                          : `₽${it.price}`}
                   </button>
                 </div>
               );
@@ -514,46 +547,60 @@ export function ReststopStallPanel({
                 Lv.{activeMon.level}
               </span>
             </span>
-            <span className="shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              {activeMon.moves.length < 4 ? '空槽直学' : '点选替换位'}
-            </span>
           </div>
           <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-            {activeMon.moves.map((mv, idx) => (
-              <button
-                key={mv.id + idx}
-                type="button"
-                onClick={() => setSelectedSlotIdx(idx)}
-                className={`flex min-w-0 flex-col rounded-lg px-2 py-1.5 text-left transition ${
-                  activeMon.moves.length >= 4 && selectedSlotIdx === idx
-                    ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] ring-2 ring-[color:var(--skin-accent)]'
-                    : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                }`}
-              >
-                <div className="flex items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
-                  <TypeBadge type={mv.type} size="xs" iconOnly />
-                  <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
-                </div>
-                <div className="mt-0.5 flex items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <SkyCategoryBadge category={mv.category} size="xs" />
-                  {mv.basePower > 0 && (
-                    <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]">
-                      <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
-                      {mv.basePower}
+            {activeMon.moves.map((mv, idx) => {
+              const willReplace = activeMon.moves.length >= 4 && selectedSlotIdx === idx;
+              return (
+                <button
+                  key={mv.id + idx}
+                  type="button"
+                  aria-pressed={willReplace}
+                  onClick={() => {
+                    setSelectedSlotIdx(idx);
+                    setConfirmTutorId(null);
+                  }}
+                  className={`flex min-w-0 flex-col rounded-lg px-2 py-1.5 text-left text-[var(--wf-ink-muted)] transition active:scale-[0.98] ${
+                    willReplace
+                      ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]'
+                      : 'bg-[var(--wf-bg-card)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-black text-[var(--wf-ink)]">
+                    <span className="flex min-w-0 items-center gap-1">
+                      <TypeBadge type={mv.type} size="xs" iconOnly />
+                      <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
                     </span>
-                  )}
-                  <span className="font-pixel-num">PP {mv.maxPp}</span>
-                </div>
-              </button>
-            ))}
+                    {willReplace && (
+                      <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/20 px-1 py-[1px] text-[10px] font-black text-[color:var(--skin-accent-ink)]">
+                        替换
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    <SkyCategoryBadge category={mv.category} size="xs" />
+                    {mv.basePower > 0 && (
+                      <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]">
+                        <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                        {mv.basePower}
+                      </span>
+                    )}
+                    <span className="font-pixel-num">PP {mv.maxPp}</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
       <WfSearchInput
         value={tutorQuery}
-        onChange={setTutorQuery}
-        placeholder="搜蛋招/教学招式或属性…"
+        onChange={(q) => {
+          setTutorQuery(q);
+          setConfirmTutorId(null);
+        }}
+        placeholder="搜招式或属性…"
       />
 
       <div className="divide-y divide-[var(--wf-border-card)]">
@@ -563,12 +610,14 @@ export function ReststopStallPanel({
           tutorMoves.map((mv) => {
             const cost = Math.max(100, Math.round(mv.price * priceMult));
             const desc = getMoveDescZh(mv.id);
+            const isConfirming = confirmTutorId === mv.id;
+            const replaceSlotMove = activeMon && activeMon.moves.length >= 4 ? activeMon.moves[selectedSlotIdx] : null;
             return (
               <MoveOptionRow
                 key={mv.id}
                 nameZh={getMoveZh(mv.id, mv.name)}
                 badge={
-                  <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
+                  <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                     {mv.source === 'egg' ? '蛋招' : '教学'}
                   </span>
                 }
@@ -581,10 +630,23 @@ export function ReststopStallPanel({
                   <button
                     type="button"
                     disabled={busy || run.money < cost}
-                    onClick={() => void handleTutorLearn(mv.id)}
-                    className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-3 text-[11px]"
+                    onClick={() => {
+                      if (!isConfirming) {
+                        setConfirmTutorId(mv.id);
+                        return;
+                      }
+                      setConfirmTutorId(null);
+                      void handleTutorLearn(mv.id);
+                    }}
+                    className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[11px] ${
+                      isConfirming ? 'wf-btn-gold' : 'wf-btn-cyan'
+                    }`}
                   >
-                    ₽{cost}
+                    {isConfirming
+                      ? replaceSlotMove
+                        ? `替${getMoveZh(replaceSlotMove.id, replaceSlotMove.name).slice(0, 3)} ₽${cost}`
+                        : `确认 ₽${cost}`
+                      : `₽${cost}`}
                   </button>
                 }
               />

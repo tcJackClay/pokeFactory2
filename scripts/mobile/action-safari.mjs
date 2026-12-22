@@ -87,7 +87,7 @@ async function preflight(s, label, empty, message) {
 }
 
 async function refresh(s, paid) {
-  const control = paid ? s.page.getByTitle(/花费 ₽300 从原野池/) : button(s.page, /^传说\s*\(/);
+  const control = paid ? s.page.getByTitle(/花费 ₽300 刷新漫游宝可梦/) : button(s.page, /^传说\s*\(/);
   return { action: 'profile/safari/refresh-field', control, price: paid ? 300 : 0,
     expect: body => assert(body.paid === paid && body.area === (paid ? 'grass' : 'legends_cave')),
     verify: (b, a, _reply, changes) => {
@@ -161,7 +161,7 @@ async function targetAction(s, kind, reserve = false) {
   const item = kind === 'feed' ? 'razz' : kind.startsWith('roll') ? 'safari' : 'master';
   if (item === 'master') {
     await s.tap(button(s.page, /大师球/), 'select-master');
-    await preflight(s, 'empty-field', true, /点空地不消耗精灵球/);
+    await preflight(s, 'empty-field', true, /请点击宝可梦投球/);
     await preflight(s, 'aim-master', false, /再点一次「.+」确认投掷大师球/);
   } else if (item === 'razz') await s.tap(button(s.page, /蔓莓果/), 'select-berry');
   const reason = category ? new RegExp('电脑' + category[1] + '已满') : undefined;

@@ -95,12 +95,16 @@ export function EmbarkRevealOverlay({ run, cardNameZh, onDone }: EmbarkRevealOve
               className="anim-omen-flip wf-panel flex items-center gap-3 overflow-hidden !rounded-2xl px-3.5 py-3"
               style={{ borderLeft: `4px solid ${c.accent}` }}
             >
-              <span
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                style={{ backgroundColor: `${c.accent}22`, color: c.accent }}
-              >
-                {c.avatar ? <TrainerAvatar sprite={c.avatar} alt={c.value} className="h-10 w-10" /> : c.icon}
-              </span>
+              {c.avatar ? (
+                <TrainerAvatar sprite={c.avatar} alt={c.value} className="h-10 w-10 shrink-0" />
+              ) : (
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                  style={{ backgroundColor: `${c.accent}22`, color: c.accent }}
+                >
+                  {c.icon}
+                </span>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="text-[10px] font-black text-[var(--wf-ink-muted)]">{c.label}</div>
                 <div className="truncate text-[15px] font-black text-[var(--wf-ink)]">{c.value}</div>

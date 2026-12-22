@@ -6,6 +6,7 @@ export * from './client.js';
 export * from './learnsets.js';
 export * from './competitiveSets.js';
 export * from './variants.js';
+export * from './patchMode.js';
 
 export const QUESTS: QuestDefinition[] = questsData as unknown as QuestDefinition[];
 export const TRAINERS: TrainerDefinition[] = trainersData as unknown as TrainerDefinition[];

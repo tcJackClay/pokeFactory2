@@ -42,6 +42,7 @@ import {
   getCategoryZh,
   getMoveZh,
   getNatureZh,
+  getRawPatchModeSpecies,
   getSpeciesZh,
   getTypeZh,
 } from '@rogue/assets/client';
@@ -190,6 +191,7 @@ interface AdventureMapPageProps {
   onTopBarStatusChange?: (region: string, balls: number, meta?: TopBarMeta) => void;
   launchConfig: RunLaunchConfig;
   onLaunchConfigChange?: (next: RunLaunchConfig) => void;
+  onTogglePatchMode?: (next: boolean) => Promise<string | null>;
   onGoTown: (focusDistrict?: import('@rogue/shared').TownDistrictId) => void;
   onGoCharacterCards?: () => void;
 }
@@ -218,6 +220,7 @@ function AdventureScreen({
   onTopBarStatusChange,
   launchConfig,
   onLaunchConfigChange,
+  onTogglePatchMode,
   onGoTown,
   onGoCharacterCards,
 }: AdventureMapPageProps & { recoveryGeneration: number }) {
@@ -267,6 +270,7 @@ function AdventureScreen({
   const [gameshowSession, setGameshowSession] = useState<GameshowSessionView | null>(null);
   const [gameshowSubmitting, setGameshowSubmitting] = useState(false);
   const [gameshowSelectedOptId, setGameshowSelectedOptId] = useState<string | null>(null);
+  const [darkDealSelectedId, setDarkDealSelectedId] = useState<string | null>(null);
   const [busyNodeAction, setBusyNodeAction] = useState(false);
   const [fallenNotice, setFallenNotice] = useState<FallenMonRecord[]>([]);
 
@@ -546,6 +550,7 @@ function AdventureScreen({
   const [hofNicknameInput, setHofNicknameInput] = useState<string>('');
   const [hofNameSaving, setHofNameSaving] = useState(false);
   const [hofNameSaved, setHofNameSaved] = useState(false);
+  const [hofNameError, setHofNameError] = useState<string | null>(null);
 
   useEffect(() => {
     if (profile?.nickname) {
@@ -558,6 +563,7 @@ function AdventureScreen({
     const cleaned = hofNicknameInput.trim().slice(0, 16);
     if (!cleaned) return;
     setHofNameSaving(true);
+    setHofNameError(null);
     try {
       const res = await apiFetch(`/api/profile/${profile.id}/nickname`, {
         method: 'POST',
@@ -569,7 +575,12 @@ function AdventureScreen({
         onProfileUpdated(data.profile);
         setHofNameSaved(true);
         setTimeout(() => setHofNameSaved(false), 2500);
+      } else {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        setHofNameError(err?.error ?? '署名同步失败，请稍后重试');
       }
+    } catch {
+      setHofNameError('网络异常，署名未能同步');
     } finally {
       setHofNameSaving(false);
     }
@@ -687,6 +698,24 @@ function AdventureScreen({
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
     const pcMons = profile?.safariMons ?? [];
+    const hubPatchMode = Boolean(profile?.patchMode);
+
+    const resolveEffectiveTypes = (id: string, fallback?: readonly string[]) => {
+      if (hubPatchMode) {
+        const pm = getRawPatchModeSpecies(id);
+        if (pm?.t && pm.t.length > 0) return [...pm.t];
+      }
+      return fallback ? [...fallback] : [];
+    };
+    const resolveEffectiveBst = (id: string, fallbackBst: number) => {
+      if (hubPatchMode) {
+        const pm = getRawPatchModeSpecies(id);
+        if (pm?.bs && pm.bs.length === 6) {
+          return pm.bs[0] + pm.bs[1] + pm.bs[2] + pm.bs[3] + pm.bs[4] + pm.bs[5];
+        }
+      }
+      return fallbackBst;
+    };
 
     // Authentic Emerald Rogue PC Box: preserve EVERY distinct individual (Normal / Shiny / Unique) by UID!
     if (pcMons.length > 0) {
@@ -699,8 +728,8 @@ function AdventureScreen({
           uid: rec.uid as string | undefined,
           dexNum: dex?.num ?? rec.dexNum ?? 0,
           zhName: getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
-          types: dex?.types ? [...dex.types] : [],
-          bst: dex?.bst ?? 0,
+          types: resolveEffectiveTypes(rec.speciesId, dex?.types),
+          bst: resolveEffectiveBst(rec.speciesId, dex?.bst ?? 0),
           shiny: Boolean(rec.shiny),
           nature: rec.nature,
           ability: rec.ability,
@@ -724,8 +753,8 @@ function AdventureScreen({
         uid: undefined as string | undefined,
         dexNum: dex?.num ?? 0,
         zhName: getSpeciesZh(id, dex?.name ?? id),
-        types: dex?.types ? [...dex.types] : [],
-        bst: dex?.bst ?? 0,
+        types: resolveEffectiveTypes(id, dex?.types),
+        bst: resolveEffectiveBst(id, dex?.bst ?? 0),
         shiny: shinySet.has(id),
         nature: undefined as string | undefined,
         ability: undefined as string | undefined,
@@ -743,6 +772,7 @@ function AdventureScreen({
     profile?.safariSpeciesIds,
     profile?.safariMons,
     profile?.shinySafariSpeciesIds,
+    profile?.patchMode,
   ]);
 
   useEffect(() => {
@@ -936,6 +966,7 @@ function AdventureScreen({
         activeCurses: [],
         enabledGimmicks: launchConfig.enabledGimmicks ?? [],
         enemyGimmicksEnabled: Boolean(launchConfig.enemyGimmicksEnabled),
+        patchMode: Boolean(profile?.patchMode ?? launchConfig.patchMode),
         seed: launchConfig.seed.trim() || undefined,
       });
       if (signal.aborted) return;
@@ -1041,15 +1072,23 @@ function AdventureScreen({
         setSelectableNodeIds(data.selectableNodeIds!);
         return;
       }
+      const nextRun = data.updatedRun ?? run;
+      const lockedSim = nextRun.battleSimStateByNode?.[node.id];
       setActiveNodeData(data);
       setEncounterConfirmed(false);
-      setBattleSimWager('held_item');
-      setBattleSimTargetMonUid(run.party.find(m => m.currentHp > 0)?.uid ?? run.party[0]?.uid ?? '');
+      setBattleSimWager(lockedSim?.lockedWager ?? 'held_item');
+      setBattleSimTargetMonUid(
+        lockedSim?.lockedTargetMonUid ??
+          nextRun.party.find((m) => m.currentHp > 0)?.uid ??
+          nextRun.party[0]?.uid ??
+          ''
+      );
       setBattleSimRentalOrder(data.encounter?.rentalParty ? [...data.encounter.rentalParty] : []);
       setPendingLabAdopt(null);
       setShrineDropOpen(false);
       setReststopRandomanOpen(false);
       setConfirmFullSwap(false);
+      setDarkDealSelectedId(null);
       if (data.reststopCourierDelivered) {
         const d = data.reststopCourierDelivered;
         const deliveredLabel = d.quantity > 1 ? `${d.nameZh} ×${d.quantity}` : d.nameZh;
@@ -1330,7 +1369,7 @@ function AdventureScreen({
       const text = fullPartySwap
         ? '全队随机重抽完成'
         : recv
-          ? `神秘交换获得：${recv.shiny ? '★ ' : ''}${getSpeciesZh(recv.speciesId, recv.name)} Lv.${recv.level}`
+          ? `神秘交换获得：${recv.shiny ? '闪光·' : ''}${getSpeciesZh(recv.speciesId, recv.name)} Lv.${recv.level}`
           : '换宠成功';
       setShopToast(text);
       window.setTimeout(() => setShopToast(current => current === text ? null : current), 4200);
@@ -1521,21 +1560,23 @@ function AdventureScreen({
     <>
       {content}
       {prepDrawerOpen && profile && run && run.status === 'ACTIVE' && (
-        <PartyPrepDrawer
-          profileId={profile.id}
-          run={run}
-          initialMonUid={prepTarget?.monUid}
-          initialTab={prepTarget?.tab}
-          syncMode={isBossPrepActive ? 'boss' : 'progress'}
-          bossNodeId={isBossPrepActive ? activeNodeData?.node.id : undefined}
-          onRunUpdated={updateParty}
-          onUseFlask={handleUseFlaskGlobal}
-          flaskBusy={busyNodeAction}
-          onClose={closePrep}
-          onResumeContest={
-            pendingContest && !activeNodeData?.catchingContest ? resumeContest : undefined
-          }
-        />
+        <Suspense fallback={null}>
+          <PartyPrepDrawer
+            profileId={profile.id}
+            run={run}
+            initialMonUid={prepTarget?.monUid}
+            initialTab={prepTarget?.tab}
+            syncMode={isBossPrepActive ? 'boss' : 'progress'}
+            bossNodeId={isBossPrepActive ? activeNodeData?.node.id : undefined}
+            onRunUpdated={updateParty}
+            onUseFlask={handleUseFlaskGlobal}
+            flaskBusy={busyNodeAction}
+            onClose={closePrep}
+            onResumeContest={
+              pendingContest && !activeNodeData?.catchingContest ? resumeContest : undefined
+            }
+          />
+        </Suspense>
       )}
     </>
   );
@@ -1798,7 +1839,7 @@ function AdventureScreen({
               if (!scouted || (!scouted.leadMon && !scouted.aceMon)) return null;
               return (
                 <div className="wf-panel flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-xs">
-                  <span className="text-[10.5px] font-black text-[#0284c7]">路标情报</span>
+                  <span className="text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">路标情报</span>
                   {scouted.leadMon && (
                     <span className="inline-flex flex-wrap items-center gap-1 font-black text-[var(--wf-ink)]">
                       <PokemonSprite
@@ -1809,7 +1850,7 @@ function AdventureScreen({
                       />
                       <span className="text-[10px] text-[color:var(--skin-accent-strong)]">首发</span>
                       <span>{getSpeciesZh(scouted.leadMon.speciesId, scouted.leadMon.name)}</span>
-                      <span className="font-pixel-num text-[10px] text-[#e0760c]">Lv.{scouted.leadMon.level}</span>
+                      <span className="font-pixel-num text-[10px] text-[#c2410c] dark:text-[#fbbf24]">Lv.{scouted.leadMon.level}</span>
                       {(scouted.leadMon.types ?? []).map((t) => (
                         <TypeBadge key={t} type={t} size="xs" iconOnly />
                       ))}
@@ -1823,9 +1864,9 @@ function AdventureScreen({
                         variant="gen5"
                         className="h-5 w-5"
                       />
-                      <span className="text-[10px] text-[#be123c]">王牌</span>
+                      <span className="text-[10px] text-[#be123c] dark:text-[#fda4af]">王牌</span>
                       <span>{getSpeciesZh(scouted.aceMon.speciesId, scouted.aceMon.name)}</span>
-                      <span className="font-pixel-num text-[10px] text-[#e0760c]">Lv.{scouted.aceMon.level}</span>
+                      <span className="font-pixel-num text-[10px] text-[#c2410c] dark:text-[#fbbf24]">Lv.{scouted.aceMon.level}</span>
                       {(scouted.aceMon.types ?? []).map((t) => (
                         <TypeBadge key={t} type={t} size="xs" iconOnly />
                       ))}
@@ -1922,11 +1963,11 @@ function AdventureScreen({
                     }}
                     badge={
                       isLead ? (
-                        <span className="font-sans font-bold text-emerald-600">首发·整备</span>
+                        <span className="font-sans font-bold text-emerald-600 dark:text-emerald-400">首发·整备</span>
                       ) : fainted ? (
-                        <span className="font-sans font-bold text-rose-500">濒死·复活</span>
+                        <span className="font-sans font-bold text-rose-500 dark:text-rose-400">濒死·复活</span>
                       ) : (
-                        <span className="font-sans text-[9px] text-[#0284c7]">点换首发</span>
+                        <span className="font-sans text-[10px] text-[color:var(--skin-accent-strong)]">点换首发</span>
                       )
                     }
                   />
@@ -2056,7 +2097,7 @@ function AdventureScreen({
                         {getSpeciesZh(rm.speciesId, rm.name)}
                       </span>
                       {rm.item && (
-                        <span className="max-w-full truncate text-[9px] font-bold text-[#e0760c]">
+                        <span className="max-w-full truncate text-[10px] font-bold text-[#c2410c] dark:text-[#fbbf24]">
                           {getHeldItemZh(rm.item)}
                         </span>
                       )}
@@ -2066,116 +2107,138 @@ function AdventureScreen({
               </div>
             )}
 
-            <div className="flex flex-col gap-2">
-              {wagers.map((w) => {
-                const active = battleSimWager === w.id;
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => setBattleSimWager(w.id)}
-                    className={`wf-panel flex items-center gap-3 p-2.5 text-left transition active:scale-[0.99] ${
-                      active ? '!border-[#ff9421] ring-2 ring-[#ff9421]/30' : ''
-                    }`}
-                  >
-                    <ItemSprite itemKey={w.itemKey} alt={w.title} className="h-8 w-8 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-black text-[var(--wf-ink)]">{w.title}</div>
-                      <div className="font-pixel-num flex items-center gap-1 text-[11px] font-black text-[color:var(--skin-accent-ink)]">
-                        <Trophy className="h-3 w-3 shrink-0" aria-label="胜利奖励" />
-                        <span>{w.winText}</span>
-                      </div>
-                      <div className="font-pixel-num flex items-center gap-1 text-[10px] font-bold text-[#e11d48]">
-                        <AlertTriangle className="h-3 w-3 shrink-0" aria-label="失败代价" />
-                        <span>{w.loseText}</span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Teammate Selector when iv_boost wager is chosen */}
-            {battleSimWager === 'iv_boost' && run.party.length > 0 && (() => {
-              const hasNonMaxLiving = run.party.some(
-                (pm) =>
-                  pm.currentHp > 0 &&
-                  pm.ivs.hp + pm.ivs.atk + pm.ivs.def + pm.ivs.spa + pm.ivs.spd + pm.ivs.spe < 186
-              );
+            {(() => {
+              const simLocked = Boolean(run.battleSimStateByNode?.[activeNodeData.node.id]?.lockedWager);
               return (
-                <div className="wf-panel p-2.5">
-                  <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                    <span>特训目标队友</span>
-                    {!hasNonMaxLiving && (
-                      <span className="text-[#e11d48]">存活队友均已满 6V</span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {run.party.map((pm) => {
-                      const ivSum =
-                        pm.ivs.hp + pm.ivs.atk + pm.ivs.def + pm.ivs.spa + pm.ivs.spd + pm.ivs.spe;
-                      const isMaxed = ivSum >= 186;
-                      const fainted = pm.currentHp <= 0;
-                      const disabledTarget = fainted || (isMaxed && hasNonMaxLiving);
-                      const selected = (battleSimTargetMonUid || run.party[0]?.uid) === pm.uid;
+                <>
+                  <div className="flex flex-col gap-2">
+                    {wagers.map((w) => {
+                      const active = battleSimWager === w.id;
                       return (
                         <button
-                          key={pm.uid}
+                          key={w.id}
                           type="button"
-                          disabled={disabledTarget}
-                          onClick={() => setBattleSimTargetMonUid(pm.uid)}
-                          className={`flex flex-col items-center rounded-xl px-1.5 py-1 transition disabled:cursor-not-allowed disabled:opacity-45 ${
-                            selected
-                              ? 'bg-[#f59e0b]/15 ring-1 ring-[#f59e0b]'
-                              : 'bg-[var(--wf-seg-bg)] opacity-85'
+                          disabled={simLocked && !active}
+                          onClick={() => {
+                            if (!simLocked) setBattleSimWager(w.id);
+                          }}
+                          className={`wf-panel flex items-center gap-3 p-2.5 text-left transition active:scale-[0.99] disabled:opacity-45 ${
+                            active ? '!border-[#ff9421] ring-2 ring-[#ff9421]/30' : ''
                           }`}
                         >
-                          <PokemonSprite
-                            speciesId={pm.speciesId}
-                            dexNum={pm.dexNum}
-                            variant="gen5"
-                            className={`h-7 w-7 ${fainted ? 'grayscale' : ''}`}
-                          />
-                          <span className="max-w-full truncate text-[10px] font-black">
-                            {getSpeciesZh(pm.speciesId, pm.name)}
-                          </span>
-                          <span className="font-pixel-num text-[9px] font-bold text-[#e0760c]">
-                            {fainted ? '濒死' : isMaxed ? '已6V' : `IV ${ivSum}`}
-                          </span>
+                          <ItemSprite itemKey={w.itemKey} alt={w.title} className="h-8 w-8 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
+                              <span>{w.title}</span>
+                              {simLocked && active && (
+                                <span className="rounded bg-[#ff9421]/18 px-1.5 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
+                                  已锁定
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-pixel-num flex items-center gap-1 text-[11px] font-black text-[color:var(--skin-accent-ink)]">
+                              <Trophy className="h-3 w-3 shrink-0" aria-label="胜利奖励" />
+                              <span>{w.winText}</span>
+                            </div>
+                            <div className="font-pixel-num flex items-center gap-1 text-[10px] font-bold text-[#e11d48] dark:text-[#fda4af]">
+                              <AlertTriangle className="h-3 w-3 shrink-0" aria-label="失败代价" />
+                              <span>{w.loseText}</span>
+                            </div>
+                          </div>
                         </button>
                       );
                     })}
                   </div>
-                </div>
+
+                  {/* Teammate Selector when iv_boost wager is chosen */}
+                  {battleSimWager === 'iv_boost' && run.party.length > 0 && (() => {
+                    const hasNonMaxLiving = run.party.some(
+                      (pm) =>
+                        pm.currentHp > 0 &&
+                        pm.ivs.hp + pm.ivs.atk + pm.ivs.def + pm.ivs.spa + pm.ivs.spd + pm.ivs.spe < 186
+                    );
+                    return (
+                      <div className="wf-panel p-2.5">
+                        <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+                          <span>特训目标队友</span>
+                          {!hasNonMaxLiving && (
+                            <span className="text-[#e11d48] dark:text-[#fda4af]">存活队友均已满 6V</span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {run.party.map((pm) => {
+                            const ivSum =
+                              pm.ivs.hp + pm.ivs.atk + pm.ivs.def + pm.ivs.spa + pm.ivs.spd + pm.ivs.spe;
+                            const isMaxed = ivSum >= 186;
+                            const fainted = pm.currentHp <= 0;
+                            const disabledTarget = simLocked || fainted || (isMaxed && hasNonMaxLiving);
+                            const selected = (battleSimTargetMonUid || run.party[0]?.uid) === pm.uid;
+                            return (
+                              <button
+                                key={pm.uid}
+                                type="button"
+                                disabled={disabledTarget}
+                                onClick={() => setBattleSimTargetMonUid(pm.uid)}
+                                className={`flex flex-col items-center rounded-xl px-1.5 py-1 transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                                  selected
+                                    ? 'bg-[#f59e0b]/15 ring-1 ring-[#f59e0b]'
+                                    : 'bg-[var(--wf-seg-bg)] opacity-85'
+                                }`}
+                              >
+                                <PokemonSprite
+                                  speciesId={pm.speciesId}
+                                  dexNum={pm.dexNum}
+                                  variant="gen5"
+                                  className={`h-7 w-7 ${fainted ? 'grayscale' : ''}`}
+                                />
+                                <span className="max-w-full truncate text-[10px] font-black">
+                                  {getSpeciesZh(pm.speciesId, pm.name)}
+                                </span>
+                                <span className="font-pixel-num text-[10px] font-bold text-[#c2410c] dark:text-[#fbbf24]">
+                                  {fainted ? '濒死' : isMaxed ? '已6V' : `IV ${ivSum}`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </>
               );
             })()}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={busyNodeAction}
-              onClick={() =>
-                submitNodeCompletion({
-                  nodeId: activeNodeData.node.id,
-                  outcome: 'EVENT_DONE',
-                  party: run.party,
-                  bag: run.bag,
-                  moneyDelta: 0,
-                })
-              }
-              className="wf-btn wf-btn-slate h-11 text-xs disabled:opacity-50"
-            >
-              放弃离开
-            </button>
-            <button
-              type="button"
-              disabled={busyNodeAction}
-              onClick={() => battleEntry.request(handleStartBattleSim)}
-              className="wf-btn wf-btn-gold h-11 text-xs disabled:opacity-50"
-            >
-              {busyNodeAction ? '锁定赌注…' : '下注开战'}
-            </button>
-          </div>
+          {(() => {
+            const simLocked = Boolean(run.battleSimStateByNode?.[activeNodeData.node.id]?.lockedWager);
+            return (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={busyNodeAction || simLocked}
+                  onClick={() =>
+                    submitNodeCompletion({
+                      nodeId: activeNodeData.node.id,
+                      outcome: 'EVENT_DONE',
+                      party: run.party,
+                      bag: run.bag,
+                      moneyDelta: 0,
+                    })
+                  }
+                  className="wf-btn wf-btn-slate h-11 text-xs disabled:opacity-50"
+                >
+                  {simLocked ? '赌注已锁定' : '放弃离开'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busyNodeAction}
+                  onClick={() => battleEntry.request(handleStartBattleSim)}
+                  className="wf-btn wf-btn-gold h-11 text-xs disabled:opacity-50"
+                >
+                  {busyNodeAction ? '锁定赌注…' : simLocked ? '继续租借战' : '下注开战'}
+                </button>
+              </div>
+            );
+          })()}
         </div>
       );
     }
@@ -2373,6 +2436,7 @@ function AdventureScreen({
           trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${activeNodeData.node.id}`,
           expAll: run.configLab?.expAll ?? true,
+          patchMode: Boolean(run.patchMode),
         }}
         onFinish={handleBattleFinish}
         onReviewProgress={reviewProgress}
@@ -2433,6 +2497,7 @@ function AdventureScreen({
             trainerBountyMult: run.cardBountyMult,
             battleSeed: `${run.seed}-${activeNodeData.node.id}-${reststopRival.id}`,
             expAll: run.configLab?.expAll ?? true,
+            patchMode: Boolean(run.patchMode),
           }}
           onFinish={async (result) => {
             const syncRes = await handleSyncRouteStep({
@@ -2633,12 +2698,12 @@ function AdventureScreen({
               <>
                 <div className="wf-panel p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="wf-keep-white rounded-full bg-[#c026d3] px-2.5 py-0.5 text-[11px] font-black text-white">
+                    <span className="wf-keep-white rounded-full bg-[color:var(--skin-accent)] px-2.5 py-0.5 text-[11px] font-black text-white">
                       {currentRound.title} {currentRound.roundIndex + 1}/3
                     </span>
                     <div className="flex shrink-0 items-center gap-1.5">
                       {gsState.wins > 0 && (
-                        <span className="text-[11px] font-black text-[#0f766e] dark:text-[#5eead4]">
+                        <span className="text-[11px] font-black text-[color:var(--skin-accent-ink)]">
                           {gsState.wins}连胜
                         </span>
                       )}
@@ -2650,20 +2715,18 @@ function AdventureScreen({
                     </div>
                   </div>
 
-                  {/* Silhouette Prompt (zero text filler, anti-spoiler alt & drag lock) */}
+                  {/* Silhouette Prompt (bare sprite, zero nested box, dark-mode invert) */}
                   {isSilhouette && currentRound.promptSpeciesId && (
-                    <div className="mt-3 flex justify-center">
-                      <div className="relative flex h-32 w-32 select-none items-center justify-center rounded-2xl border border-sky-300/60 bg-gradient-to-b from-[#e0f2fe] to-[#bae6fd] shadow-inner">
-                        <PokemonSprite
-                          speciesId={currentRound.promptSpeciesId}
-                          dexNum={currentRound.promptDexNum}
-                          alt=""
-                          draggable={false}
-                          hideFallbackDex
-                          variant="sky-gen9"
-                          className="pointer-events-none h-24 w-24 select-none object-contain brightness-0 contrast-200"
-                        />
-                      </div>
+                    <div className="mt-3 flex justify-center py-1 select-none">
+                      <PokemonSprite
+                        speciesId={currentRound.promptSpeciesId}
+                        dexNum={currentRound.promptDexNum}
+                        alt=""
+                        draggable={false}
+                        hideFallbackDex
+                        variant="sky-gen9"
+                        className="pointer-events-none h-28 w-28 select-none object-contain brightness-0 contrast-200 dark:invert"
+                      />
                     </div>
                   )}
 
@@ -2712,7 +2775,7 @@ function AdventureScreen({
                         </div>
                       )}
                       {cryPlayNotice === 'error' && (
-                        <div className="rounded-lg bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-[#be123c]">
+                        <div className="rounded-lg bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-[#be123c] dark:text-[#fda4af]">
                           音频加载失败，请重试
                         </div>
                       )}
@@ -2798,26 +2861,33 @@ function AdventureScreen({
             {/* Answer Reveal + Won Prize (next tier stays blind!) */}
             {!isPlaying && gsState.lastResult && (
               <div className="wf-panel flex flex-col gap-2.5 p-3.5">
-                <div className="flex items-center gap-2.5">
-                  <PokemonSprite
-                    speciesId={gsState.lastResult.correctSpeciesId}
-                    dexNum={gsState.lastResult.correctDexNum}
-                    alt={gsState.lastResult.correctLabel}
-                    variant="sky-gen9"
-                    className="h-12 w-12 shrink-0 object-contain"
-                  />
-                  <div className="min-w-0">
-                    <span
-                      className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-black text-white ${
-                        gsState.lastResult.correct ? 'bg-[#14998c]' : 'bg-[#e11d48]'
-                      }`}
-                    >
-                      {gsState.status === 'won_all' ? '全胜' : gsState.lastResult.correct ? '答对' : '答错'}
-                    </span>
-                    <div className="mt-0.5 truncate text-base font-black text-[var(--wf-ink)]">
-                      {gsState.lastResult.correctLabel}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <PokemonSprite
+                      speciesId={gsState.lastResult.correctSpeciesId}
+                      dexNum={gsState.lastResult.correctDexNum}
+                      alt={gsState.lastResult.correctLabel}
+                      variant="sky-gen9"
+                      className="h-12 w-12 shrink-0 object-contain"
+                    />
+                    <div className="min-w-0">
+                      <span
+                        className={`wf-keep-white inline-flex rounded px-1.5 py-0.5 text-[10px] font-black text-white ${
+                          gsState.lastResult.correct ? 'bg-[color:var(--skin-accent)]' : 'bg-[#e11d48]'
+                        }`}
+                      >
+                        {gsState.status === 'won_all' ? '全胜' : gsState.lastResult.correct ? '答对' : '答错'}
+                      </span>
+                      <div className="mt-0.5 truncate text-base font-black text-[var(--wf-ink)]">
+                        {gsState.lastResult.correctLabel}
+                      </div>
                     </div>
                   </div>
+                  <RunCharmsCursesTrigger
+                    activeCharms={run.activeCharms}
+                    activeCurses={run.activeCurses}
+                    variant="bar"
+                  />
                 </div>
 
                 <div className="divide-y divide-[var(--wf-border-card)] border-y border-[var(--wf-border-card)] py-1 text-xs">
@@ -2828,7 +2898,7 @@ function AdventureScreen({
                           d.isCorrect
                             ? 'text-[color:var(--skin-accent-strong)]'
                             : d.id === gsState.lastResult?.pickedId
-                              ? 'text-[#e11d48]'
+                              ? 'text-[#e11d48] dark:text-[#fda4af]'
                               : 'text-[var(--wf-ink-muted)]'
                         }`}
                       >
@@ -2850,7 +2920,7 @@ function AdventureScreen({
 
                 <div className="space-y-1 text-xs">
                   {gsState.currentPrizeZh && (
-                    <div className="flex items-center gap-1.5 font-black text-[#e0760c]">
+                    <div className="flex items-center gap-1.5 font-black text-[#c2410c] dark:text-[#fbbf24]">
                       <span className="shrink-0 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px]">已得</span>
                       <span className="font-pixel-num">{gsState.currentPrizeZh}</span>
                     </div>
@@ -2861,7 +2931,7 @@ function AdventureScreen({
                         下轮
                       </span>
                       <span>{gsState.nextPrizeZh}</span>
-                      <span className="text-[10px] text-[#e11d48]">答错 ₽150</span>
+                      <span className="text-[10px] text-[#e11d48] dark:text-[#fda4af]">答错 ₽150</span>
                     </div>
                   )}
                 </div>
@@ -2973,49 +3043,71 @@ function AdventureScreen({
             </NoticeBar>
           )}
 
-          {/* DARK_DEAL: Icon-First Charm ↔ Curse Comparison Panel */}
-          {darkDealOffers && darkDealOffers.length > 0 && (
-            <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-              {darkDealOffers.map((offer) => (
-                <button
-                  key={offer.id}
-                  type="button"
-                  disabled={busyNodeAction}
-                  onClick={() =>
-                    submitNodeCompletion({
-                      nodeId: activeNodeData.node.id,
-                      outcome: 'EVENT_DONE',
-                      party: run.party,
-                      bag: run.bag,
-                      moneyDelta: 0,
-                      grantCharmId: offer.charmId,
-                      grantCurseId: offer.curseId,
-                    })
-                  }
-                  className="flex w-full flex-col gap-1.5 py-3 text-left transition active:opacity-80 disabled:opacity-50"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
-                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                      {offer.charmNameZh}
-                    </span>
-                    <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
-                      ↔ {offer.curseNameZh}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
-                    <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
-                    <span className="font-bold text-[#e11d48]">{offer.curseDescZh}</span>
-                  </div>
-                  {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
-                    <div className="text-[10px] font-bold text-[#d97706]">
-                      仅限后续捕获与领养，不移除现有重复队友
-                    </div>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
+          {/* DARK_DEAL: Icon-First Charm ↔ Curse Comparison Panel (2-step select + confirm) */}
+          {darkDealOffers && darkDealOffers.length > 0 && (() => {
+            const pickedOffer = darkDealOffers.find((o) => o.id === darkDealSelectedId) ?? null;
+            return (
+              <>
+                <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+                  {darkDealOffers.map((offer) => {
+                    const isPicked = darkDealSelectedId === offer.id;
+                    return (
+                      <button
+                        key={offer.id}
+                        type="button"
+                        aria-pressed={isPicked}
+                        disabled={busyNodeAction}
+                        onClick={() => setDarkDealSelectedId(isPicked ? null : offer.id)}
+                        className={`flex w-full flex-col gap-1.5 rounded-lg px-1.5 py-3 text-left transition active:opacity-80 disabled:opacity-50 ${
+                          isPicked ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                            {offer.charmNameZh}
+                          </span>
+                          <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
+                            ↔ {offer.curseNameZh}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
+                          <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
+                          <span className="font-bold text-[#e11d48] dark:text-[#fda4af]">{offer.curseDescZh}</span>
+                        </div>
+                        {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
+                          <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
+                            仅限后续捕获与领养，不移除现有重复队友
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {pickedOffer && (
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      setDarkDealSelectedId(null);
+                      submitNodeCompletion({
+                        nodeId: activeNodeData.node.id,
+                        outcome: 'EVENT_DONE',
+                        party: run.party,
+                        bag: run.bag,
+                        moneyDelta: 0,
+                        grantCharmId: pickedOffer.charmId,
+                        grantCurseId: pickedOffer.curseId,
+                      });
+                    }}
+                    className="wf-btn wf-btn-gold h-11 w-full text-xs"
+                  >
+                    确认缔结「{pickedOffer.charmNameZh}」
+                  </button>
+                )}
+              </>
+            );
+          })()}
 
           {/* SHRINE: 4-Variant Random Altar Contract (Sacred Ash / War Altar / Vitality Spring / Relic Altar) */}
           {shrineContract && (
@@ -3025,14 +3117,14 @@ function AdventureScreen({
                   <Sparkles className="h-4 w-4 shrink-0" />
                   {shrineContract.grantCharmNameZh}
                 </span>
-                <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
+                <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
                   ↔ {shrineContract.costCurseNameZh}
                 </span>
               </div>
               {(shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh) && (
                 <div className="flex flex-wrap gap-1.5">
                   {shrineContract.ivBonusAll && (
-                    <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                    <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                       存活全队 6 项个体 +{shrineContract.ivBonusAll}
                     </span>
                   )}
@@ -3042,7 +3134,7 @@ function AdventureScreen({
                     </span>
                   )}
                   {shrineContract.bonusItemsZh && (
-                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-[#d97706]">
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
                       附赠：{shrineContract.bonusItemsZh}
                     </span>
                   )}
@@ -3054,7 +3146,7 @@ function AdventureScreen({
                     ? (getCharmCurseMeta(shrineContract.grantCharmId)?.descZh ?? shrineContract.grantCharmDescZh)
                     : shrineContract.grantCharmDescZh}
                 </div>
-                <div className="font-bold text-[#e11d48]">代价：{shrineContract.costCurseDescZh}</div>
+                <div className="font-bold text-[#e11d48] dark:text-[#fda4af]">代价：{shrineContract.costCurseDescZh}</div>
               </div>
               <button
                 type="button"
@@ -3176,11 +3268,11 @@ function AdventureScreen({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-[#ffe4e6] px-1.5 py-0.5 text-[9.5px] font-black text-[#be123c]">王牌</span>
+                        <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">王牌</span>
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                           {getSpeciesZh(scout.aceMon.speciesId, scout.aceMon.name)}
                         </span>
-                        <span className="font-pixel-num text-[11px] font-black text-[#e0760c]">
+                        <span className="font-pixel-num text-[11px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                           Lv.{scout.aceMon.level}
                         </span>
                       </div>
@@ -3236,7 +3328,7 @@ function AdventureScreen({
                             Lv.{offer.level}
                           </span>
                           {isFallenReunion && (
-                            <span className="rounded-full bg-[#ff9421]/18 px-1.5 py-0.5 text-[9.5px] font-black text-[#e0760c]">
+                            <span className="rounded-full bg-[#ff9421]/18 px-1.5 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                               阵亡重逢
                             </span>
                           )}
@@ -3273,7 +3365,9 @@ function AdventureScreen({
               type="button"
               disabled={busyNodeAction}
               onClick={() => handleEventOption(opt)}
-              className="wf-btn wf-btn-slate h-11 w-full justify-between px-3.5 text-xs"
+              className={`wf-btn wf-btn-slate h-11 w-full px-3.5 text-xs ${
+                opt.desc ? 'justify-between' : 'justify-center'
+              }`}
             >
               <span>{opt.label}</span>
               {opt.desc && <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">{opt.desc}</span>}
@@ -3285,7 +3379,7 @@ function AdventureScreen({
         {shrineDropOpen && shrineContract && (
           <WfModal
             variant="sheet"
-            title={<span className="text-[#be123c]">选择 1 只放生队友</span>}
+            title={<span className="text-[#be123c] dark:text-[#fda4af]">选择 1 只放生队友</span>}
             onClose={() => setShrineDropOpen(false)}
             panelClassName="max-w-[410px] md:!rounded-2xl"
           >
@@ -3326,7 +3420,7 @@ function AdventureScreen({
                         isSoleLiving ? (
                           <span className="font-sans text-[10px] font-bold text-[var(--wf-ink-muted)]">仅存存活</span>
                         ) : (
-                          <span className="font-sans text-[10px] font-bold text-[#be123c]">放生</span>
+                          <span className="font-sans text-[10px] font-bold text-[#be123c] dark:text-[#fda4af]">放生</span>
                         )
                       }
                     />
@@ -3436,23 +3530,23 @@ function AdventureScreen({
           {/* Inline Hall of Fame Signature / Rename Bar on Ranked Stage 12 Victory */}
           {isWin && run.difficulty !== 'EASY' && profile && (
             <div
-              className={`flex flex-col gap-1.5 rounded-xl border px-3 py-2 text-left ${
-                isDefaultGuestName
-                  ? 'border-[#f59e0b] bg-[#f59e0b]/12'
-                  : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
+              className={`flex flex-col gap-1.5 border-t pt-2.5 text-left ${
+                isDefaultGuestName ? 'border-[#f59e0b]/60' : 'border-[var(--wf-border-card)]'
               }`}
             >
               <div className="flex items-center justify-between text-[10.5px] font-black">
-                <span className="inline-flex items-center gap-1 text-[#b45309]">
+                <span className="inline-flex items-center gap-1 text-[#b45309] dark:text-[#fbbf24]">
                   <Pencil className="h-3 w-3" />
                   名人堂署名
                 </span>
-                {hofNameSaved && (
-                  <span className="inline-flex items-center gap-0.5 text-[#0f9d8e]">
+                {hofNameSaved ? (
+                  <span className="inline-flex items-center gap-0.5 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                     <Check className="h-3 w-3" />
                     已同步榜单
                   </span>
-                )}
+                ) : hofNameError ? (
+                  <span className="text-[#e11d48] dark:text-[#fda4af]">{hofNameError}</span>
+                ) : null}
               </div>
               <div className="flex items-center gap-1.5">
                 <input
@@ -3699,16 +3793,16 @@ function AdventureScreen({
                       ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-1 border-t border-[var(--wf-border-card)] pt-1.5">
-                      <span className="rounded bg-[#0284c7]/12 px-1.5 py-0.5 text-[9.5px] font-black text-[#0284c7]">
+                      <span className="rounded bg-[#0284c7]/12 px-1.5 py-0.5 text-[10px] font-black text-[#0369a1] dark:text-[#7dd3fc]">
                         {settlement.scoreBreakdown.difficultyLabelZh} ×{settlement.scoreBreakdown.difficultyMult.toFixed(2)}
                       </span>
                       {settlement.scoreBreakdown.additiveModifiers.map((mod) => (
                         <span
                           key={mod.labelZh}
-                          className={`rounded px-1.5 py-0.5 text-[9.5px] font-black ${
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
                             mod.deltaPct >= 0
-                              ? 'bg-[#10b981]/12 text-[#0f766e]'
-                              : 'bg-[#e11d48]/12 text-[#e11d48]'
+                              ? 'bg-[#10b981]/12 text-[#0f766e] dark:text-[#6ee7b7]'
+                              : 'bg-[#e11d48]/12 text-[#e11d48] dark:text-[#fda4af]'
                           }`}
                         >
                           {mod.labelZh} {mod.deltaPct >= 0 ? `+${Math.round(mod.deltaPct * 100)}%` : `${Math.round(mod.deltaPct * 100)}%`}
@@ -3717,8 +3811,10 @@ function AdventureScreen({
                     </div>
                     {settlement.scoreBreakdown.contractStatus?.hasContract && (
                       <div
-                        className={`text-[9.5px] font-bold ${
-                          settlement.scoreBreakdown.contractStatus.intact ? 'text-[#d97706]' : 'text-[#e11d48]'
+                        className={`text-[10px] font-bold ${
+                          settlement.scoreBreakdown.contractStatus.intact
+                            ? 'text-[#b45309] dark:text-[#fbbf24]'
+                            : 'text-[#e11d48] dark:text-[#fda4af]'
                         }`}
                       >
                         {settlement.scoreBreakdown.contractStatus.labelZh}：{settlement.scoreBreakdown.contractStatus.statusZh}
@@ -3732,17 +3828,17 @@ function AdventureScreen({
                 Boolean(settlement.daycareGrowthAwarded)) && (
                 <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                   {(settlement.berriesMatured ?? 0) > 0 && (
-                    <span className="text-[color:var(--skin-accent-ink)]">
+                    <span className="text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                       树果田待收 +{settlement.berriesMatured} 颗 · {settlement.berryRoundsMatured} 轮
                     </span>
                   )}
                   {(settlement.safariBallsAwarded ?? 0) > 0 && (
-                    <span className="text-[#0284c7]">
+                    <span className="text-[#0369a1] dark:text-[#7dd3fc]">
                       原野球 +{settlement.safariBallsAwarded}
                     </span>
                   )}
                   {settlement.daycareGrowthAwarded && (
-                    <span className="text-[#d97706]">
+                    <span className="text-[#b45309] dark:text-[#fbbf24]">
                       培育屋免费特训 +1 次
                     </span>
                   )}
@@ -3764,14 +3860,14 @@ function AdventureScreen({
                           className="h-4 w-4 shrink-0"
                         />
                         <span>{g.nameZh || getSpeciesZh(g.speciesId, g.speciesId)}</span>
-                        <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">
+                        <span className="font-pixel-num text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                           Lv.{g.fromLevel}→{g.toLevel}
                         </span>
                         {g.source === 'daycare' && (
-                          <span className="rounded bg-[#0284c7]/15 px-1 text-[9px] text-[#0284c7]">寄放</span>
+                          <span className="rounded bg-[#0284c7]/15 px-1 text-[10px] text-[#0369a1] dark:text-[#7dd3fc]">寄放</span>
                         )}
                         {g.canEvolveNow && (
-                          <span className="rounded bg-emerald-500/15 px-1 text-[9px] text-emerald-700 dark:text-emerald-300">
+                          <span className="rounded bg-emerald-500/15 px-1 text-[10px] text-emerald-700 dark:text-emerald-300">
                             可进化
                           </span>
                         )}
@@ -3788,9 +3884,9 @@ function AdventureScreen({
             <div className="flex flex-wrap justify-center gap-3 border-t border-[var(--wf-border-card)] pt-3">
               {run.party.map((m) => (
                 <div key={m.uid} className="flex flex-col items-center">
-                  <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} variant="sky-gen9" className="h-11 w-11" />
+                  <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="sky-gen9" className="h-11 w-11" />
                   <span className="text-[10px] font-extrabold text-[var(--wf-ink)]">{getSpeciesZh(m.speciesId, m.name)}</span>
-                  <span className="font-pixel-num text-[9px] font-bold text-[var(--wf-ink-muted)]">Lv.{m.level}</span>
+                  <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">Lv.{m.level}</span>
                 </div>
               ))}
             </div>
@@ -3805,7 +3901,7 @@ function AdventureScreen({
                     key={`${snapIdx}-${snap.stage}-${snap.labelZh}`}
                     className="flex shrink-0 flex-col gap-1 overflow-hidden rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
                   >
-                    <span className="text-[10px] font-black text-[color:var(--skin-accent-strong)]">{snap.labelZh}</span>
+                    <span className="text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">{snap.labelZh}</span>
                     <div className="flex items-center gap-1">
                       {snap.speciesIds.map((spId, idx) => (
                         <PokemonSprite
@@ -4037,7 +4133,9 @@ function AdventureScreen({
     const lockedUniqueNames = lockedUniqueOffers
       .map((o) => `${o.isShiny ? '★' : ''}${o.titleZh || getSpeciesZh(o.speciesId, o.name)}`)
       .join('、');
+    const effectivePatchMode = Boolean(profile?.patchMode ?? launchConfig.patchMode);
     const hasActiveRuleDeviations =
+      effectivePatchMode ||
       hasActiveEnemyGimmickBonus ||
       effectiveBagWipe ||
       !effectiveEvGain ||
@@ -4620,6 +4718,11 @@ function AdventureScreen({
 
                 {hasActiveRuleDeviations && (
                   <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    {effectivePatchMode && (
+                      <span className="rounded-full bg-[#7c3aed]/15 px-2 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
+                        补丁模式
+                      </span>
+                    )}
                     {hasActiveEnemyGimmickBonus && (
                       <span className="rounded-full bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
                         敌方机制 +30%
@@ -4723,14 +4826,16 @@ function AdventureScreen({
 
         {/* 1-Tap Out-of-Run Partner Cultivation Sheet */}
         {cultivatingMon && profile && (
-          <PartnerCultivationSheet
-            profile={profile}
-            monUid={cultivatingMon.uid}
-            initialTab={cultivatingMon.tab ?? 'iv'}
-            onProfileUpdated={onProfileUpdated}
-            onClose={() => setCultivatingMon(null)}
-            onGoTown={onGoTown}
-          />
+          <Suspense fallback={null}>
+            <PartnerCultivationSheet
+              profile={profile}
+              monUid={cultivatingMon.uid}
+              initialTab={cultivatingMon.tab ?? 'iv'}
+              onProfileUpdated={onProfileUpdated}
+              onClose={() => setCultivatingMon(null)}
+              onGoTown={onGoTown}
+            />
+          </Suspense>
         )}
 
         {/* Clean 2-Column 10-Generation Selector Modal */}
@@ -4741,14 +4846,12 @@ function AdventureScreen({
             panelClassName="max-h-[84dvh] max-w-md p-3.5 sm:!rounded-2xl"
             title={
               <>
-                <Sparkles className="h-4 w-4 text-[#0284c7]" />
+                <Sparkles className="h-4 w-4 text-[#0284c7] dark:text-[#7dd3fc]" />
                 <span>选择冒险世代</span>
+                <span className="font-pixel-num rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+                  {generationsUnlocked ? `${clearedGenCount}/9` : '首通解锁'}
+                </span>
               </>
-            }
-            subtitle={
-              generationsUnlocked
-                ? `已制霸 ${clearedGenCount}/9 正统世代`
-                : '首通名人堂后解锁 Gen 1~9 自由切换'
             }
           >
               <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-0.5">
@@ -4770,60 +4873,60 @@ function AdventureScreen({
                         });
                         setGenModalOpen(false);
                       }}
-                      className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition ${
+                      className={`flex flex-col justify-between rounded-xl p-2.5 text-left transition ${
                         active
-                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10 ring-1 ring-[color:var(--skin-accent)]/40'
+                          ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]'
                           : locked
-                            ? 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] opacity-60'
-                            : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] active:scale-[0.98]'
+                            ? 'bg-[var(--wf-seg-bg)] opacity-60'
+                            : 'bg-[var(--wf-bg-card)] active:scale-[0.98]'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <TrainerAvatar
-                            sprite={gen.representativeSprite}
-                            alt={gen.nameZh}
-                            variant="trainer"
-                            className={`h-11 w-11 shrink-0 ${locked ? 'grayscale' : ''}`}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1">
-                              <span
-                                className="wf-keep-white rounded px-1.5 py-[1px] text-[9px] font-black text-white"
-                                style={{ backgroundColor: gen.accentHex }}
-                              >
-                                {gen.badgeZh}
-                              </span>
-                              {locked && <Lock className="h-3 w-3 shrink-0 text-[var(--wf-ink-muted)]" />}
-                            </div>
-                            <div className="mt-0.5 truncate text-xs font-black text-[var(--wf-ink)]">
-                              {gen.nameZh}
-                            </div>
-                            <div className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                              {gen.speciesCount} 种宝可梦
-                            </div>
+                      <div className="flex items-center gap-2">
+                        <TrainerAvatar
+                          sprite={gen.representativeSprite}
+                          alt={gen.nameZh}
+                          variant="trainer"
+                          className={`h-11 w-11 shrink-0 ${locked ? 'grayscale' : ''}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1">
+                            <span
+                              className="wf-keep-white rounded px-1.5 py-[1px] text-[10px] font-black text-white"
+                              style={{ backgroundColor: gen.accentHex }}
+                            >
+                              {gen.badgeZh}
+                            </span>
+                            {locked && <Lock className="h-3 w-3 shrink-0 text-[var(--wf-ink-muted)]" />}
+                          </div>
+                          <div className="mt-0.5 truncate text-xs font-black text-[var(--wf-ink)]">
+                            {gen.nameZh}
+                          </div>
+                          <div className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            {gen.speciesCount} 种
                           </div>
                         </div>
-                        <p className="mt-1.5 line-clamp-2 text-[9.5px] font-medium leading-snug text-[var(--wf-ink-muted)]">
-                          {gen.descZh}
-                        </p>
                       </div>
 
-                      <div className="mt-2 flex items-center justify-between gap-1 text-[9.5px] font-black">
+                      <div className="mt-2 flex items-center justify-between gap-1 text-[10px] font-black">
                         {cleared ? (
-                          <span className="inline-flex items-center gap-0.5 text-[#d97706]">
+                          <span className="inline-flex items-center gap-0.5 text-[#b45309] dark:text-[#fbbf24]">
                             <Crown className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>已制霸</span>
                           </span>
                         ) : rewardCard ? (
-                          <span className="inline-flex min-w-0 items-center gap-0.5 text-[#0369a1]">
+                          <span className="inline-flex min-w-0 items-center gap-0.5 text-[#0369a1] dark:text-[#7dd3fc]">
                             <IdCard className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span className="truncate">解锁·{rewardCard.nameZh}</span>
+                            <span className="truncate">{rewardCard.nameZh}</span>
                           </span>
                         ) : (
-                          <span className="text-[color:var(--skin-accent-strong)]">全世代平衡池</span>
+                          <span className="text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">全世代</span>
                         )}
-                        {active && <span className="shrink-0 text-[#0f766e]">✓ 当前</span>}
+                        {active && (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                            <Check className="h-3 w-3" />
+                            当前
+                          </span>
+                        )}
                       </div>
                     </button>
                   );
@@ -4852,10 +4955,10 @@ function AdventureScreen({
               panelClassName="max-h-[84dvh] pb-3.5 pt-2.5"
               title={
                 <>
-                  <SlidersHorizontal className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
+                  <SlidersHorizontal className="h-4 w-4 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]" />
                   <span>冒险规则</span>
                   {bountyMult > 1 && (
-                    <span className="font-pixel-num rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                    <span className="font-pixel-num rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">
                       赏金 {bountyMult.toFixed(2)}×
                     </span>
                   )}
@@ -4863,7 +4966,7 @@ function AdventureScreen({
               }
             >
                 {rulesFocusTip && (
-                  <div className="mb-2 rounded-xl bg-[color:var(--skin-accent)]/12 px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
+                  <div className="mb-2 rounded-xl bg-[color:var(--skin-accent)]/12 px-2.5 py-1.5 text-[10.5px] font-bold text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                     {rulesFocusTip}
                   </div>
                 )}
@@ -4871,7 +4974,14 @@ function AdventureScreen({
                 <div className="flex flex-col gap-3 overflow-y-auto pr-0.5 text-xs">
                   {/* 1. Difficulty — Segmented Track */}
                   <div>
-                    <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">难度</div>
+                    <div className="mb-1 flex items-center justify-between text-[11px] font-black text-[var(--wf-ink-muted)]">
+                      <span>难度</span>
+                      {effectiveDifficulty === 'EASY' && (
+                        <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+                          不计榜
+                        </span>
+                      )}
+                    </div>
                     <WfSegment
                       size="sm"
                       value={effectiveDifficulty}
@@ -4881,7 +4991,9 @@ function AdventureScreen({
                           setRulesFocusTip('残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
                           return;
                         }
-                        setRulesFocusTip(null);
+                        setRulesFocusTip(
+                          nextDiff === 'EASY' ? '休闲模式：不计入榜单、名人堂与冠军连战' : null
+                        );
                         onLaunchConfigChange({
                           ...launchConfig,
                           difficulty: nextDiff,
@@ -4895,11 +5007,6 @@ function AdventureScreen({
                         locked: d.id === 'BRUTAL' && !hardDiffUnlocked,
                       }))}
                     />
-                    {effectiveDifficulty === 'EASY' && (
-                      <div className="mt-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                        休闲模式 · 不计入榜单、名人堂与冠军连战
-                      </div>
-                    )}
                   </div>
 
                   {/* 2. Format — Segmented Track */}
@@ -4930,7 +5037,7 @@ function AdventureScreen({
                   </div>
 
                   {/* 3. Rule Toggles (Unified Name + Switch rows & 2-Segment Faint Mode) */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 border-t border-[var(--wf-border-card)] pt-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-black text-[var(--wf-ink-muted)]">濒死处理</span>
                       <WfSegment
@@ -4953,17 +5060,43 @@ function AdventureScreen({
                       />
                     </div>
 
+                    <div className="flex min-h-10 items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
+                      <span className="text-[11px] font-black text-[var(--wf-ink)]">补丁模式</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={effectivePatchMode}
+                        aria-label="补丁模式"
+                        onClick={() => {
+                          const nextVal = !effectivePatchMode;
+                          setRulesFocusTip(
+                            nextVal
+                              ? '补丁模式：启用原版 825 只物种改版与 95 个招式调整（含冻伤与进化简化）'
+                              : '标准模式：恢复官方默认物种属性、种族值、特性与招式'
+                          );
+                          onLaunchConfigChange({ ...launchConfig, patchMode: nextVal });
+                          if (onTogglePatchMode) {
+                            void onTogglePatchMode(nextVal);
+                          }
+                        }}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
+                          effectivePatchMode ? 'bg-[#7c3aed]' : 'bg-slate-400/50 dark:bg-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                            effectivePatchMode ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
                     {!labDexRulesUnlocked ? (
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 py-2 text-[11px]">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-                            <Lock className="h-3 w-3 shrink-0 text-[var(--wf-ink-muted)]" />
-                            <span className="truncate">突破等级上限 · 性格与努力值 · 裸包开局</span>
-                          </div>
-                          <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            博士实验室 · 高阶规则仪解锁
-                          </div>
-                        </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                          <Lock className="h-3 w-3 shrink-0" />
+                          <span className="truncate">高阶规则 · 博士实验室解锁</span>
+                        </span>
                         <button
                           type="button"
                           onClick={() => {
@@ -4976,7 +5109,7 @@ function AdventureScreen({
                         </button>
                       </div>
                     ) : (
-                      <div className="divide-y divide-[var(--wf-border-card)] rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5">
+                      <div className="divide-y divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)]">
                         {([
                           {
                             id: 'overLevel',
@@ -5188,12 +5321,12 @@ function AdventureScreen({
                           })}
                         </div>
                         {unlockedGimmicks.length > 0 && (
-                          <div className="flex min-h-9 items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 py-1">
-                            <div>
-                              <div className="text-[11px] font-black text-[var(--wf-ink)]">敌方机制解放</div>
-                              <div className="font-pixel-num text-[10px] font-bold text-[#d97706]">
-                                强敌与馆主启用 · 赏金/建材 +30%
-                              </div>
+                          <div className="flex min-h-9 items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] font-black text-[var(--wf-ink)]">敌方机制解放</span>
+                              <span className="font-pixel-num rounded-full bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
+                                赏金/建材 +30%
+                              </span>
                             </div>
                             <button
                               type="button"
@@ -5201,10 +5334,15 @@ function AdventureScreen({
                               aria-checked={Boolean(launchConfig.enemyGimmicksEnabled)}
                               aria-label="敌方机制解放"
                               onClick={() => {
-                                setRulesFocusTip(null);
+                                const nextOn = !launchConfig.enemyGimmicksEnabled;
+                                setRulesFocusTip(
+                                  nextOn
+                                    ? '敌方机制解放：强敌与馆主启用特殊机制，赏金与建材 +30%'
+                                    : null
+                                );
                                 onLaunchConfigChange({
                                   ...launchConfig,
-                                  enemyGimmicksEnabled: !launchConfig.enemyGimmicksEnabled,
+                                  enemyGimmicksEnabled: nextOn,
                                 });
                               }}
                               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
@@ -5218,11 +5356,6 @@ function AdventureScreen({
                               />
                             </button>
                           </div>
-                        )}
-                        {activeGimmicks.length > 0 && (
-                          <p className="text-[10px] font-bold text-[#d97706]">
-                            4 大机制共存、单只不叠加，各 1 点充能，击败劲敌掉「星愿充能核」充能
-                          </p>
                         )}
                       </div>
                     ) : (
@@ -5425,50 +5558,54 @@ function AdventureScreen({
 
         {/* First-time Prof Lab Initial Partner Adoption (empty PC Box only) */}
         {firstAdoptOpen && needsFirstAdopt && (
-          <InitialStarterModal
-            pokedexVariant={effectiveGen.pokedexVariantKey}
-            profileId={profile?.id}
-            mode="initial_adopt"
-            onClose={() => setFirstAdoptOpen(false)}
-            onClaim={async (choice: StarterBlindBoxOption) => {
-              const activeProfile = profile ?? (await ensureProfile());
-              if (!activeProfile) return;
-              const res = await apiFetch(`/api/profile/${activeProfile.id}/claim-starter`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ speciesId: choice.speciesId, shiny: choice.shiny }),
-              });
-              if (res.ok) {
-                const data = (await res.json()) as { profile: PlayerProfile };
-                onProfileUpdated(data.profile);
-                setStarterId(choice.speciesId);
-              } else {
-                const err = (await res.json().catch(() => null)) as { error?: string } | null;
-                setLaunchError(err?.error ?? '领养首位搭档失败');
-              }
-              setFirstAdoptOpen(false);
-            }}
-          />
+          <Suspense fallback={null}>
+            <InitialStarterModal
+              pokedexVariant={effectiveGen.pokedexVariantKey}
+              profileId={profile?.id}
+              mode="initial_adopt"
+              onClose={() => setFirstAdoptOpen(false)}
+              onClaim={async (choice: StarterBlindBoxOption) => {
+                const activeProfile = profile ?? (await ensureProfile());
+                if (!activeProfile) return;
+                const res = await apiFetch(`/api/profile/${activeProfile.id}/claim-starter`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ speciesId: choice.speciesId, shiny: choice.shiny }),
+                });
+                if (res.ok) {
+                  const data = (await res.json()) as { profile: PlayerProfile };
+                  onProfileUpdated(data.profile);
+                  setStarterId(choice.speciesId);
+                } else {
+                  const err = (await res.json().catch(() => null)) as { error?: string } | null;
+                  setLaunchError(err?.error ?? '领养首位搭档失败');
+                }
+                setFirstAdoptOpen(false);
+              }}
+            />
+          </Suspense>
         )}
 
         {/* One-Shot 3-Ball Random Starter Preview: closing/Esc cancels cleanly without starting a run */}
         {embarkStep === 'pick_random' && selectedStarterMeta && (
-          <InitialStarterModal
-            pokedexVariant={effectiveGen.pokedexVariantKey}
-            profileId={profile?.id}
-            mode="embark_random"
-            cancelLabel="返回"
-            fallbackEmbarkLabel={`带「${selectedStarterMeta.zhName}」出发`}
-            onClose={() => {
-              setEmbarkStep(null);
-            }}
-            onFallbackEmbark={async () => {
-              await executeStartRun();
-            }}
-            onClaim={async (choice: StarterBlindBoxOption, unchosenIds: string[]) => {
-              await executeStartRun({ choice, unchosenIds });
-            }}
-          />
+          <Suspense fallback={null}>
+            <InitialStarterModal
+              pokedexVariant={effectiveGen.pokedexVariantKey}
+              profileId={profile?.id}
+              mode="embark_random"
+              cancelLabel="返回"
+              fallbackEmbarkLabel={`带「${selectedStarterMeta.zhName}」出发`}
+              onClose={() => {
+                setEmbarkStep(null);
+              }}
+              onFallbackEmbark={async () => {
+                await executeStartRun();
+              }}
+              onClaim={async (choice: StarterBlindBoxOption, unchosenIds: string[]) => {
+                await executeStartRun({ choice, unchosenIds });
+              }}
+            />
+          </Suspense>
         )}
       </div>
     );

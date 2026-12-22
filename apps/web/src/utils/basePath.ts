@@ -66,10 +66,14 @@ function isApiPath(pathname: string): boolean {
 function attachProfileAuthHeader(init?: RequestInit, fallbackHeaders?: HeadersInit): RequestInit | undefined {
   try {
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('rogue_profile_token') : null;
-    if (!token) return init;
+    const profileId = typeof localStorage !== 'undefined' ? localStorage.getItem('rogue_profile_id') : null;
+    if (!token && !profileId) return init;
     const headers = new Headers(init?.headers ?? fallbackHeaders);
-    if (!headers.has('X-Profile-Token')) {
+    if (token && !headers.has('X-Profile-Token')) {
       headers.set('X-Profile-Token', token);
+    }
+    if (profileId && !headers.has('X-Profile-Id')) {
+      headers.set('X-Profile-Id', profileId);
     }
     return { ...init, headers };
   } catch {

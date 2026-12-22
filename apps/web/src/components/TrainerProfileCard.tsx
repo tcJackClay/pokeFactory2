@@ -27,7 +27,7 @@ import { PokemonSprite } from './PokemonSprite';
 import { ProfileCopyButton, ProfileCopyNote, type useProfileCopy } from './ProfileCopy';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
-import { WfModal } from './WfUi';
+import { WfModal, WfSearchInput } from './WfUi';
 
 interface TrainerProfileCardProps {
   profile: PlayerProfile;
@@ -64,6 +64,8 @@ export function TrainerProfileCard({
 }: TrainerProfileCardProps) {
   const [flipped, setFlipped] = useState(false);
   const [partnerModalOpen, setPartnerModalOpen] = useState(false);
+  const [partnerQuery, setPartnerQuery] = useState('');
+  const [partnerLimit, setPartnerLimit] = useState(60);
 
   const equippedCard = getCharacterCardById(profile.equippedCardId ?? 'brendan');
   const equippedLook = getTrainerLookById(profile.equippedLookId);
@@ -100,6 +102,19 @@ export function TrainerProfileCard({
     if (mons[0]) return { speciesId: mons[0].speciesId, shiny: Boolean(mons[0].shiny), uniqueRarity: mons[0].uniqueMeta?.rarity };
     return null;
   }, [profile]);
+
+  const filteredPartnerMons = useMemo(() => {
+    const mons = profile.safariMons ?? [];
+    const kw = partnerQuery.trim().toLowerCase();
+    if (!kw) return mons;
+    const numericKw = kw.replace(/^#/, '');
+    return mons.filter((mon) => {
+      const zh = getSpeciesZh(mon.speciesId, mon.speciesId).toLowerCase();
+      if (zh.includes(kw) || mon.speciesId.toLowerCase().includes(kw)) return true;
+      const num = getDexSpeciesById(mon.speciesId)?.num;
+      return Boolean(num && String(num).includes(numericKw));
+    });
+  }, [profile.safariMons, partnerQuery]);
 
   const bestStreakMax = Math.max(
     0,
@@ -190,8 +205,12 @@ export function TrainerProfileCard({
               <button
                 type="button"
                 disabled={busyPartner || (profile.safariMons?.length ?? 0) === 0}
-                onClick={() => setPartnerModalOpen(true)}
-                className="group relative flex shrink-0 flex-col items-center focus:outline-none disabled:cursor-default"
+                onClick={() => {
+                  setPartnerQuery('');
+                  setPartnerLimit(60);
+                  setPartnerModalOpen(true);
+                }}
+                className="group relative flex shrink-0 flex-col items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/50 disabled:cursor-default"
                 title="更换名片搭档"
               >
                 <div className="relative flex h-16 w-16 items-end justify-center">
@@ -314,7 +333,7 @@ export function TrainerProfileCard({
               </div>
               <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                 <div
-                  className="h-full rounded-full bg-[linear-gradient(90deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] transition-all"
+                  className="h-full rounded-full bg-[linear-gradient(90deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] transition-[width] duration-300"
                   style={{ width: `${Math.max(rankInfo.progressPct, rankInfo.totalExp > 0 ? 3 : 0)}%` }}
                 />
               </div>
@@ -401,8 +420,20 @@ export function TrainerProfileCard({
           title="选择名片搭档"
         >
           <div className="space-y-2.5">
+            <WfSearchInput
+              value={partnerQuery}
+              onChange={(v) => {
+                setPartnerQuery(v);
+                setPartnerLimit(60);
+              }}
+              placeholder="搜索宝可梦名称或编号…"
+            />
             <div className="flex items-center justify-between text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-              <span>共 {(profile.safariMons ?? []).length} 只</span>
+              <span>
+                {partnerQuery.trim()
+                  ? `匹配 ${filteredPartnerMons.length} / ${(profile.safariMons ?? []).length} 只`
+                  : `共 ${(profile.safariMons ?? []).length} 只`}
+              </span>
               {profile.cardPartnerUid && (
                 <button
                   type="button"
@@ -418,7 +449,7 @@ export function TrainerProfileCard({
               )}
             </div>
             <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pr-0.5">
-              {(profile.safariMons ?? []).slice(0, 120).map((mon) => {
+              {filteredPartnerMons.slice(0, partnerLimit).map((mon) => {
                 const selected = profile.cardPartnerUid === mon.uid;
                 return (
                   <button
@@ -450,6 +481,15 @@ export function TrainerProfileCard({
                 );
               })}
             </div>
+            {filteredPartnerMons.length > partnerLimit && (
+              <button
+                type="button"
+                onClick={() => setPartnerLimit((n) => n + 60)}
+                className="wf-btn wf-btn-slate h-8 w-full !rounded-lg text-[11px]"
+              >
+                显示更多（剩余 {filteredPartnerMons.length - partnerLimit} 只）
+              </button>
+            )}
           </div>
         </WfModal>
       )}

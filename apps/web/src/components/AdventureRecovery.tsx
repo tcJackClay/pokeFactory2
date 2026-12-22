@@ -1,4 +1,4 @@
-import { Component, lazy, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { Component, lazy, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { actions } from '../utils/actionClient';
 import { progressUi } from '../data/uiStrings';
 
@@ -61,7 +61,8 @@ export class AdventureRecovery extends Component<BoundaryProps, BoundaryState> {
     return { failure: error instanceof AdventureLoadError ? 'resource' : 'render' };
   }
 
-  componentDidCatch() {
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[AdventureRecovery]', error, info.componentStack);
     this.props.onTopBarStatusChange?.('自由冒险', 0);
   }
 

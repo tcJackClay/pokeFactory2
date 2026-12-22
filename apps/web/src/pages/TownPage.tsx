@@ -105,6 +105,7 @@ interface TownPageProps {
   onGoPcBox: () => void;
   onGoAdventure?: () => void;
   onGoSafari?: () => void;
+  onGoPokedexExotic?: () => void;
 }
 
 interface UpgradeBranchGroup {
@@ -140,6 +141,7 @@ export function TownPage({
   onGoPcBox,
   onGoAdventure,
   onGoSafari,
+  onGoPokedexExotic,
 }: TownPageProps) {
   const cardContainerRefs = useRef<Partial<Record<TownDistrictId, HTMLDivElement | null>>>({});
   const stageRef = useRef<HTMLElement | null>(null);
@@ -148,6 +150,7 @@ export function TownPage({
   const [isNight, setIsNight] = useState(false);
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
   const [styleError, setStyleError] = useState<string | null>(null);
+  const [confirmStyleId, setConfirmStyleId] = useState<TownStyleId | null>(null);
   const [townNotice, setTownNotice] = useState<string | null>(null);
   const [quoteIdx, setQuoteIdx] = useState(0);
   const [stateFilter, setStateFilter] = useState<StateFilter>('ALL');
@@ -719,7 +722,7 @@ export function TownPage({
           <button
             type="button"
             onClick={onGoAdventure}
-            className="shrink-0 font-black text-[#0284c7]"
+            className="shrink-0 font-black text-[#0369a1] dark:text-sky-300"
           >
             冒险配置 →
           </button>
@@ -1089,6 +1092,7 @@ export function TownPage({
                       <TownUniqueLabPanel
                         profile={profile}
                         onProfileUpdated={onProfileUpdated}
+                        onOpenExoticDex={onGoPokedexExotic}
                       />
                     ) : (
                       <>
@@ -1166,7 +1170,7 @@ export function TownPage({
   return (
     <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       {/* 1. Living Town Stage */}
-      <section ref={stageRef} className="wf-panel relative scroll-mt-2 overflow-hidden border-2 border-white">
+      <section ref={stageRef} className="wf-panel relative scroll-mt-2 overflow-hidden">
         <div
           className="relative overflow-hidden transition-[background] duration-500"
           style={{
@@ -1216,6 +1220,7 @@ export function TownPage({
                   disabled={Boolean(busyKey)}
                   onClick={() => {
                     setStyleError(null);
+                    setConfirmStyleId(null);
                     setStylePickerOpen((v) => !v);
                   }}
                   className="wf-btn wf-btn-slate gap-1 !rounded-lg px-2 py-1 text-[10px]"
@@ -1283,7 +1288,7 @@ export function TownPage({
                   '城镇'
                 )}
                 {doublesUnlocked && partnerMonInfo && (
-                  <span className="ml-1 hidden text-[9.5px] font-bold text-[var(--wf-ink-muted)] sm:inline">
+                  <span className="ml-1 max-w-[76px] truncate text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                     +{partnerMonInfo.zhName}
                   </span>
                 )}
@@ -1302,6 +1307,7 @@ export function TownPage({
                 type="button"
                 onClick={() => {
                   setStyleError(null);
+                  setConfirmStyleId(null);
                   setStylePickerOpen(false);
                 }}
                 className="text-[var(--wf-ink-muted)]"
@@ -1324,25 +1330,36 @@ export function TownPage({
                 const owned = st.price === 0 || unlockedStyleSet.has(st.id);
                 const equipped = activeStyleId === st.id;
                 const canBuy = !owned && money >= st.price;
+                const isConfirming = !owned && confirmStyleId === st.id;
                 return (
                   <button
                     key={st.id}
                     type="button"
                     disabled={Boolean(busyKey) || equipped || (!owned && !canBuy)}
-                    onClick={() => handleSelectOrUnlockStyle(st.id)}
-                    className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
+                    onClick={() => {
+                      if (!owned && !isConfirming) {
+                        setConfirmStyleId(st.id);
+                        return;
+                      }
+                      setConfirmStyleId(null);
+                      void handleSelectOrUnlockStyle(st.id);
+                    }}
+                    className={`wf-btn h-8 !rounded-lg px-2.5 text-[10.5px] ${
                       equipped
                         ? 'wf-btn-cyan'
-                        : owned
-                          ? 'wf-btn-slate'
-                          : canBuy
-                            ? 'wf-btn-gold'
-                            : 'wf-btn-slate opacity-60'
+                        : isConfirming
+                          ? 'wf-btn-danger'
+                          : owned
+                            ? 'wf-btn-slate'
+                            : canBuy
+                              ? 'wf-btn-gold'
+                              : 'wf-btn-slate opacity-60'
                     } ${highlightStyleId === st.id ? 'animate-pulse ring-2 ring-[#f59e0b]' : ''}`}
                   >
-                    {!owned && <Lock className="mr-0.5 h-2.5 w-2.5" />}
-                    {st.nameZh}
-                    {!owned ? ` ₽${(st.price / 1000).toFixed(0)}k` : ''}
+                    {!owned && !isConfirming && <Lock className="mr-0.5 h-2.5 w-2.5" />}
+                    {isConfirming
+                      ? `确认解锁 ${st.nameZh} ₽${(st.price / 1000).toFixed(0)}k`
+                      : `${st.nameZh}${!owned ? ` ₽${(st.price / 1000).toFixed(0)}k` : ''}`}
                   </button>
                 );
               })}

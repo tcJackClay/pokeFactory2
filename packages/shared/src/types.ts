@@ -558,6 +558,8 @@ export interface PlayerProfile {
   hallOfFameCount: number;
   unlockedCardIds: string[];
   equippedCardId: string;
+  /** Optional Emerald Rogue Revised / Patch Mode toggle (default false = authentic mainline rules). */
+  patchMode?: boolean;
   bestPartySpeciesIds: string[];
   createdAt: string;
   updatedAt: string;

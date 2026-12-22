@@ -1,3 +1,4 @@
+export * from './balancePatch.js';
 export * from './dexLookup.js';
 export * from './monFactory.js';
 export * from './capture.js';

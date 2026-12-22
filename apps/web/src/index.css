@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @source "../../../packages/rogue-core/src/trainerRank.ts";
+@source "../../../packages/rogue-core/src/cosmetics.ts";
 @import "./styles/skins.css";
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
@@ -185,16 +186,16 @@
     box-shadow: 0 2px 0 color-mix(in srgb, var(--skin-accent) 45%, transparent);
   }
 
-  /* Mint-Teal Header Ribbon */
+  /* Theme-Synced Header Ribbon */
   .wf-banner {
     position: relative;
     overflow: hidden;
     border-radius: 0.9rem;
     border: 2px solid #ffffff;
-    background: linear-gradient(135deg, #27d3c2 0%, #15a69a 100%);
+    background: linear-gradient(135deg, var(--skin-btn-from, #3adcc9) 0%, var(--skin-btn-to, #17b2a3) 100%);
     color: #ffffff;
     box-shadow:
-      0 3px 0 rgba(20, 130, 120, 0.35),
+      0 3px 0 var(--skin-btn-shadow, rgba(20, 130, 120, 0.35)),
       0 6px 16px rgba(36, 52, 71, 0.14);
   }
 
@@ -294,6 +295,14 @@
   .wf-tap-target {
     min-height: var(--wf-tap-min);
     min-width: var(--wf-tap-min);
+  }
+
+  /* Safari Zone Lawn Surface (daylight meadow -> moonlit dark meadow) */
+  .wf-safari-grass {
+    background: radial-gradient(circle at 50% 30%, #7ad899 0%, #52b878 65%, #3b915f 100%);
+  }
+  :root[data-theme="dark"] .wf-safari-grass {
+    background: radial-gradient(circle at 50% 30%, #1e4d38 0%, #143627 65%, #0c2219 100%);
   }
 
   /* Primary Warm Orange/Amber CTA */
@@ -1112,7 +1121,7 @@ body,
 
 .pokedex-cell {
   content-visibility: auto;
-  contain-intrinsic-size: 56px 56px;
+  contain-intrinsic-size: 70px 80px;
 }
 
 dialog.wf-native-dialog {

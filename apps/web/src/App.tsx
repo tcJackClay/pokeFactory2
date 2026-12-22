@@ -94,6 +94,7 @@ const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
   overLevel: false,
   evGain: true,
   releaseOnFaint: false,
+  patchMode: false,
   seed: '',
 };
 
@@ -120,6 +121,7 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsPageTab | null>(null);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
+  const [, setSystemThemeTick] = useState(0);
   const [launchConfig, setLaunchConfig] = useState<RunLaunchConfig>(() => loadLaunchConfig());
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
   const [topBarBalls, setTopBarBalls] = useState<number>(0);
@@ -128,13 +130,17 @@ export default function App() {
   const [unreadChangelog, setUnreadChangelog] = useState<boolean>(() => hasUnreadChangelog());
   const [townFocusDistrict, setTownFocusDistrict] = useState<{ id: TownDistrictId; nonce: number } | null>(null);
   const [townFocusStyle, setTownFocusStyle] = useState<{ id: TownStyleId; nonce: number } | null>(null);
+  const [pokedexFocus, setPokedexFocus] = useState<{ mode: 'national' | 'exotic'; nonce: number } | null>(null);
   const [lockedNavNotice, setLockedNavNotice] = useState<string | null>(null);
 
   useEffect(() => {
     applyThemePreference(themePref, false);
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
     const onMqChange = () => {
-      if (themePref === 'system') applyThemePreference('system', false);
+      if (themePref === 'system') {
+        applyThemePreference('system', false);
+        setSystemThemeTick((n) => n + 1);
+      }
     };
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'color-scheme') {
@@ -174,6 +180,51 @@ export default function App() {
   useEffect(() => {
     if (profile) applySkin(resolveActiveThemeId(profile));
   }, [profile?.equippedThemeId, profile?.townStyle, profile?.unlockedThemeIds, profile?.unlockedTownStyles, profile?.id]);
+
+  useEffect(() => {
+    if (!profile) return;
+    const profPatch = Boolean(profile.patchMode);
+    setLaunchConfig((prev) => {
+      if (Boolean(prev.patchMode) === profPatch) return prev;
+      const next = { ...prev, patchMode: profPatch };
+      try {
+        localStorage.setItem('rogue_launch_config', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, [profile?.id, profile?.patchMode]);
+
+  const handleTogglePatchMode = useCallback(
+    async (nextPatchMode: boolean): Promise<string | null> => {
+      const p = profile ?? (await ensureProfile());
+      if (!p) return '档案尚未就绪';
+      try {
+        const res = await apiFetch(`/api/profile/${p.id}/patch-mode`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ patchMode: nextPatchMode }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+        if (!res.ok || !data.profile) return data.error || '切换补丁模式失败';
+        updateProfile(data.profile);
+        setLaunchConfig((prev) => {
+          const next = { ...prev, patchMode: Boolean(data.profile?.patchMode) };
+          try {
+            localStorage.setItem('rogue_launch_config', JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+        return null;
+      } catch {
+        return '网络异常，切换补丁模式失败';
+      }
+    },
+    [profile, ensureProfile, updateProfile]
+  );
 
   const handleSelectSkin = useCallback(
     async (themeId: UiThemeId): Promise<string | null> => {
@@ -424,7 +475,12 @@ export default function App() {
               解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
             </NoticeBar>
           )}
-          <UpdateBanner onOpenChangelog={() => setSettingsTab('changelog')} />
+          <UpdateBanner
+            onOpenChangelog={() => {
+              setLeaderboardOpen(false);
+              setSettingsTab('changelog');
+            }}
+          />
         </div>
       </div>
 
@@ -441,6 +497,7 @@ export default function App() {
         onTopBarStatusChange={handleAdventureTopBarStatus}
         launchConfig={launchConfig}
         onLaunchConfigChange={handleLaunchConfigChange}
+        onTogglePatchMode={handleTogglePatchMode}
         onGoTown={handleGoTown}
         onGoCharacterCards={handleGoCharacterCards}
       />
@@ -454,12 +511,13 @@ export default function App() {
             onSelectTheme={handleSelectTheme}
             profile={profile}
             onSelectSkin={handleSelectSkin}
+            onTogglePatchMode={handleTogglePatchMode}
             onGoTownStyle={handleGoTownStyle}
             hasUnreadChangelog={unreadChangelog}
             onChangelogSeen={() => setUnreadChangelog(false)}
             prepareReset={session.prepareReset}
             resetAwaitingWrite={session.resetAwaitingWrite}
-            onGoProfile={() => handleSelectTab('profile')}
+            onGoProfile={handleGoBackup}
             onBack={() => setSettingsTab(null)}
           />
         )}
@@ -477,6 +535,12 @@ export default function App() {
             onGoPcBox={() => handleSelectTab('pc')}
             onGoAdventure={() => handleSelectTab('adventure')}
             onGoSafari={() => handleSelectTab('safari')}
+            onGoPokedexExotic={() => {
+              setSettingsTab(null);
+              setLeaderboardOpen(false);
+              setPokedexFocus({ mode: 'exotic', nonce: Date.now() });
+              setActiveTab('pokedex');
+            }}
           />
         )}
         {!settingsTab && !leaderboardOpen && activeTab === 'safari' && (
@@ -497,7 +561,9 @@ export default function App() {
             onGoTown={() => handleSelectTab('town')}
           />
         )}
-        {!settingsTab && !leaderboardOpen && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
+        {!settingsTab && !leaderboardOpen && activeTab === 'pokedex' && (
+          <PokedexSpritePage profile={profile} focusMode={pokedexFocus} />
+        )}
         {!settingsTab && !leaderboardOpen && activeTab === 'achievements' && (
           <AchievementsPage profile={profile} onProfileUpdated={updateProfile} />
         )}

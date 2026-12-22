@@ -139,7 +139,10 @@ export function HideoutRaidView({
           trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-hideout-grunt`,
           battleRole: 'OTHER',
+          aiConfig: getCachedAiConfig(),
+          aiProfileId: run.profileId,
           expAll: run.configLab?.expAll ?? true,
+          patchMode: Boolean(run.patchMode),
         }}
         onFinish={async (result) => {
           setStepError(null);
@@ -202,6 +205,7 @@ export function HideoutRaidView({
           isKeyBattle: true,
           battleRole: raidData.isLeaderHideout ? 'TEAM_BOSS' : 'OTHER',
           isTeamAdmin: !raidData.isLeaderHideout,
+          patchMode: Boolean(run.patchMode),
           aiConfig: getCachedAiConfig(),
           aiProfileId: run.profileId,
           playerHabitPrior,
@@ -240,7 +244,7 @@ export function HideoutRaidView({
           terrain={raidData.boss.initialTerrain}
         >
           <div className="relative z-20 flex items-center justify-between gap-1.5 px-2.5 pt-2">
-            <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-md border border-rose-400/45 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-black text-rose-200 shadow">
+            <span className="inline-flex h-6 min-w-0 items-center gap-1 truncate rounded-md border border-rose-400/45 bg-slate-950/75 px-2 text-[10.5px] font-black text-rose-200 shadow">
               <Skull className="h-3 w-3 shrink-0 text-rose-400" />
               <span className="truncate">
                 {raidData.teamNameZh}{raidData.isLeaderHideout ? '总坛' : '前哨据点'}
@@ -275,8 +279,15 @@ export function HideoutRaidView({
                 variant="trainer"
                 className="h-16 w-16 drop-shadow-[0_8px_12px_rgba(0,0,0,0.65)]"
               />
-              <span className="mt-1 rounded-full border border-white/25 bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-slate-100">
-                {gruntDefeated ? '✓ 前哨' : '1. 前哨'}
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-slate-100">
+                {gruntDefeated ? (
+                  <>
+                    <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
+                    <span>前哨</span>
+                  </>
+                ) : (
+                  '1. 前哨'
+                )}
               </span>
             </button>
 
@@ -306,7 +317,7 @@ export function HideoutRaidView({
           header={
             <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
               <span className="shrink-0 text-[var(--ui-text)]">据点情报</span>
-              <span className="truncate text-[10.5px] font-black text-[#0f9d8e]">
+              <span className="truncate text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
                 {raidData.clearRewardZh ?? '精选携带物'} · {raidData.healNoteZh ?? '通关回复'}
               </span>
             </div>

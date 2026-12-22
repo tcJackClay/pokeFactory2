@@ -184,7 +184,7 @@ export function ProfileResetButton({ prepareReset, saveIssued = false, className
         }}>
         {title}
       </button>
-      {warning && <p role="alert" className="w-full text-sm font-bold">{warning}</p>}
+      {warning && <p role="alert" className="w-full text-sm font-bold text-[#be123c] dark:text-[#fda4af]">{warning}</p>}
       {review && createPortal(
         <dialog ref={dialog} aria-modal="true" aria-labelledby={id} aria-describedby={id + '-hint'}
           className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none flex-col items-center overflow-hidden border-0 bg-transparent px-3 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] text-[var(--wf-ink)] backdrop:bg-slate-950/60 open:flex"

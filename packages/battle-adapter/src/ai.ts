@@ -1,6 +1,7 @@
 import { Dex } from '@pkmn/dex';
 import { Battle, type Pokemon as SimPokemon } from '@pkmn/sim';
 import type { BattleGimmickId, BattleKind, DifficultyPreset } from '@rogue/shared';
+import { getAbilityBalancePatch } from './balancePatch.js';
 import { cloneBattleWithHooks, type RogueBattleHookConfig } from './battleHooks.js';
 import { isMegaSpecies, isPrimalSpecies } from './dexLookup.js';
 
@@ -329,6 +330,9 @@ export function getEffectiveStat(
     if (ab === 'hugepower' || ab === 'purepower') val *= 2.0;
     if (ab === 'hustle' || ab === 'gorillatactics') val *= 1.5;
     if (ab === 'guts' && mon.status) val *= 1.5;
+    if (ab === 'toxicboost' && (mon.status === 'psn' || mon.status === 'tox')) {
+      val *= getAbilityBalancePatch('toxicboost')?.physicalPoisonPowerMultiplier ?? 1.5;
+    }
     if (item === 'choiceband') val *= 1.5;
     if (item === 'thickclub' && (effectiveSpecies.id === 'marowak' || effectiveSpecies.id === 'marowakalola' || effectiveSpecies.id === 'cubone')) val *= 2.0;
     if (item === 'lightball' && effectiveSpecies.id === 'pikachu') val *= 2.0;

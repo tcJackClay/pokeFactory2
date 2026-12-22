@@ -37,6 +37,7 @@ interface SettingsPageProps {
   onSelectTheme: (next: ThemePreference) => void;
   profile?: PlayerProfile | null;
   onSelectSkin?: (themeId: UiThemeId) => Promise<string | null>;
+  onTogglePatchMode?: (next: boolean) => Promise<string | null>;
   onGoTownStyle?: (styleId: TownStyleId) => void;
   hasUnreadChangelog: boolean;
   onChangelogSeen: () => void;
@@ -75,7 +76,9 @@ function SettingSwitch({
       aria-label={label}
       onClick={onToggle}
       className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-        checked ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
+        checked
+          ? 'bg-[color:var(--skin-accent)]'
+          : 'bg-[var(--wf-seg-bg)] ring-1 ring-inset ring-[var(--wf-seg-border)]'
       }`}
     >
       <span
@@ -114,6 +117,7 @@ export function SettingsPage({
   onSelectTheme,
   profile,
   onSelectSkin,
+  onTogglePatchMode,
   onGoTownStyle,
   hasUnreadChangelog,
   onChangelogSeen,
@@ -350,6 +354,20 @@ export function SettingsPage({
               />
             </div>
 
+            {/* Patch Mode Toggle */}
+            {onTogglePatchMode && (
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
+                <span className="text-xs font-black text-[var(--wf-ink)]">补丁模式</span>
+                <SettingSwitch
+                  checked={Boolean(profile?.patchMode)}
+                  label="补丁模式"
+                  onToggle={() => {
+                    void onTogglePatchMode(!profile?.patchMode);
+                  }}
+                />
+              </div>
+            )}
+
             {/* Battle Speed */}
             <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
               <span className="text-xs font-black text-[var(--wf-ink)]">战斗倍速</span>
@@ -438,16 +456,13 @@ export function SettingsPage({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                          <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                             {ch.badge}
                           </span>
                           <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                             {ch.title}
                           </span>
                         </div>
-                        <p className="mt-0.5 truncate text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                          {ch.summary}
-                        </p>
                       </div>
                       {expanded ? (
                         <ChevronUp className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />

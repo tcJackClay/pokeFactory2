@@ -260,6 +260,7 @@ const ITEM_SLUG_MAP: Record<string, string> = {
   metalcoat: 'metal-coat',
   fairyfeather: 'fairy-feather',
   // Berries
+  razzberry: 'razz-berry',
   sitrusberry: 'sitrus-berry',
   lumberry: 'lum-berry',
   chestoberry: 'chesto-berry',

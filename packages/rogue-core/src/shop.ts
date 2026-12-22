@@ -19,6 +19,7 @@ import {
   EVO_ITEMS_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
   HELD_ITEMS_CATALOG,
+  isPermanentRareHeldItem,
   MEGA_STONES_CATALOG,
   NATURE_MINTS_CATALOG,
   NON_BERRY_HELD_ITEMS,
@@ -106,7 +107,9 @@ export function createRunBagFromHubSnapshot(hubBag?: HubBagState, bagWipe = fals
   for (const [k, v] of Object.entries(hubBag.heldItems ?? {})) {
     const qty = Math.max(0, Math.floor(Number(v) || 0));
     if (qty > 0) {
-      bag.heldItems![k] = Math.min(99, (bag.heldItems![k] ?? 0) + qty);
+      bag.heldItems![k] = isPermanentRareHeldItem(k)
+        ? 1
+        : Math.min(99, (bag.heldItems![k] ?? 0) + qty);
     }
   }
   for (const mvId of hubBag.tms ?? []) {
@@ -621,8 +624,28 @@ export interface HubMartEntry {
   descZh: string;
   price: number;
   ownedQty: number;
+  maxOwned?: number;
   reusable?: boolean;
   questUnlocked?: boolean;
+}
+
+/**
+ * Checks whether a profile already owns a one-time permanent rare held item
+ * (either stored in Hub Bag or equipped on any PC Box partner for backward compatibility).
+ */
+export function hasOwnedPermanentRareHeldItem(
+  profile: Pick<PlayerProfile, 'hubBag' | 'safariMons'>,
+  itemId: string
+): boolean {
+  const key = itemId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!key || !isPermanentRareHeldItem(key)) return false;
+  if ((profile.hubBag?.heldItems?.[key] ?? 0) > 0) return true;
+  for (const mon of profile.safariMons ?? []) {
+    if (!mon.item) continue;
+    const norm = mon.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (norm === key) return true;
+  }
+  return false;
 }
 
 export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
@@ -768,7 +791,7 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
     }
 
     // 6. Quest & Mastery Unlocked Rare Items (Mega Stones, Primal Orbs, Z-Crystals, Legend/Form Held Items!)
-    // Gated by town_marts_held (matching upgrade description) — 2× price, equippable on starters!
+    // Equipment items are buy-once permanent unlocks (reusable across all PC partners); consumables (Tera Shards, Max Mushrooms) stay multi-buy.
     if (hasHubUpgrade(upgrades, 'town_marts_held') && unlockedShop.size > 0) {
       for (const ms of MEGA_STONES_CATALOG) {
         if (!unlockedShop.has(ms.id)) continue;
@@ -780,7 +803,9 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
           nameZh: ms.nameZh,
           descZh: ms.descZh,
           price: priceOf(ms.price * 2),
-          ownedQty: hubBag?.heldItems?.[ms.id] ?? 0,
+          ownedQty: hasOwnedPermanentRareHeldItem(profile, ms.id) ? 1 : 0,
+          maxOwned: 1,
+          reusable: true,
           questUnlocked: true,
         });
       }
@@ -794,7 +819,9 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
           nameZh: zc.nameZh,
           descZh: zc.descZh,
           price: priceOf(zc.price * 2),
-          ownedQty: hubBag?.heldItems?.[zc.id] ?? 0,
+          ownedQty: hasOwnedPermanentRareHeldItem(profile, zc.id) ? 1 : 0,
+          maxOwned: 1,
+          reusable: true,
           questUnlocked: true,
         });
       }
@@ -808,7 +835,9 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
           nameZh: rf.nameZh,
           descZh: rf.descZh,
           price: priceOf(rf.price * 2),
-          ownedQty: hubBag?.heldItems?.[rf.id] ?? 0,
+          ownedQty: hasOwnedPermanentRareHeldItem(profile, rf.id) ? 1 : 0,
+          maxOwned: 1,
+          reusable: true,
           questUnlocked: true,
         });
       }

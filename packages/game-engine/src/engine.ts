@@ -49,12 +49,16 @@ import {
   getDexMoveSummary,
   getDexSpeciesById,
   getEffectiveLevelUpLearnset,
+  getEffectiveSpeciesAbilities,
+  getEffectiveSpeciesBaseStats,
   getEffectiveSpeciesBst,
+  getEffectiveSpeciesTypes,
   getEligibleEvolutionIds,
   getHubEvolutionOptions,
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
   getMonRelearnableMoves,
+  getPatchModeMove,
   getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
   getSpeciesSelfAndPrevoIds,
@@ -158,11 +162,13 @@ import {
   grantAchievementRewardsToProfile,
   hashSeed,
   hasHubUpgrade,
+  hasOwnedPermanentRareHeldItem,
   hasSafariRadar,
   HELD_ITEMS_CATALOG,
   HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
   isLeonDiscountEligibleItem,
+  isPermanentRareHeldItem,
   NON_BERRY_HELD_ITEMS,
   pickStageHeldItem,
   RESTSTOP_SHOP_ITEMS,
@@ -189,6 +195,8 @@ import {
   SUPPLY_EXCHANGE_GOLD_RATE,
   TERA_SHARDS_CATALOG,
   TITLES_CATALOG,
+  PERMANENT_TM_MOVE_IDS,
+  buildTutorExcludeSet,
   TM_CATALOG,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
@@ -314,6 +322,7 @@ import {
   createEphemeralSaveSigningSecret,
   PROFILE_ID_REGEX,
   sanitizeImportedProfile,
+  sanitizeImportedRun,
   SAVE_SCHEMA_VERSION,
   signSaveExportPayload,
   verifySaveExportSignature,
@@ -1049,9 +1058,10 @@ app.post<{
     const sanitized = sanitizeImportedProfile(incoming, { signed, safeProfileId });
     const saved = store.saveProfile(sanitized);
     const authToken = store.getOrCreateToken(saved.id);
-    // Only restore activeRun for HMAC-signed server exports (blocks forged Stage-13 activeRun injection)
-    if (signed && req.body.activeRun && typeof req.body.activeRun === 'object') {
-      store.saveRun({ ...req.body.activeRun, profileId: saved.id });
+    // Only restore activeRun for HMAC-signed server exports after structural validation
+    const safeRun = signed ? sanitizeImportedRun(req.body.activeRun, saved.id) : null;
+    if (safeRun) {
+      store.saveRun(safeRun);
     } else if (req.body.activeRun === null && existing && existing.id === saved.id) {
       store.clearRun(saved.id);
     }
@@ -1502,6 +1512,7 @@ app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } 
       shiny: verifiedShiny,
       minIv: 12,
       perfectIvCount: 1,
+      patchMode: Boolean(profile.patchMode),
     });
     applyLabIvGuarantee(starterMon, profile.hubUpgrades);
     const claimedRec = recordSafariIndividual(profile, starterMon).savedRecord;
@@ -1593,7 +1604,9 @@ protectedPost<{ Params: { id: string }; Body: { uid: string } }>(
       const meta = getHeldItemMeta(target.item);
       const key = meta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (key) {
-        hubBag.heldItems[key] = Math.min(99, (hubBag.heldItems[key] ?? 0) + 1);
+        hubBag.heldItems[key] = isPermanentRareHeldItem(key)
+          ? 1
+          : Math.min(99, (hubBag.heldItems[key] ?? 0) + 1);
       }
     }
 
@@ -1607,10 +1620,18 @@ protectedPost<{ Params: { id: string }; Body: { uid: string } }>(
       (profile.preferredStarterSpeciesId === target.speciesId &&
         !profile.safariMons.some((m) => m.speciesId === target.speciesId))
     ) {
+      const partnerUid = profile.preferredDaycarePartnerUid;
       const nextStarter =
-        profile.safariMons.find((m) => m.speciesId === target.speciesId) ?? profile.safariMons[0];
+        profile.safariMons.find((m) => m.speciesId === target.speciesId && m.uid !== partnerUid) ??
+        profile.safariMons.find((m) => m.uid !== partnerUid) ??
+        profile.safariMons.find((m) => m.speciesId === target.speciesId) ??
+        profile.safariMons[0];
       profile.preferredStarterSpeciesId = nextStarter?.speciesId;
       profile.preferredStarterUid = nextStarter?.uid;
+      if (nextStarter && partnerUid && nextStarter.uid === partnerUid) {
+        profile.preferredDaycarePartnerId = undefined;
+        profile.preferredDaycarePartnerUid = undefined;
+      }
     }
     if (
       profile.preferredDaycarePartnerUid === target.uid ||
@@ -1701,6 +1722,18 @@ app.post<{ Params: { id: string }; Body: { styleId: TownStyleId } }>(
     profile.equippedThemeId = styleDef.id;
     store.saveProfile(profile);
     return { ok: true, profile };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { patchMode: boolean } }>(
+  '/api/profile/:id/patch-mode',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const nextPatchMode = Boolean(req.body?.patchMode);
+    profile.patchMode = nextPatchMode;
+    store.saveProfile(profile);
+    return { ok: true, patchMode: nextPatchMode, profile };
   }
 );
 
@@ -1903,12 +1936,13 @@ protectedPost<{
         error: `该独特宝可梦拥有跨物种特异特性「${getAbilityZh(target.uniqueMeta.exoticAbility)}」，已锁定保护以防误洗`,
       });
     }
-    const hidden = dex.abilities?.['H'];
+    const effAbilities = getEffectiveSpeciesAbilities(target.speciesId, Boolean(profile.patchMode));
+    const hidden = effAbilities['H'];
     if (hidden && target.ability === hidden) {
       return reply.code(400).send({ error: '隐藏特性无法用特性胶囊切换，请使用特性膏药切回普通特性' });
     }
-    const a0 = dex.abilities?.['0'];
-    const a1 = dex.abilities?.['1'];
+    const a0 = effAbilities['0'];
+    const a1 = effAbilities['1'];
     if (!a0 || !a1 || a0 === a1) {
       return reply.code(400).send({ error: '该宝可梦没有其他可切换的普通特性' });
     }
@@ -1924,8 +1958,9 @@ protectedPost<{
         error: `该独特宝可梦拥有跨物种特异特性「${getAbilityZh(target.uniqueMeta.exoticAbility)}」，已锁定保护以防误洗`,
       });
     }
-    const hidden = dex.abilities?.['H'];
-    const a0 = dex.abilities?.['0'];
+    const effAbilities = getEffectiveSpeciesAbilities(target.speciesId, Boolean(profile.patchMode));
+    const hidden = effAbilities['H'];
+    const a0 = effAbilities['0'];
     if (!hidden) {
       return reply.code(400).send({ error: '该宝可梦没有隐藏特性（梦特）' });
     }
@@ -1952,7 +1987,8 @@ function buildLegalDojoMoves(
   ownedTmIds: string[] = [],
   startLevel = STARTER_MON_LEVEL,
   uniqueExoticMoveIds: string[] = [],
-  hubLevel = STARTER_MON_LEVEL
+  hubLevel = STARTER_MON_LEVEL,
+  patchMode = false
 ): Array<{
   id: string;
   nameZh: string;
@@ -1975,11 +2011,24 @@ function buildLegalDojoMoves(
     requiresDojo: boolean;
   }> = [];
 
+  const resolveDisplayMove = (id: string) => {
+    const m = getDexMoveSummary(id);
+    if (!m) return null;
+    const pm = patchMode ? getPatchModeMove(m.id, true) : undefined;
+    return {
+      id: m.id,
+      name: m.name,
+      type: pm?.t ?? m.type,
+      category: (pm?.cat ?? m.category) as 'Physical' | 'Special' | 'Status',
+      basePower: pm?.bp ?? m.basePower,
+    };
+  };
+
   // 0. Unique Lab Exotic Moves — ALWAYS free & permanently recallable!
   for (const rawId of uniqueExoticMoveIds) {
     const clean = rawId.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!clean || seen.has(clean)) continue;
-    const m = getDexMoveSummary(clean);
+    const m = resolveDisplayMove(clean);
     if (!m) continue;
     seen.add(m.id);
     out.push({
@@ -2000,8 +2049,8 @@ function buildLegalDojoMoves(
     for (const tm of TM_CATALOG) {
       if (!ownedSet.has(tm.moveId) && !ownedSet.has(`tm_${tm.moveId}`)) continue;
       if (seen.has(tm.moveId)) continue;
-      if (!canSpeciesLearnMove(speciesId, tm.moveId)) continue;
-      const m = getDexMoveSummary(tm.moveId);
+      if (!canSpeciesLearnMove(speciesId, tm.moveId, patchMode)) continue;
+      const m = resolveDisplayMove(tm.moveId);
       if (!m) continue;
       seen.add(m.id);
       out.push({
@@ -2023,9 +2072,9 @@ function buildLegalDojoMoves(
   const selfAndPrevo = getSpeciesSelfAndPrevoIds(speciesId);
   const learnsetSpeciesList = selfAndPrevo.length > 0 ? selfAndPrevo : [speciesId];
   for (const spId of learnsetSpeciesList) {
-    for (const [reqLvl, rawMoveId] of getEffectiveLevelUpLearnset(spId)) {
+    for (const [reqLvl, rawMoveId] of getEffectiveLevelUpLearnset(spId, patchMode)) {
       if (reqLvl > freeRelearnCap) continue;
-      const m = getDexMoveSummary(rawMoveId);
+      const m = resolveDisplayMove(rawMoveId);
       if (!m || seen.has(m.id)) continue;
       seen.add(m.id);
       out.push({
@@ -2041,10 +2090,11 @@ function buildLegalDojoMoves(
     }
   }
 
-  // 3. Authentic GBA Egg & Special Tutor Moves (src/party_menu.c:2024-2050, dynamic Rogue_CalculateMovePrice)
-  const sampleMon = createRogueMon({ speciesId, level: startLevel });
+  // 3. Authentic GBA Move Tutor (src/party_menu.c:2024-2050, dynamic Rogue_CalculateMovePrice)
+  // In Hub there are no dynamic TRs; only the fixed permanent TM_CATALOG is excluded (handled in steps 1 & 4).
+  const sampleMon = createRogueMon({ speciesId, level: startLevel, patchMode });
   sampleMon.moves = [];
-  for (const tm of getSpeciesTutorMoves(sampleMon)) {
+  for (const tm of getSpeciesTutorMoves(sampleMon, PERMANENT_TM_MOVE_IDS, patchMode)) {
     if (seen.has(tm.id)) continue;
     seen.add(tm.id);
     out.push({
@@ -2066,8 +2116,8 @@ function buildLegalDojoMoves(
     for (const tm of TM_CATALOG) {
       if (!hasTmsLv2 && tm.tier >= 3) continue;
       if (seen.has(tm.moveId)) continue;
-      if (!canSpeciesLearnMove(speciesId, tm.moveId)) continue;
-      const m = getDexMoveSummary(tm.moveId);
+      if (!canSpeciesLearnMove(speciesId, tm.moveId, patchMode)) continue;
+      const m = resolveDisplayMove(tm.moveId);
       if (!m) continue;
       seen.add(m.id);
       out.push({
@@ -2085,7 +2135,7 @@ function buildLegalDojoMoves(
 
   // Fallback for gimmick/single-move species (Ditto, Unown, Smeargle) so legalMoves is never empty
   if (out.length === 0) {
-    const fallbackBase = createRogueMon({ speciesId, level: startLevel });
+    const fallbackBase = createRogueMon({ speciesId, level: startLevel, patchMode });
     for (const mv of fallbackBase.moves) {
       if (seen.has(mv.id)) continue;
       seen.add(mv.id);
@@ -2130,28 +2180,29 @@ function calcPpUpTiersFromMaxPp(baseMax: number, currentMax: number): number {
 
 function applySavedMovePpUps(
   moves: RogueMonInstance['moves'],
-  movePpUps?: Record<string, number>
+  movePpUps?: Record<string, number>,
+  patchMode = false
 ): void {
   if (!movePpUps) return;
   for (const mv of moves) {
     const tiers = Math.max(0, Math.min(3, Math.floor(Number(movePpUps[mv.id] ?? 0))));
     if (tiers <= 0) continue;
-    const baseMax = makeMoveSlot(mv.id)?.maxPp ?? mv.maxPp;
+    const baseMax = makeMoveSlot(mv.id, patchMode)?.maxPp ?? mv.maxPp;
     const boosted = calcBoostedMaxPp(baseMax, tiers);
     mv.maxPp = Math.max(mv.maxPp, boosted);
     mv.pp = Math.max(mv.pp, mv.maxPp);
   }
 }
 
-function resolvePartnerCurrentMoves(target: SafariMonRecord, startLevel: number) {
-  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel });
+function resolvePartnerCurrentMoves(target: SafariMonRecord, startLevel: number, patchMode = false) {
+  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel, patchMode });
   const ids =
     target.customMoveIds && target.customMoveIds.length > 0
       ? target.customMoveIds.slice(0, 4)
       : baseMon.moves.map((m) => m.id).slice(0, 4);
   return ids.map((id) => {
     const summary = getDexMoveSummary(id);
-    const slot = makeMoveSlot(id);
+    const slot = makeMoveSlot(id, patchMode);
     const moveId = slot?.id ?? id;
     const basePp = slot?.maxPp ?? 15;
     const ppUps = Math.max(0, Math.min(3, Math.floor(Number(target.movePpUps?.[moveId] ?? 0))));
@@ -2160,9 +2211,9 @@ function resolvePartnerCurrentMoves(target: SafariMonRecord, startLevel: number)
     return {
       id: moveId,
       nameZh: getMoveZh(moveId, summary?.name ?? id),
-      type: summary?.type ?? slot?.type ?? 'Normal',
-      category: (summary?.category ?? slot?.category ?? 'Physical') as 'Physical' | 'Special' | 'Status',
-      power: summary?.basePower ?? slot?.basePower ?? 0,
+      type: slot?.type ?? summary?.type ?? 'Normal',
+      category: (slot?.category ?? summary?.category ?? 'Physical') as 'Physical' | 'Special' | 'Status',
+      power: slot?.basePower ?? summary?.basePower ?? 0,
       pp: maxPp,
       basePp,
       ppUps,
@@ -2180,19 +2231,21 @@ app.get<{ Params: { id: string; monUid: string } }>(
     if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
     const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
     const hubLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(target.hubLevel ?? STARTER_MON_LEVEL)));
+    const isPatch = Boolean(profile.patchMode);
     return {
       ok: true,
       hasDojo: hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner'),
       hubLevel,
       isCustomMoves: Boolean(target.customMoveIds && target.customMoveIds.length > 0),
-      currentMoves: resolvePartnerCurrentMoves(target, startLevel),
+      currentMoves: resolvePartnerCurrentMoves(target, startLevel, isPatch),
       moves: buildLegalDojoMoves(
         target.speciesId,
         profile.hubUpgrades,
         profile.hubBag?.tms,
         startLevel,
         target.uniqueMeta?.exoticMoveIds ?? [],
-        hubLevel
+        hubLevel,
+        isPatch
       ),
     };
   }
@@ -2209,7 +2262,8 @@ protectedPost<{
   const target = mons.find((m) => m.uid === monUid);
   if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
 
-  const slot = makeMoveSlot(moveId);
+  const isPatch = Boolean(profile.patchMode);
+  const slot = makeMoveSlot(moveId, isPatch);
   if (!slot) return reply.code(400).send({ error: '无效的招式' });
 
   const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
@@ -2220,7 +2274,8 @@ protectedPost<{
     profile.hubBag?.tms,
     startLevel,
     target.uniqueMeta?.exoticMoveIds ?? [],
-    hubLevel
+    hubLevel,
+    isPatch
   );
   const matchedMove = legalMoves.find((m) => m.id === slot.id);
   if (!matchedMove) {
@@ -2232,7 +2287,7 @@ protectedPost<{
   }
   const moveCost = matchedMove.price;
 
-  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel });
+  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel, patchMode: isPatch });
   const currentMoves =
     target.customMoveIds && target.customMoveIds.length > 0
       ? [...target.customMoveIds]
@@ -2262,7 +2317,7 @@ protectedPost<{
     ok: true,
     profile,
     updatedMon: target,
-    currentMoves: resolvePartnerCurrentMoves(target, startLevel),
+    currentMoves: resolvePartnerCurrentMoves(target, startLevel, isPatch),
     isCustomMoves: true,
     paid: moveCost,
   };
@@ -2278,8 +2333,9 @@ app.post<{
   const target = (profile.safariMons ?? []).find((m) => m.uid === monUid);
   if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
 
+  const isPatch = Boolean(profile.patchMode);
   const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
-  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel });
+  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel, patchMode: isPatch });
   const currentMoves =
     target.customMoveIds && target.customMoveIds.length > 0
       ? [...target.customMoveIds]
@@ -2318,7 +2374,7 @@ app.post<{
     ok: true,
     profile,
     updatedMon: target,
-    currentMoves: resolvePartnerCurrentMoves(target, startLevel),
+    currentMoves: resolvePartnerCurrentMoves(target, startLevel, isPatch),
     isCustomMoves: Boolean(target.customMoveIds && target.customMoveIds.length > 0),
   };
 });
@@ -2340,8 +2396,9 @@ app.post<{
     return reply.code(400).send({ error: '背包中没有 PP 提升剂，请先在城镇药店购买' });
   }
 
+  const isPatch = Boolean(profile.patchMode);
   const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
-  const currentMoves = resolvePartnerCurrentMoves(target, startLevel);
+  const currentMoves = resolvePartnerCurrentMoves(target, startLevel, isPatch);
   const matched = currentMoves.find((m) => m.id === moveId);
   if (!matched) {
     return reply.code(400).send({ error: '该宝可梦当前未携带此招式' });
@@ -2361,7 +2418,7 @@ app.post<{
   else delete hubBag.heals['pp-up'];
 
   store.saveProfile(profile);
-  const updatedMoves = resolvePartnerCurrentMoves(target, startLevel);
+  const updatedMoves = resolvePartnerCurrentMoves(target, startLevel, isPatch);
   return {
     ok: true,
     profile,
@@ -2401,9 +2458,13 @@ protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: numb
     if (entry.category === 'tm' && hubBag.tms.includes(entry.itemKey)) {
       return reply.code(400).send({ error: '已拥有该永久招式机（每局自动带入且无限使用）' });
     }
+    const isPermanentRare = entry.category === 'held_item' && isPermanentRareHeldItem(entry.itemKey);
+    if (isPermanentRare && hasOwnedPermanentRareHeldItem(profile, entry.itemKey)) {
+      return reply.code(400).send({ error: '已拥有该永久稀有道具（全搭档可自由装配，无需重复购买）' });
+    }
 
     const cap =
-      entry.category === 'tm'
+      entry.category === 'tm' || isPermanentRare
         ? 1
         : entry.category === 'coin_case'
           ? entry.itemKey === 'large'
@@ -2416,7 +2477,11 @@ protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: numb
         : entry.category === 'heal'
           ? (hubBag.heals[entry.itemKey as keyof typeof hubBag.heals] ?? 0)
           : entry.category === 'held_item'
-            ? (hubBag.heldItems[entry.itemKey] ?? 0)
+            ? isPermanentRare
+              ? hasOwnedPermanentRareHeldItem(profile, entry.itemKey)
+                ? 1
+                : 0
+              : (hubBag.heldItems[entry.itemKey] ?? 0)
             : entry.category === 'tm'
               ? hubBag.tms.includes(entry.itemKey)
                 ? 1
@@ -2432,7 +2497,7 @@ protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: numb
     }
 
     const requestedQty =
-      entry.category === 'tm' ? 1 : parseStrictPositiveInt(req.body?.quantity, 1, 20, 1);
+      entry.category === 'tm' || isPermanentRare ? 1 : parseStrictPositiveInt(req.body?.quantity, 1, 20, 1);
     if (requestedQty === null) {
       return reply.code(400).send({ error: '无效的购买数量' });
     }
@@ -2450,7 +2515,9 @@ protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: numb
       const k = entry.itemKey as keyof typeof hubBag.heals;
       hubBag.heals[k] = Math.min(99, (hubBag.heals[k] ?? 0) + qty);
     } else if (entry.category === 'held_item') {
-      hubBag.heldItems[entry.itemKey] = Math.min(99, (hubBag.heldItems[entry.itemKey] ?? 0) + qty);
+      hubBag.heldItems[entry.itemKey] = isPermanentRare
+        ? 1
+        : Math.min(99, (hubBag.heldItems[entry.itemKey] ?? 0) + qty);
     } else if (entry.category === 'tm') {
       if (!hubBag.tms.includes(entry.itemKey)) hubBag.tms.push(entry.itemKey);
     } else if (entry.category === 'evo_item') {
@@ -2500,11 +2567,18 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
         const prevMeta = getHeldItemMeta(target.item);
         const prevKey = prevMeta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
         if (prevKey) {
-          hubBag.heldItems[prevKey] = Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
+          hubBag.heldItems[prevKey] = isPermanentRareHeldItem(prevKey)
+            ? 1
+            : Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
         }
       }
       const transferredName = sourceMeta?.showdownName ?? sourceMon.item;
-      sourceMon.item = undefined;
+      if (sourceMeta && isPermanentRareHeldItem(sourceMeta.id)) {
+        // Permanent rare held items are reusable across all partners; keep on sourceMon and sync hubBag=1
+        hubBag.heldItems[sourceMeta.id] = 1;
+      } else {
+        sourceMon.item = undefined;
+      }
       target.item = transferredName;
       for (const m of [sourceMon, target]) {
         const prevSpeciesId = m.speciesId;
@@ -2526,13 +2600,20 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
 
     // Validate nextItemId before mutating target.item
     const nextMeta = nextItemId ? getHeldItemMeta(nextItemId) : null;
+    const nextIsPermanentRare = Boolean(nextMeta && isPermanentRareHeldItem(nextMeta.id));
     if (nextItemId) {
       const prevMeta = target.item ? getHeldItemMeta(target.item) : null;
       const alreadySame = prevMeta && nextMeta && prevMeta.id === nextMeta.id;
-      if (!nextMeta || (!alreadySame && (hubBag.heldItems[nextMeta.id] ?? 0) <= 0)) {
+      const hasItem = nextMeta
+        ? nextIsPermanentRare
+          ? hasOwnedPermanentRareHeldItem(profile, nextMeta.id)
+          : (hubBag.heldItems[nextMeta.id] ?? 0) > 0
+        : false;
+      if (!nextMeta || (!alreadySame && !hasItem)) {
         return reply.code(400).send({ error: '局外背包中没有该携带道具' });
       }
       if (alreadySame) {
+        if (nextIsPermanentRare) hubBag.heldItems[nextMeta.id] = 1;
         return { ok: true, profile, updatedMon: target };
       }
     }
@@ -2542,14 +2623,21 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
       const prevMeta = getHeldItemMeta(target.item);
       const prevKey = prevMeta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (prevKey) {
-        hubBag.heldItems[prevKey] = Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
+        hubBag.heldItems[prevKey] = isPermanentRareHeldItem(prevKey)
+          ? 1
+          : Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
       }
       target.item = undefined;
     }
 
     if (nextMeta) {
-      hubBag.heldItems[nextMeta.id] -= 1;
-      if (hubBag.heldItems[nextMeta.id] <= 0) delete hubBag.heldItems[nextMeta.id];
+      if (nextIsPermanentRare) {
+        // Permanent rare held items are never decremented from Hub Bag on equip
+        hubBag.heldItems[nextMeta.id] = 1;
+      } else {
+        hubBag.heldItems[nextMeta.id] -= 1;
+        if (hubBag.heldItems[nextMeta.id] <= 0) delete hubBag.heldItems[nextMeta.id];
+      }
       target.item = nextMeta.showdownName;
     }
 
@@ -2693,12 +2781,14 @@ protectedPost<{ Params: { id: string }; Body: { monUid: string; formItemId: stri
       return reply.code(400).send({ error: `${getSpeciesZh(target.speciesId, target.name)} 当前已处于目标形态` });
     }
 
+    const isPatch = Boolean(profile.patchMode);
     const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
     const tempMon = createRogueMon({
       speciesId: target.speciesId,
       level: startLevel,
       nature: target.nature,
       customMoves: target.customMoveIds,
+      patchMode: isPatch,
     });
     tempMon.ability = target.ability;
     if (target.uniqueMeta) {
@@ -2883,18 +2973,20 @@ app.post<{
     return reply.code(400).send({ error: '请选择进化目标形态' });
   }
 
+  const isPatch = Boolean(profile.patchMode);
   const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
   const hubLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(target.hubLevel ?? STARTER_MON_LEVEL)));
   const currentMoveIds =
     target.customMoveIds && target.customMoveIds.length > 0
       ? target.customMoveIds
-      : createRogueMon({ speciesId: target.speciesId, level: startLevel }).moves.map((m) => m.id);
+      : createRogueMon({ speciesId: target.speciesId, level: startLevel, patchMode: isPatch }).moves.map((m) => m.id);
 
   const tempMon = createRogueMon({
     speciesId: target.speciesId,
     level: hubLevel,
     nature: target.nature,
     customMoves: currentMoveIds,
+    patchMode: isPatch,
   });
   tempMon.ivs = { ...target.ivs };
   tempMon.ability = target.uniqueMeta?.exoticAbility || target.ability;
@@ -2911,6 +3003,7 @@ app.post<{
   const options = getHubEvolutionOptions(target.speciesId, hubLevel, {
     mon: tempMon,
     evoItemBag: hubBag.evoItems,
+    patchMode: isPatch,
   });
   const normTarget = targetSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
   const matched = evoItemKey
@@ -2928,7 +3021,7 @@ app.post<{
       const meta = getEvoItemMeta(reqKey);
       return reply.code(400).send({ error: `局外背包缺少「${meta?.nameZh ?? reqKey}」` });
     }
-    if (!evolveRogueMon(tempMon, matched.targetSpeciesId, true, reqKey)) {
+    if (!evolveRogueMon(tempMon, matched.targetSpeciesId, true, reqKey, isPatch)) {
       return reply.code(400).send({ error: '进化道具条件不满足' });
     }
     hubBag.evoItems[reqKey] = Math.max(0, owned - 1);
@@ -2943,7 +3036,7 @@ app.post<{
       }
       return reply.code(400).send({ error: `需局外等级达到 Lv.${matched.reqLevel ?? 20} 后才可进化` });
     }
-    if (!evolveRogueMon(tempMon, matched.targetSpeciesId, false)) {
+    if (!evolveRogueMon(tempMon, matched.targetSpeciesId, false, undefined, isPatch)) {
       return reply.code(400).send({ error: '当前未满足进化条件' });
     }
   }
@@ -3052,6 +3145,7 @@ app.post<{ Params: { id: string } }>(
       minIv: 14,
       perfectIvCount: 3,
       shiny: Math.random() < (hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research') ? 0.03 : 0.015),
+      patchMode: Boolean(profile.patchMode),
     });
     applyLabIvGuarantee(hatchedMon, profile.hubUpgrades);
     if (hatchedMon.shiny) {
@@ -3467,7 +3561,7 @@ protectedPost<{
     // Caught! Move EXACT adventure individual (IVs/nature/ability/shiny/unique moves) from Safari Pool -> PC Box
     // Authentic GBA Rogue_GetEggSpecies: non-legendary evolved Pokémon devolve to 1st-stage egg species on PC intake!
     const exactMon: RogueMonInstance = {
-      ...createRogueMon({ speciesId: target.speciesId, level: STARTER_MON_LEVEL, shiny: target.shiny }),
+      ...createRogueMon({ speciesId: target.speciesId, level: STARTER_MON_LEVEL, shiny: target.shiny, patchMode: Boolean(profile.patchMode) }),
       uid: `pc_${randomBytesHex(5)}`,
       ivs: { ...target.ivs },
       nature: target.nature,
@@ -3647,6 +3741,8 @@ protectedPost<{ Body: { profileId: string; questId: string } }>('/api/achievemen
 
   profile.claimedQuests.push(questId);
   const granted = grantAchievementRewardsToProfile(profile, questId);
+  syncClaimedAchievementCosmetics(profile);
+  syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
   store.saveProfile(profile);
 
   return {
@@ -3708,6 +3804,8 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
     if (granted.shopItemIds.length > 0) unlockedShopItems.push(...granted.shopItemIds);
   }
 
+  syncClaimedAchievementCosmetics(profile);
+  syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
   store.saveProfile(profile);
   return {
     ok: true,
@@ -3886,7 +3984,7 @@ function reconcilePostBattlePartyEvos(
       }
     }
     syncKeldeoResoluteForm(nextParty[i]);
-    refreshPendingEvolutions(nextParty[i]);
+    refreshPendingEvolutions(nextParty[i], Boolean(run.patchMode));
   }
 }
 
@@ -4066,6 +4164,7 @@ function buildStageBossEncounter(run: RunState, diffBonus: number, isDoubles: bo
     difficulty: run.difficulty,
     roomType: 'BOSS',
     doubles: isDoubles,
+    patchMode: Boolean(run.patchMode),
   });
 }
 
@@ -4108,6 +4207,7 @@ function buildGatekeeperRivalSpot(
     difficulty: run.difficulty,
     roomType: 'RIVAL',
     doubles,
+    patchMode: Boolean(run.patchMode),
   });
   equipEnemyGimmickGear(rivalEnc.enemyTeam, run, rivalEnc.specialtyType);
   const encIdx = encounteredStages.length + 1;
@@ -4191,7 +4291,7 @@ function buildReststopCatalogForNode(
   const hubDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
   const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
   const partyNeededEvoItems = Array.from(
-    new Set(run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId).map((e) => e.itemId)))
+    new Set(run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId, Boolean(run.patchMode)).map((e) => e.itemId)))
   );
   const ownedTmIds = Object.keys(run.bag.tms ?? {}).filter((k) => (run.bag.tms?.[k] ?? 0) > 0);
   const ownedHeldItemKeys = Array.from(
@@ -4626,21 +4726,24 @@ function settleRunOutcome(
           const toLevel = Math.min(100, fromLevel + delta);
           if (toLevel <= fromLevel) return;
           mon.hubLevel = toLevel;
+          const isHubPatch = Boolean(profile.patchMode);
           const moveIds =
             mon.customMoveIds && mon.customMoveIds.length > 0
               ? mon.customMoveIds
-              : createRogueMon({ speciesId: mon.speciesId, level: startLvlForCheck }).moves.map((m) => m.id);
+              : createRogueMon({ speciesId: mon.speciesId, level: startLvlForCheck, patchMode: isHubPatch }).moves.map((m) => m.id);
           const checkMon = createRogueMon({
             speciesId: mon.speciesId,
             level: toLevel,
             nature: mon.nature,
             customMoves: moveIds,
+            patchMode: isHubPatch,
           });
           checkMon.ivs = { ...mon.ivs };
           checkMon.item = mon.item ?? '';
           const canEvolveNow = getHubEvolutionOptions(mon.speciesId, toLevel, {
             mon: checkMon,
             evoItemBag: profile.hubBag?.evoItems,
+            patchMode: isHubPatch,
           }).some((o) => o.eligible);
           gains.push({
             monUid: mon.uid,
@@ -4808,10 +4911,12 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     activeCurses,
     enabledGimmicks,
     enemyGimmicksEnabled,
+    patchMode,
     seed,
   } = req.body;
   const profile = store.get(profileId);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const resolvedPatchMode = patchMode !== undefined ? Boolean(patchMode) : Boolean(profile.patchMode);
 
   const ownedSpeciesSet = getPcOwnedSpeciesSet(profile);
   if (!isTemporaryRandomStarter && ownedSpeciesSet.size === 0) {
@@ -4912,16 +5017,42 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
   const starterShiny = isTemporaryRandomStarter
     ? verifiedRandomStarterShiny
     : Boolean(savedSafariStarter?.shiny);
+  const resolveEmbarkAbility = (
+    speciesId: string,
+    savedAbility: string | undefined,
+    exoticAbility: string | undefined
+  ): string | undefined => {
+    if (exoticAbility) return exoticAbility;
+    if (!savedAbility) return undefined;
+    const eff = getEffectiveSpeciesAbilities(speciesId, resolvedPatchMode);
+    const validVals = Object.values(eff).filter((a): a is string => Boolean(a));
+    if (validVals.includes(savedAbility)) return savedAbility;
+    // Map standard slot -> patch mode slot (or vice versa) so existing PC partners adapt cleanly when toggling Patch Mode
+    const other = getEffectiveSpeciesAbilities(speciesId, !resolvedPatchMode);
+    for (const slot of ['0', '1', 'H'] as const) {
+      if (other[slot] && other[slot] === savedAbility && eff[slot]) {
+        return eff[slot];
+      }
+    }
+    return eff['0'] ?? validVals[0] ?? savedAbility;
+  };
+
   const starter = createRogueMon({
     speciesId: resolvedStarterId,
     level: startLevel,
     shiny: starterShiny,
     rng: createEncounterRng(`${runSeed}-starter-${resolvedStarterId}`),
+    patchMode: resolvedPatchMode,
   });
   if (savedSafariStarter) {
     starter.ivs = { ...savedSafariStarter.ivs };
     starter.nature = savedSafariStarter.nature;
-    starter.ability = savedSafariStarter.uniqueMeta?.exoticAbility || savedSafariStarter.ability;
+    starter.ability =
+      resolveEmbarkAbility(
+        starter.speciesId,
+        savedSafariStarter.ability,
+        savedSafariStarter.uniqueMeta?.exoticAbility
+      ) || starter.ability;
     starter.pokeball = savedSafariStarter.pokeball;
     if (savedSafariStarter.uniqueMeta) {
       starter.uniqueMeta = sanitizeUniqueMeta(savedSafariStarter.uniqueMeta);
@@ -4931,7 +5062,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     }
     if (savedSafariStarter.customMoveIds && savedSafariStarter.customMoveIds.length > 0) {
       const customSlots = savedSafariStarter.customMoveIds
-        .map((id) => makeMoveSlot(id))
+        .map((id) => makeMoveSlot(id, resolvedPatchMode))
         .filter((s): s is NonNullable<typeof s> => Boolean(s));
       if (customSlots.length > 0) starter.moves = customSlots.slice(0, 4);
     }
@@ -4941,7 +5072,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     if (savedSafariStarter.gigantamax && GMAX_CAPABLE_SPECIES.has(starter.speciesId)) {
       starter.gigantamax = true;
     }
-    applySavedMovePpUps(starter.moves, savedSafariStarter.movePpUps);
+    applySavedMovePpUps(starter.moves, savedSafariStarter.movePpUps, resolvedPatchMode);
   }
   syncHeldItemFormOnMon(starter);
   if (
@@ -4953,9 +5084,9 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
   if (!savedSafariStarter) {
     applyLabIvGuarantee(starter, profile.hubUpgrades);
   }
-  const starterDex = getDexSpeciesById(starter.speciesId);
-  if (starterDex) {
-    starter.maxHp = calcMaxHp(starterDex.baseStats.hp, starter.ivs.hp, starter.evs.hp, starter.level);
+  const starterBaseStats = getEffectiveSpeciesBaseStats(starter.speciesId, resolvedPatchMode);
+  if (starterBaseStats) {
+    starter.maxHp = calcMaxHp(starterBaseStats.hp, starter.ivs.hp, starter.evs.hp, starter.level);
     starter.currentHp = starter.maxHp;
   }
 
@@ -5057,11 +5188,17 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       level: startLevel,
       shiny: Boolean(savedPartner?.shiny),
       rng: createEncounterRng(`${runSeed}-partner-${explicitPartnerId}`),
+      patchMode: resolvedPatchMode,
     });
     if (savedPartner) {
       partnerMon.ivs = { ...savedPartner.ivs };
       partnerMon.nature = savedPartner.nature;
-      partnerMon.ability = savedPartner.uniqueMeta?.exoticAbility || savedPartner.ability;
+      partnerMon.ability =
+        resolveEmbarkAbility(
+          partnerMon.speciesId,
+          savedPartner.ability,
+          savedPartner.uniqueMeta?.exoticAbility
+        ) || partnerMon.ability;
       partnerMon.pokeball = savedPartner.pokeball;
       if (savedPartner.uniqueMeta) {
         partnerMon.uniqueMeta = sanitizeUniqueMeta(savedPartner.uniqueMeta);
@@ -5071,7 +5208,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       }
       if (savedPartner.customMoveIds && savedPartner.customMoveIds.length > 0) {
         const customSlots = savedPartner.customMoveIds
-          .map((id) => makeMoveSlot(id))
+          .map((id) => makeMoveSlot(id, resolvedPatchMode))
           .filter((s): s is NonNullable<typeof s> => Boolean(s));
         if (customSlots.length > 0) partnerMon.moves = customSlots.slice(0, 4);
       }
@@ -5081,7 +5218,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       if (savedPartner.gigantamax && GMAX_CAPABLE_SPECIES.has(partnerMon.speciesId)) {
         partnerMon.gigantamax = true;
       }
-      applySavedMovePpUps(partnerMon.moves, savedPartner.movePpUps);
+      applySavedMovePpUps(partnerMon.moves, savedPartner.movePpUps, resolvedPatchMode);
     }
     syncHeldItemFormOnMon(partnerMon);
     if (
@@ -5093,9 +5230,9 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     if (!savedPartner) {
       applyLabIvGuarantee(partnerMon, profile.hubUpgrades);
     }
-    const pDex = getDexSpeciesById(partnerMon.speciesId);
-    if (pDex) {
-      partnerMon.maxHp = calcMaxHp(pDex.baseStats.hp, partnerMon.ivs.hp, partnerMon.evs.hp, partnerMon.level);
+    const pBaseStats = getEffectiveSpeciesBaseStats(partnerMon.speciesId, resolvedPatchMode);
+    if (pBaseStats) {
+      partnerMon.maxHp = calcMaxHp(pBaseStats.hp, partnerMon.ivs.hp, partnerMon.evs.hp, partnerMon.level);
       partnerMon.currentHp = partnerMon.maxHp;
     }
     partyList.push(partnerMon);
@@ -5105,11 +5242,12 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       level: startLevel,
       shiny: false,
       rng: createEncounterRng(`${runSeed}-partner-fallback-${fallbackPartnerId}`),
+      patchMode: resolvedPatchMode,
     });
     applyLabIvGuarantee(fallbackMon, profile.hubUpgrades);
-    const fDex = getDexSpeciesById(fallbackMon.speciesId);
-    if (fDex) {
-      fallbackMon.maxHp = calcMaxHp(fDex.baseStats.hp, fallbackMon.ivs.hp, fallbackMon.evs.hp, fallbackMon.level);
+    const fBaseStats = getEffectiveSpeciesBaseStats(fallbackMon.speciesId, resolvedPatchMode);
+    if (fBaseStats) {
+      fallbackMon.maxHp = calcMaxHp(fBaseStats.hp, fallbackMon.ivs.hp, fallbackMon.evs.hp, fallbackMon.level);
       fallbackMon.currentHp = fallbackMon.maxHp;
     }
     partyList.push(fallbackMon);
@@ -5231,6 +5369,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     enabledGimmicks: sanitizedGimmicks,
     enemyGimmicksEnabled: sanitizedEnemyGimmicks,
     healingFlaskEnabled: resolvedHealingFlask,
+    patchMode: resolvedPatchMode,
     wildCaptureBonusMult:
       Math.round(getWildCaptureBonusMult(profile.hubUpgrades) * (card.wildCatchRateMult ?? 1.0) * 1000) / 1000,
     equippedCardId: card.id,
@@ -5518,10 +5657,10 @@ protectedPost<{
         run.activeCurses = [...run.activeCurses, 'curse_no_battle_heal'];
       }
       run.victoryLapMilestones = Array.from(new Set([...(run.victoryLapMilestones ?? []), 5]));
-      vl.milestoneNotice = '🏆 达成 5 连胜！已激活【大赛规则 · 战中禁药】，对手进入全机制阶段！';
+      vl.milestoneNotice = '达成 5 连胜！已激活【大赛规则 · 战中禁药】，对手进入全机制阶段！';
     } else if (vl.streak === 15) {
       run.victoryLapMilestones = Array.from(new Set([...(run.victoryLapMilestones ?? []), 15]));
-      vl.milestoneNotice = '🔥 达成 15 连胜！进入极限耐力模式：战后不再自动免费回血！';
+      vl.milestoneNotice = '达成 15 连胜！进入极限耐力模式：战后不再自动免费回血！';
     }
 
     // Authentic GBA AttemptPostGymHeal: heal living mons for Wins 1..14; stop free heal from Win 15+
@@ -5775,6 +5914,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           shinyCharm: false,
           shinyResearch: hasShinyResearch,
           cardShinyMult: run.cardShinyMult,
+          patchMode: Boolean(run.patchMode),
         });
         const thirdSpId = thirdWild.enemyTeam[0]?.speciesId;
         const fallbackPool = [...unchosenStarters, spA.id, spB.id, thirdSpId || 'eevee'].filter(
@@ -5791,6 +5931,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             level: offerLv,
             shiny: offerRng() < labShinyRate,
             rng: offerRng,
+            patchMode: Boolean(run.patchMode),
           });
           applyLabIvGuarantee(mon, profile?.hubUpgrades);
           return mon;
@@ -5872,7 +6013,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           {
             id: 'sign_leave',
             label: '记下情报离开',
-            desc: '情报将持久显示在本关 Boss 备战厅',
+            desc: '',
           },
         ],
       };
@@ -5891,7 +6032,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           {
             id: 'dark_leave',
             label: '放弃离开',
-            desc: '不接受任何契约',
+            desc: '',
           },
         ],
       };
@@ -5910,7 +6051,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           {
             id: 'shrine_leave',
             label: '平静离开',
-            desc: '不触发神殿契约',
+            desc: '',
           },
         ],
       };
@@ -5924,7 +6065,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const wildCountDelta = getWildCountCharmDelta(run.activeCharms, run.activeCurses);
       const wildIvCharmDelta = getWildIvCharmDelta(run.activeCharms, run.activeCurses);
       const baseWildTarget = sub === 'TOUGH' ? 6 : sub === 'AVERAGE' ? 5 : 4;
-      const wildTargetCount = Math.max(2, Math.min(8, baseWildTarget + wildCountDelta));
+      const wildTargetCount = Math.max(2, Math.min(6, baseWildTarget + wildCountDelta));
       const wildSpots: RouteWildSpot[] = [];
       const seenWild = new Set<string>();
       const lockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
@@ -5951,6 +6092,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           uniqueOffers: isRareSlot ? getRunAvailableUniqueOffers(run, node.id) : [],
           uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run, node.id) : [],
           uniqueRollChance: isRareSlot && lockedUniqueId ? 1 : 0.35,
+          patchMode: Boolean(run.patchMode),
         });
         const mon = wEnc.enemyTeam[0];
         if (mon) {
@@ -5997,6 +6139,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           difficulty: run.difficulty,
           roomType: 'ROUTE_TRAINER',
           doubles: isDoubles,
+          patchMode: Boolean(run.patchMode),
         });
         trainerSpots.push({
           id: `tr_${i}`,
@@ -6070,7 +6213,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           });
         }
       } else if (slot2Roll === 3 && run.stage >= 2) {
-        const partyEvos = run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId).map((e) => e.itemId));
+        const partyEvos = run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId, Boolean(run.patchMode)).map((e) => e.itemId));
         const evoPickId = partyEvos[0] ?? EVO_ITEMS_CATALOG[(groundHash >>> 12) % EVO_ITEMS_CATALOG.length].id;
         const evoMeta = getEvoItemMeta(evoPickId);
         if (evoMeta) {
@@ -6172,6 +6315,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         hideoutRole: 'GRUNT',
         teamSizeOverride: 2,
         doubles: isDoubles,
+        patchMode: Boolean(run.patchMode),
       });
       const bossEnc = generateTrainerEncounter({
         seed: `${nodeSeed}-boss`,
@@ -6186,6 +6330,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         roomType: 'TEAM_HIDEOUT',
         hideoutRole: isLeaderHideout ? 'LEADER' : 'ADMIN',
         doubles: isDoubles,
+        patchMode: Boolean(run.patchMode),
       });
       equipEnemyGimmickGear(bossEnc.enemyTeam, run, bossEnc.specialtyType);
       const gruntRewardEst = 350 + run.stage * 55;
@@ -6274,21 +6419,26 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             wildChain: run.wildChain,
             wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
             wildIvCharmDelta: contestIvDelta,
+            patchMode: Boolean(run.patchMode),
           });
           const mon = w.enemyTeam[0];
           if (mon && !seen.has(mon.speciesId)) {
             seen.add(mon.speciesId);
-            const dex = getDexSpeciesById(mon.speciesId);
-            const statBase = dex?.baseStats?.[chosenStat.key] ?? 70;
+            const effStats = getEffectiveSpeciesBaseStats(mon.speciesId, Boolean(run.patchMode));
+            const effTypes = getEffectiveSpeciesTypes(mon.speciesId, Boolean(run.patchMode));
+            const effBst = effStats
+              ? effStats.hp + effStats.atk + effStats.def + effStats.spa + effStats.spd + effStats.spe
+              : 400;
+            const statBase = effStats?.[chosenStat.key] ?? 70;
             const ivVal = mon.ivs[chosenStat.key] ?? 15;
-            const themeBonus = dex?.types?.includes(themeType) ? 65 : 0;
+            const themeBonus = effTypes.includes(themeType) ? 65 : 0;
             const shinyBonus = mon.shiny ? 90 : 0;
-            const score = Math.round(statBase * 2.5 + (dex?.bst ?? 400) * 0.4 + ivVal * 2 + themeBonus + shinyBonus);
+            const score = Math.round(statBase * 2.5 + effBst * 0.4 + ivVal * 2 + themeBonus + shinyBonus);
             rawCandidates.push({
               id: `cc_${i}_${mon.uid}`,
               mon,
-              bst: dex?.bst ?? 400,
-              types: dex?.types ? [...dex.types] : [],
+              bst: effBst,
+              types: [...effTypes],
               score,
             });
           }
@@ -6354,6 +6504,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             difficulty: run.difficulty,
             roomType: 'BATTLE_SIM',
             doubles: effectiveDoubles,
+            patchMode: Boolean(run.patchMode),
           });
           const rentalParty = generateRentalParty(
             nodeSeed,
@@ -6361,7 +6512,8 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             run.levelCap,
             3,
             run.stage,
-            effectiveDoubles
+            effectiveDoubles,
+            Boolean(run.patchMode)
           );
           const prizeItem = pickStageHeldItem(Math.min(13, run.stage + 2), `${nodeSeed}-sim-reward`);
           simState = {
@@ -6388,6 +6540,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         const resp: EnterNodeResponse = {
           node,
           roomType: node.roomType,
+          updatedRun: run,
           encounter: {
             kind: 'TRAINER',
             enemyName: simState.enemyName,
@@ -6425,6 +6578,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
               difficulty: run.difficulty,
               roomType: 'RIVAL',
               doubles: effectiveDoubles,
+              patchMode: Boolean(run.patchMode),
             });
 
       if (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS') {
@@ -6481,6 +6635,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           uniqueOffers: getRunAvailableUniqueOffers(run, node.id),
           uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
           uniqueRollChance: honeyLockedUniqueId ? 1 : 0.35,
+          patchMode: Boolean(run.patchMode),
         });
         if (honeyEnc.triggeredUniqueSignalId) {
           markUniqueNodeAssigned(run, honeyEnc.triggeredUniqueSignalId, node.id);
@@ -6562,6 +6717,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       uniqueOffers: isLegendRoom ? [] : getRunAvailableUniqueOffers(run, node.id),
       uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run, node.id),
       uniqueRollChance: wildLockedUniqueId ? 1 : 0.45,
+      patchMode: Boolean(run.patchMode),
     });
     if (wildEnc.triggeredUniqueSignalId) {
       markUniqueNodeAssigned(run, wildEnc.triggeredUniqueSignalId, node.id);
@@ -6683,6 +6839,7 @@ protectedPost<{
             shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
             cardShinyMult: run.cardShinyMult,
             wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
+            patchMode: Boolean(run.patchMode),
           });
           const cand = randEnc.enemyTeam[0];
           if (cand && (!speciesClause || !seenSpecies.has(cand.speciesId))) {
@@ -6699,6 +6856,7 @@ protectedPost<{
           minIv: 14,
           item: oldMon.item || undefined,
           rng: createEncounterRng(`${nodeSeed}-randoman-full-recv-${i}-${offer.speciesId}`),
+          patchMode: Boolean(run.patchMode),
         });
         if (!isNurseStop && oldMon.currentHp <= 0) {
           fresh.currentHp = 0;
@@ -6721,27 +6879,43 @@ protectedPost<{
       return reply.code(400).send({ error: '无护士站点的休息站无法交换濒死宝可梦' });
     }
 
-    const randEnc = generateWildEncounter({
-      seed: `${nodeSeed}-reststop-randoman`,
-      pokedexVariant: run.pokedexVariant,
-      stage: run.stage,
-      levelCap: run.levelCap,
-      diffBonus: 0,
-      roomType: 'ROUTE',
-      doubles: false,
-      shinyCharm: false,
-      shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
-      cardShinyMult: run.cardShinyMult,
-      wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
-    });
-    const verifiedOffer = randEnc.enemyTeam[0];
-    if (!verifiedOffer) return reply.code(500).send({ error: '生成交换宝可梦失败' });
-
-    if (
-      run.activeCurses?.includes('curse_species_clause') &&
-      run.party.some((m, i) => i !== idx && m.speciesId === verifiedOffer.speciesId)
-    ) {
-      return reply.code(400).send({ error: '【同种限制】生效中，队伍中已存在同类宝可梦' });
+    const speciesClauseActive = Boolean(run.activeCurses?.includes('curse_species_clause'));
+    const otherPartyLineages = new Set(
+      run.party.filter((_, i) => i !== idx).map((m) => getBaseEggSpeciesId(m.speciesId))
+    );
+    const otherPartySpecies = new Set(
+      run.party.filter((_, i) => i !== idx).map((m) => m.speciesId)
+    );
+    let verifiedOffer: RogueMonInstance | undefined;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const randEnc = generateWildEncounter({
+        seed: attempt === 0 ? `${nodeSeed}-reststop-randoman` : `${nodeSeed}-reststop-randoman-r${attempt}`,
+        pokedexVariant: run.pokedexVariant,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus: 0,
+        roomType: 'ROUTE',
+        doubles: false,
+        shinyCharm: false,
+        shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+        cardShinyMult: run.cardShinyMult,
+        wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
+        patchMode: Boolean(run.patchMode),
+      });
+      const candidate = randEnc.enemyTeam[0];
+      if (!candidate) continue;
+      if (
+        speciesClauseActive &&
+        (otherPartySpecies.has(candidate.speciesId) ||
+          otherPartyLineages.has(getBaseEggSpeciesId(candidate.speciesId)))
+      ) {
+        continue;
+      }
+      verifiedOffer = candidate;
+      break;
+    }
+    if (!verifiedOffer) {
+      return reply.code(400).send({ error: '【同种限制】生效中，暂未匹配到非重复宝可梦' });
     }
 
     // Preserve exact previewed offer stats (IVs/nature/ability/shiny/moves) + held item
@@ -6835,6 +7009,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; targetTyp
       uniqueOffers: getRunAvailableUniqueOffers(run, nodeId),
       uniqueSignals: getRunAvailableUniqueSignals(run, nodeId),
       uniqueRollChance: 0.4,
+      patchMode: Boolean(run.patchMode),
     });
     if (wEnc.triggeredUniqueSignalId) {
       markUniqueNodeAssigned(run, wEnc.triggeredUniqueSignalId, nodeId);
@@ -6877,7 +7052,7 @@ function buildGameshowSessionView(
   const theme = saved.selectedTheme ?? pickRandomGameshowTheme(nodeSeed);
   let currentRoundData: GameshowRoundData | undefined;
   if (saved.status === 'playing') {
-    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, theme);
+    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, theme, Boolean(run.patchMode));
     const idx = Math.max(0, Math.min(2, saved.currentRound));
     const q = suite[idx];
     if (q) {
@@ -7039,7 +7214,7 @@ protectedPost<{
     }
 
     const activeTheme = session.selectedTheme ?? pickRandomGameshowTheme(nodeSeed);
-    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, activeTheme);
+    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, activeTheme, Boolean(run.patchMode));
     const activeRoundIdx = session.currentRound;
     const q = suite[activeRoundIdx];
     if (!q) return reply.code(400).send({ error: '无效的题目轮次' });
@@ -7268,6 +7443,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; targetTyp
       wildChain: run.wildChain,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
       wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
+      patchMode: Boolean(run.patchMode),
     });
     const mon = wEnc.enemyTeam[0];
     if (!mon) return reply.code(500).send({ error: '生成定向野生宝可梦失败' });
@@ -9119,7 +9295,7 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
           return reply.code(400).send({ error: `${monZh} 当前已经是该性格，无需重复使用薄荷` });
         }
         targetMon.nature = item.meta.natureName;
-        refreshPendingEvolutions(targetMon);
+        refreshPendingEvolutions(targetMon, Boolean(run.patchMode));
       } else {
         return reply.code(400).send({ error: '不支持的培育服务' });
       }
@@ -9424,14 +9600,14 @@ app.post<{ Params: { profileId: string }; Body: UseTmRequest }>(
     if (!mvSummary || !getTmOrTrMeta(moveId)) {
       return reply.code(400).send({ error: '无效的招式机 / 招式唱片' });
     }
-    if (!canSpeciesLearnMove(targetMon.speciesId, mvSummary.id)) {
+    if (!canSpeciesLearnMove(targetMon.speciesId, mvSummary.id, Boolean(run.patchMode))) {
       return reply.code(400).send({ error: `${getSpeciesZh(targetMon.speciesId, targetMon.name)} 无法学习此招式` });
     }
 
-    const ok = learnOrReplaceMove(targetMon, moveId, replaceSlotIndex ?? 0);
+    const ok = learnOrReplaceMove(targetMon, moveId, replaceSlotIndex ?? 0, Boolean(run.patchMode));
     if (!ok) return reply.code(400).send({ error: '无法学习该招式' });
     syncKeldeoResoluteForm(targetMon);
-    refreshPendingEvolutions(targetMon);
+    refreshPendingEvolutions(targetMon, Boolean(run.patchMode));
 
     // Authentic GBA (party_menu.c:5297-5298): TMs are NEVER consumed; ONLY TRs are single-use!
     if (usingTr) {
@@ -9505,9 +9681,10 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
       if (targetMon.moves.every((mv) => mv.pp >= mv.maxPp)) return reply.code(400).send({ error: '全部招式 PP 已满' });
       targetMon.moves = targetMon.moves.map((mv) => ({ ...mv, pp: mv.maxPp }));
     } else if (itemId === 'pp-up') {
+      if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦请先使用活力碎片' });
       const slot = targetMon.moves[typeof moveSlotIndex === 'number' ? moveSlotIndex : 0];
       if (!slot) return reply.code(400).send({ error: '未找到目标招式' });
-      const baseMax = makeMoveSlot(slot.id)?.maxPp ?? slot.maxPp;
+      const baseMax = makeMoveSlot(slot.id, Boolean(run.patchMode))?.maxPp ?? slot.maxPp;
       const cap = Math.floor(baseMax * 1.6);
       if (slot.maxPp >= cap) return reply.code(400).send({ error: '该招式 PP 已达上限' });
       const boost = Math.max(1, Math.floor(baseMax * 0.2));
@@ -9546,10 +9723,11 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
         }
         return reply.code(400).send({ error: '已达满级 Lv.100' });
       }
-      applyRareCandyLevelUp(targetMon, allowance.maxLevel);
+      applyRareCandyLevelUp(targetMon, allowance.maxLevel, Boolean(run.patchMode));
       syncKeldeoResoluteForm(targetMon);
-      refreshPendingEvolutions(targetMon);
+      refreshPendingEvolutions(targetMon, Boolean(run.patchMode));
     } else if (itemId === 'ability-capsule' || itemId === 'ability-patch') {
+      if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦请先使用活力碎片' });
       if (targetMon.uniqueMeta?.exoticAbility) {
         return reply.code(400).send({
           error: `该独特宝可梦拥有跨物种特异特性「${getAbilityZh(targetMon.uniqueMeta.exoticAbility)}」，已锁定保护以防误洗`,
@@ -9557,19 +9735,20 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
       }
       const sp = getDexSpeciesById(targetMon.speciesId);
       if (!sp) return reply.code(400).send({ error: '物种数据缺失' });
+      const effAb = getEffectiveSpeciesAbilities(targetMon.speciesId, Boolean(run.patchMode));
       if (itemId === 'ability-capsule') {
-        if (sp.abilities['H'] && targetMon.ability === sp.abilities['H']) {
+        if (effAb['H'] && targetMon.ability === effAb['H']) {
           return reply.code(400).send({ error: '隐藏特性无法使用特性胶囊切换，请使用特性膏药切回普通特性' });
         }
-        const a0 = sp.abilities['0'];
-        const a1 = sp.abilities['1'];
+        const a0 = effAb['0'];
+        const a1 = effAb['1'];
         if (!a0 || !a1 || a0 === a1) return reply.code(400).send({ error: '该宝可梦没有第 2 普通特性可切换' });
         const nextSlot: '0' | '1' = targetMon.ability === a0 ? '1' : '0';
         targetMon.ability = nextSlot === '1' ? a1 : a0;
         targetMon.abilitySlot = nextSlot;
       } else {
-        const aH = sp.abilities['H'];
-        const a0 = sp.abilities['0'];
+        const aH = effAb['H'];
+        const a0 = effAb['0'];
         if (!aH) return reply.code(400).send({ error: '该宝可梦没有隐藏特性（梦特）' });
         if (targetMon.ability === aH) {
           if (!a0 || a0 === aH) return reply.code(400).send({ error: '该宝可梦没有可切换的普通特性' });
@@ -9595,7 +9774,11 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
 
     run.bag.heals[itemId] = count - 1;
     store.saveRun(run);
-    return { ok: true, run, ...(syncedToHub ? { syncedToHub: true } : {}) };
+    return {
+      ok: true,
+      run,
+      ...(syncedToHub ? { syncedToHub: true, profile: store.get(run.profileId) ?? undefined } : {}),
+    };
   }
 );
 
@@ -9725,7 +9908,7 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     let consumedEquipped = false;
     let effectiveEvoItemId: string | undefined;
     if (useEvoStone || evoItemId) {
-      const pairs = getItemEvolutionsForMon(targetMon.speciesId);
+      const pairs = getItemEvolutionsForMon(targetMon.speciesId, Boolean(run.patchMode));
       const targetPair = targetSpeciesId
         ? pairs.find((p) => p.targetSpeciesId === targetSpeciesId)
         : evoItemId
@@ -9762,7 +9945,8 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
       targetMon,
       targetSpeciesId,
       Boolean(useEvoStone || evoItemId),
-      effectiveEvoItemId
+      effectiveEvoItemId,
+      Boolean(run.patchMode)
     );
     if (!evolved) {
       return reply.code(400).send({
@@ -9774,11 +9958,16 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (
       speciesClauseActive &&
       preEvoSnapshot &&
-      run.party.some((m) => m.uid !== targetMon.uid && m.currentHp > 0 && m.speciesId === targetMon.speciesId)
+      run.party.some(
+        (m) =>
+          m.uid !== targetMon.uid &&
+          (m.speciesId === targetMon.speciesId ||
+            getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(targetMon.speciesId))
+      )
     ) {
       const dupZh = getSpeciesZh(targetMon.speciesId, targetMon.name);
       Object.assign(targetMon, preEvoSnapshot);
-      return reply.code(400).send({ error: `【同种限制】队伍中已存在 ${dupZh}，无法重复进化为同类` });
+      return reply.code(400).send({ error: `【同种限制】队伍中已存在同系宝可梦 ${dupZh}，无法重复进化为同类` });
     }
 
     // Authentic GBA Nincada -> Ninjask auto-clones 1-HP Shedinja into an empty party slot
@@ -9786,7 +9975,7 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (wasNincada && targetMon.speciesId === 'ninjask' && preEvoSnapshot) {
       const maxParty = getMaxPartySize(run.activeCurses);
       const shedinjaBlockedByClause =
-        speciesClauseActive && run.party.some((m) => m.currentHp > 0 && m.speciesId === 'shedinja');
+        speciesClauseActive && run.party.some((m) => m.speciesId === 'shedinja');
       if (run.party.length < maxParty && !shedinjaBlockedByClause) {
         const shedinja = createShedinjaClone(preEvoSnapshot);
         if (shedinja) {
@@ -9863,12 +10052,12 @@ app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
       return reply.code(400).send({ error: '该招式不在当前待学列表中' });
     }
 
-    const ok = learnOrReplaceMove(targetMon, cleanMoveId, replaceSlotIndex);
+    const ok = learnOrReplaceMove(targetMon, cleanMoveId, replaceSlotIndex, Boolean(run.patchMode));
     if (!ok) {
       return reply.code(400).send({ error: '招式替换失败或招式无效' });
     }
     syncKeldeoResoluteForm(targetMon);
-    refreshPendingEvolutions(targetMon);
+    refreshPendingEvolutions(targetMon, Boolean(run.patchMode));
 
     store.saveRun(run);
     return { ok: true, run };
@@ -9936,12 +10125,12 @@ protectedPost<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
         skippedFaintedCount += 1;
         continue;
       }
-      const hadEvoBefore = !everstoneBlocked && getMonPendingEvoIds(mon).length > 0;
+      const hadEvoBefore = !everstoneBlocked && getMonPendingEvoIds(mon, Boolean(run.patchMode)).length > 0;
       const prevPendingMoves = mon.pendingLearnMoves?.length ?? 0;
       const needed = Math.max(1, expForLevel(targetLevel) - mon.exp);
-      applyExpGain(mon, needed, targetLevel, { softLevelCap: targetLevel });
+      applyExpGain(mon, needed, targetLevel, { softLevelCap: targetLevel, patchMode: Boolean(run.patchMode) });
       syncKeldeoResoluteForm(mon);
-      const evosAfter = refreshPendingEvolutions(mon);
+      const evosAfter = refreshPendingEvolutions(mon, Boolean(run.patchMode));
       syncedCount += 1;
       if (!everstoneBlocked && !hadEvoBefore && evosAfter.length > 0) {
         unlockedEvoCount += 1;
@@ -10055,18 +10244,38 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       level: Math.max(5, run.levelCap - 5),
       shiny: Boolean(savedSafari?.shiny),
       rng: createEncounterRng(`${run.seed}-s${run.stage}-${nodeId}-phone-${speciesId}`),
+      patchMode: Boolean(run.patchMode),
     });
     if (savedSafari) {
       summoned.ivs = { ...savedSafari.ivs };
       summoned.nature = savedSafari.nature;
-      summoned.ability = savedSafari.uniqueMeta?.exoticAbility || savedSafari.ability;
+      const runPatch = Boolean(run.patchMode);
+      if (savedSafari.uniqueMeta?.exoticAbility) {
+        summoned.ability = savedSafari.uniqueMeta.exoticAbility;
+      } else {
+        const eff = getEffectiveSpeciesAbilities(summoned.speciesId, runPatch);
+        const validVals = Object.values(eff).filter((a): a is string => Boolean(a));
+        if (validVals.includes(savedSafari.ability)) {
+          summoned.ability = savedSafari.ability;
+        } else {
+          const other = getEffectiveSpeciesAbilities(summoned.speciesId, !runPatch);
+          let mapped = eff['0'] ?? validVals[0] ?? savedSafari.ability;
+          for (const slot of ['0', '1', 'H'] as const) {
+            if (other[slot] && other[slot] === savedSafari.ability && eff[slot]) {
+              mapped = eff[slot]!;
+              break;
+            }
+          }
+          summoned.ability = mapped;
+        }
+      }
       summoned.pokeball = savedSafari.pokeball;
       if (savedSafari.uniqueMeta) {
         summoned.uniqueMeta = sanitizeUniqueMeta(savedSafari.uniqueMeta);
       }
       if (savedSafari.customMoveIds && savedSafari.customMoveIds.length > 0) {
         const customSlots = savedSafari.customMoveIds
-          .map((id) => makeMoveSlot(id))
+          .map((id) => makeMoveSlot(id, runPatch))
           .filter((s): s is NonNullable<typeof s> => Boolean(s));
         if (customSlots.length > 0) summoned.moves = customSlots.slice(0, 4);
       }
@@ -10076,7 +10285,7 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       if (savedSafari.gigantamax && GMAX_CAPABLE_SPECIES.has(summoned.speciesId)) {
         summoned.gigantamax = true;
       }
-      applySavedMovePpUps(summoned.moves, savedSafari.movePpUps);
+      applySavedMovePpUps(summoned.moves, savedSafari.movePpUps, runPatch);
     }
     syncHeldItemFormOnMon(summoned);
     if (profile.unlockedGmaxSpeciesIds?.includes(summoned.speciesId) && GMAX_CAPABLE_SPECIES.has(summoned.speciesId)) {
@@ -10085,12 +10294,12 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     if (!savedSafari) {
       applyLabIvGuarantee(summoned, profile.hubUpgrades);
     }
-    const spDex = getDexSpeciesById(summoned.speciesId);
-    if (spDex) {
-      summoned.maxHp = calcMaxHp(spDex.baseStats.hp, summoned.ivs.hp, summoned.evs.hp, summoned.level);
+    const spBaseStats = getEffectiveSpeciesBaseStats(summoned.speciesId, Boolean(run.patchMode));
+    if (spBaseStats) {
+      summoned.maxHp = calcMaxHp(spBaseStats.hp, summoned.ivs.hp, summoned.evs.hp, summoned.level);
       summoned.currentHp = summoned.maxHp;
     }
-    refreshPendingEvolutions(summoned);
+    refreshPendingEvolutions(summoned, Boolean(run.patchMode));
 
     if (!validPartnerTransition(run, run.party, summoned)) return reply.code(409).send({ error: memberChanged });
     if (run.party.length < maxParty) {
@@ -10134,12 +10343,12 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
-    const slot = makeMoveSlot(moveId);
+    const slot = makeMoveSlot(moveId, Boolean(run.patchMode));
     if (!slot) return reply.code(400).send({ error: '招式无效' });
     if (targetMon.moves.some((m) => m.id === slot.id)) {
       return reply.code(400).send({ error: '该宝可梦已掌握此招式' });
     }
-    const legalRelearn = getMonRelearnableMoves(targetMon);
+    const legalRelearn = getMonRelearnableMoves(targetMon, Boolean(run.patchMode));
     if (!legalRelearn.some((m) => m.id === slot.id)) {
       return reply.code(400).send({ error: '该宝可梦当前等级无法回忆此招式' });
     }
@@ -10156,7 +10365,7 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
       targetMon.pendingLearnMoves = rest.length > 0 ? rest : undefined;
     }
     syncKeldeoResoluteForm(targetMon);
-    refreshPendingEvolutions(targetMon);
+    refreshPendingEvolutions(targetMon, Boolean(run.patchMode));
 
     store.saveRun(run);
     return { ok: true, run };
@@ -10186,7 +10395,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: 
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
-    const tutorMoves = getSpeciesTutorMoves(targetMon);
+    const tutorMoves = getSpeciesTutorMoves(targetMon, buildTutorExcludeSet(run.runTrPool), Boolean(run.patchMode));
     const chosen = tutorMoves.find((m) => m.id === moveId);
     if (!chosen) return reply.code(400).send({ error: '该宝可梦无法从招式教学师处学习此招式' });
     const profile = store.get(req.params.profileId);
@@ -10195,7 +10404,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: 
     const cost = Math.max(100, Math.round(chosen.price * priceMult));
     if (run.money < cost) return reply.code(400).send({ error: `资金不足（需 ₽${cost}）` });
 
-    const slot = makeMoveSlot(chosen.id);
+    const slot = makeMoveSlot(chosen.id, Boolean(run.patchMode));
     if (!slot) return reply.code(400).send({ error: '招式无效' });
     if (targetMon.moves.length < 4) {
       targetMon.moves.push(slot);
@@ -10209,7 +10418,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: 
       targetMon.pendingLearnMoves = rest.length > 0 ? rest : undefined;
     }
     syncKeldeoResoluteForm(targetMon);
-    refreshPendingEvolutions(targetMon);
+    refreshPendingEvolutions(targetMon, Boolean(run.patchMode));
     run.money -= cost;
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + cost;
     run.stats.reststopMoneySpent = (run.stats.reststopMoneySpent ?? 0) + cost;
@@ -10236,7 +10445,7 @@ app.post<{ Params: { profileId: string }; Body: { monUid: string; slotIndex: num
     }
     targetMon.moves.splice(idx, 1);
     syncKeldeoResoluteForm(targetMon);
-    refreshPendingEvolutions(targetMon);
+    refreshPendingEvolutions(targetMon, Boolean(run.patchMode));
     store.saveRun(run);
     return { ok: true, run };
   }

@@ -190,7 +190,7 @@ export const weatherAndTerrainSuite: AuditSuiteDef = {
           const dlSession = createAuditSession(
             [makeTestMon({ speciesId: 'vaporeon', forceAbility: 'Run Away', moves: ['surf'] })],
             [makeTestMon({ speciesId: 'groudon', item: 'Red Orb', moves: ['splash'], level: 70 })],
-            { battleSeed: 'primal-sun', enabledGimmicks: ['mega'], enemyGimmicksEnabled: true }
+            { battleSeed: 'primal-sun', enabledGimmicks: ['mega'], enemyGimmicksEnabled: true, isKeyBattle: true }
           );
           const dl0 = dlSession.getSnapshot();
           assert.equal(dl0.weather.toLowerCase(), 'desolateland', 'Groudon holding Red Orb must trigger Desolate Land');
@@ -201,7 +201,7 @@ export const weatherAndTerrainSuite: AuditSuiteDef = {
           const psSession = createAuditSession(
             [makeTestMon({ speciesId: 'arcanine', forceAbility: 'Run Away', moves: ['flamethrower'] })],
             [makeTestMon({ speciesId: 'kyogre', item: 'Blue Orb', moves: ['splash'], level: 70 })],
-            { battleSeed: 'primal-rain', enabledGimmicks: ['mega'], enemyGimmicksEnabled: true }
+            { battleSeed: 'primal-rain', enabledGimmicks: ['mega'], enemyGimmicksEnabled: true, isKeyBattle: true }
           );
           const ps0 = psSession.getSnapshot();
           assert.equal(ps0.weather.toLowerCase(), 'primordialsea', 'Kyogre holding Blue Orb must trigger Primordial Sea');

@@ -9,6 +9,7 @@ import {
   createBrowserLocalStoragePersistence,
   type BrowserPersistenceHandle,
 } from './localStoragePersistence';
+import { jsonResponse } from '../utils/jsonResponse';
 
 interface EngineRuntime {
   app: LocalApp;
@@ -20,6 +21,7 @@ interface EngineRuntime {
     incoming: Partial<PlayerProfile>,
     opts: { signed: boolean; safeProfileId: string }
   ) => PlayerProfile;
+  sanitizeImportedRun: (raw: unknown, safeProfileId: string) => RunState | null;
   healStuckVictoryLapOpponent: (store: LocalProfileStore, profileId: string) => RunState | null;
 }
 
@@ -66,9 +68,13 @@ async function ensureRuntime(rawFetch: RawFetchFn): Promise<EngineRuntime> {
           engineMod.setLocalAiRemoteConfig(raw);
         },
         sanitizeImportedProfile: engineMod.sanitizeImportedProfile,
+        sanitizeImportedRun: engineMod.sanitizeImportedRun,
         healStuckVictoryLapOpponent: engineMod.healStuckVictoryLapOpponent,
       };
-    })();
+    })().catch((err) => {
+      runtimePromise = null;
+      throw err;
+    });
   }
   return runtimePromise;
 }
@@ -94,11 +100,12 @@ async function tryCloudWithLocalFallback(
   runtime: EngineRuntime,
   apiPath: string,
   init?: RequestInit,
-  onCloudJson?: (json: unknown) => void
+  onCloudJson?: (json: unknown) => void,
+  timeoutMs = 5000
 ): Promise<Response> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const onAbort = () => controller.abort();
     init?.signal?.addEventListener('abort', onAbort, { once: true });
     let res: Response;
@@ -158,6 +165,11 @@ export async function dispatchHybridApiRequest(
       .catch(() => {});
   }
 
+  // 0. Health probe: check slim-cloud first (short 2.5s timeout), cleanly falling back to local engine offline
+  if (method === 'GET' && pathname === '/api/health') {
+    return tryCloudWithLocalFallback(rawFetch, runtime, apiPath, init, undefined, 2500);
+  }
+
   // 1. Cloud AI hot config (with local fallback + live sync into local engine)
   if (method === 'GET' && pathname === '/api/ai-config') {
     aiConfigFetchedOnce = true;
@@ -185,21 +197,21 @@ export async function dispatchHybridApiRequest(
     const token = getHeader(init, 'X-Profile-Token');
     const profile = runtime.store.get(profileId);
     if (!profile) {
-      return Response.json({ error: '存档不存在' }, { status: 404 });
+      return jsonResponse({ error: '存档不存在' }, { status: 404 });
     }
     if (runtime.store.hasToken(profileId) && !runtime.store.verifyToken(profileId, token)) {
-      return Response.json({ error: '身份凭证无效，请刷新页面或重新导入存档' }, { status: 401 });
+      return jsonResponse({ error: '身份凭证无效，请刷新页面或重新导入存档' }, { status: 401 });
     }
     const activeRun = runtime.store.getActiveRun(profileId);
     try {
       return await rawFetch('/api/transfer/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profile, activeRun }),
+        body: JSON.stringify({ profile, activeRun, ...(token ? { authToken: token } : {}) }),
         signal: init?.signal,
       });
     } catch {
-      return Response.json({ error: '当前离线，无法生成跨设备引继码，请改用本地导出 JSON 备份' }, { status: 503 });
+      return jsonResponse({ error: '当前离线，无法生成跨设备引继码，请改用本地导出 JSON 备份' }, { status: 503 });
     }
   }
 
@@ -208,7 +220,7 @@ export async function dispatchHybridApiRequest(
     try {
       return await rawFetch(apiPath, init);
     } catch {
-      return Response.json({ error: '无法连接云端引继服务，请检查网络后重试' }, { status: 503 });
+      return jsonResponse({ error: '无法连接云端引继服务，请检查网络后重试' }, { status: 503 });
     }
   }
 
@@ -218,7 +230,7 @@ export async function dispatchHybridApiRequest(
     try {
       cloudRes = await rawFetch(apiPath, init);
     } catch {
-      return Response.json({ error: '无法连接云端引继服务，请检查网络后重试' }, { status: 503 });
+      return jsonResponse({ error: '无法连接云端引继服务，请检查网络后重试' }, { status: 503 });
     }
     if (!cloudRes.ok) {
       return cloudRes;
@@ -230,17 +242,16 @@ export async function dispatchHybridApiRequest(
       authToken?: string;
     };
     if (!payload?.profile || typeof payload.profile.id !== 'string') {
-      return Response.json({ error: '引继数据格式无效' }, { status: 502 });
+      return jsonResponse({ error: '引继数据格式无效' }, { status: 502 });
     }
     runtime.syncFromStorageIfNewer();
     const sanitized = runtime.sanitizeImportedProfile(payload.profile, {
       signed: true,
       safeProfileId: payload.profile.id,
     });
-    const activeRun =
-      payload.activeRun && typeof payload.activeRun === 'object' ? payload.activeRun : null;
+    const activeRun = runtime.sanitizeImportedRun(payload.activeRun, sanitized.id);
     const imported = runtime.store.importCloudSave(sanitized, activeRun, payload.authToken);
-    return Response.json(
+    return jsonResponse(
       {
         ok: true,
         profile: imported.profile,
