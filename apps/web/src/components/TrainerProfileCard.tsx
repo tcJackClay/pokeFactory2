@@ -5,10 +5,12 @@ import {
   ACHIEVEMENTS_CATALOG,
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
+  RARITY_STYLE_MAP,
   TRAINER_LOOKS_CATALOG,
   calculateTrainerRank,
   getCardFrameById,
   getCharacterCardById,
+  getTitleById,
   getTrainerLookById,
   getUnlockedLookIds,
   resolveEquippedTrainerSprite,
@@ -27,7 +29,7 @@ import { PokemonSprite } from './PokemonSprite';
 import { ProfileCopyButton, ProfileCopyNote, type useProfileCopy } from './ProfileCopy';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
-import { WfModal, WfSearchInput } from './WfUi';
+import { WfEmptyState, WfModal, WfSearchInput } from './WfUi';
 
 interface TrainerProfileCardProps {
   profile: PlayerProfile;
@@ -39,7 +41,7 @@ interface TrainerProfileCardProps {
   onToggleEditName: () => void;
   onNicknameChange: (v: string) => void;
   onSaveNickname: () => Promise<void>;
-  onJumpWardrobe: (tab: 'CARDS' | 'LOOKS' | 'FRAMES') => void;
+  onJumpWardrobe: (tab: 'CARDS' | 'LOOKS' | 'FRAMES' | 'TITLES') => void;
   onResetLook: () => Promise<void>;
   onPickCardPartner: (mon: SafariMonRecord | null) => Promise<void>;
   busyPartner?: boolean;
@@ -70,6 +72,7 @@ export function TrainerProfileCard({
   const equippedCard = getCharacterCardById(profile.equippedCardId ?? 'brendan');
   const equippedLook = getTrainerLookById(profile.equippedLookId);
   const equippedFrame = getCardFrameById(profile.equippedFrameId);
+  const equippedTitle = profile.equippedTitleId ? getTitleById(profile.equippedTitleId) : null;
 
   const activeSprite = resolveEquippedTrainerSprite(profile, equippedCard.id, getSpeciesLineageIds);
   const rankInfo = calculateTrainerRank(profile);
@@ -142,7 +145,7 @@ export function TrainerProfileCard({
               type="button"
               onClick={() => setFlipped((f) => !f)}
               aria-pressed={flipped}
-              className="wf-btn wf-btn-slate h-7.5 gap-1 !rounded-full px-2.5 text-[10.5px]"
+              className="wf-btn wf-btn-slate h-8 gap-1 !rounded-full px-2.5 text-[10.5px]"
             >
               <RotateCw className="h-3 w-3" />
               <span>{flipped ? '正面' : '背面战绩'}</span>
@@ -152,7 +155,7 @@ export function TrainerProfileCard({
               target="card"
               text={cardText}
               label="复制"
-              className="wf-btn wf-btn-slate h-7.5 gap-1 !rounded-full px-2 text-[10.5px]"
+              className="wf-btn wf-btn-slate h-8 gap-1 !rounded-full px-2.5 text-[10.5px]"
             />
           </div>
         </div>
@@ -186,18 +189,31 @@ export function TrainerProfileCard({
                       type="button"
                       aria-label="修改昵称"
                       onClick={onToggleEditName}
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--wf-bg-panel)]/85 text-[var(--wf-ink-muted)] ring-1 ring-[var(--wf-border-card)] transition hover:text-[var(--wf-ink)] active:scale-95"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--wf-bg-panel)]/85 text-[var(--wf-ink-muted)] ring-1 ring-[var(--wf-border-card)] transition hover:text-[var(--wf-ink)] active:scale-95"
                     >
-                      <Pencil className="h-3 w-3" />
+                      <Pencil className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onJumpWardrobe('FRAMES')}
-                    className="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-md bg-[var(--wf-bg-panel)]/75 px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--wf-ink-muted)] ring-1 ring-[var(--wf-border-card)] transition hover:text-[var(--wf-ink)]"
-                  >
-                    <span className="truncate">{equippedFrame.nameZh}</span>
-                  </button>
+                  {equippedTitle ? (
+                    <button
+                      type="button"
+                      onClick={() => onJumpWardrobe('TITLES')}
+                      title={`更换称号（当前 ${equippedTitle.nameZh}）`}
+                      className={`mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[9.5px] font-black transition active:scale-95 ${
+                        RARITY_STYLE_MAP[equippedTitle.rarity].pillClass
+                      }`}
+                    >
+                      <span className="truncate">{equippedTitle.nameZh}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onJumpWardrobe('FRAMES')}
+                      className="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-md bg-[var(--wf-bg-panel)]/75 px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--wf-ink-muted)] ring-1 ring-[var(--wf-border-card)] transition hover:text-[var(--wf-ink)]"
+                    >
+                      <span className="truncate">{equippedFrame.nameZh}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -303,7 +319,7 @@ export function TrainerProfileCard({
                     onClick={() => void onResetLook()}
                     aria-label="还原默认形象"
                     title="还原为能力卡默认形象"
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)]"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)]"
                   >
                     <RotateCcw className="h-3 w-3" />
                   </button>
@@ -354,7 +370,7 @@ export function TrainerProfileCard({
                   className="rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-1.5 py-2"
                 >
                   <dt className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">{stat.label}</dt>
-                  <dd className="font-pixel-num mt-0.5 text-[11.5px] font-black text-[var(--wf-ink)]">
+                  <dd className="font-pixel-num mt-0.5 whitespace-nowrap text-[10.5px] font-black text-[var(--wf-ink)]">
                     {stat.value}
                   </dd>
                 </div>
@@ -448,39 +464,43 @@ export function TrainerProfileCard({
                 </button>
               )}
             </div>
-            <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pr-0.5">
-              {filteredPartnerMons.slice(0, partnerLimit).map((mon) => {
-                const selected = profile.cardPartnerUid === mon.uid;
-                return (
-                  <button
-                    key={mon.uid}
-                    type="button"
-                    disabled={busyPartner}
-                    onClick={async () => {
-                      await onPickCardPartner(mon);
-                      setPartnerModalOpen(false);
-                    }}
-                    className={`flex flex-col items-center rounded-xl border p-2 text-center transition active:scale-95 ${
-                      selected
-                        ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10'
-                        : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
-                    }`}
-                  >
-                    <PokemonSprite
-                      speciesId={mon.speciesId}
-                      dexNum={getDexSpeciesById(mon.speciesId)?.num || undefined}
-                      shiny={Boolean(mon.shiny)}
-                      variant="sky-gen9"
-                      className="h-11 w-11 object-contain"
-                    />
-                    <span className="mt-0.5 inline-flex max-w-full items-center gap-0.5 truncate text-[10px] font-black text-[var(--wf-ink)]">
-                      {mon.shiny && <ShinyIcon className="h-2.5 w-2.5 shrink-0" />}
-                      <span className="truncate">{getSpeciesZh(mon.speciesId, mon.speciesId)}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {filteredPartnerMons.length === 0 ? (
+              <WfEmptyState size="sm">暂无匹配宝可梦</WfEmptyState>
+            ) : (
+              <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pr-0.5">
+                {filteredPartnerMons.slice(0, partnerLimit).map((mon) => {
+                  const selected = profile.cardPartnerUid === mon.uid;
+                  return (
+                    <button
+                      key={mon.uid}
+                      type="button"
+                      disabled={busyPartner}
+                      onClick={async () => {
+                        await onPickCardPartner(mon);
+                        setPartnerModalOpen(false);
+                      }}
+                      className={`flex flex-col items-center rounded-xl border p-2 text-center transition active:scale-95 ${
+                        selected
+                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10'
+                          : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
+                      }`}
+                    >
+                      <PokemonSprite
+                        speciesId={mon.speciesId}
+                        dexNum={getDexSpeciesById(mon.speciesId)?.num || undefined}
+                        shiny={Boolean(mon.shiny)}
+                        variant="sky-gen9"
+                        className="h-11 w-11 object-contain"
+                      />
+                      <span className="mt-0.5 inline-flex max-w-full items-center gap-0.5 truncate text-[10px] font-black text-[var(--wf-ink)]">
+                        {mon.shiny && <ShinyIcon className="h-2.5 w-2.5 shrink-0" />}
+                        <span className="truncate">{getSpeciesZh(mon.speciesId, mon.speciesId)}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {filteredPartnerMons.length > partnerLimit && (
               <button
                 type="button"

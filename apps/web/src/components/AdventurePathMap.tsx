@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Lock,
   Skull,
+  Star,
   X,
 } from 'lucide-react';
 import { getMapBiome, MapBiomeDecor } from './mapBiomes';
@@ -443,7 +444,7 @@ export function AdventurePathMap({
       <div
         ref={scrollRef}
         onClick={() => onSelectNode(null)}
-        className="wf-map-canvas relative flex-1 overflow-y-auto overflow-x-auto px-2 pb-2 pt-2"
+        className="wf-map-canvas relative flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 pt-2"
       >
         <div
           className={`map-biome-${biome.id} relative mx-auto`}
@@ -451,7 +452,7 @@ export function AdventurePathMap({
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-x-2 inset-y-0 rounded-xl"
+            className="pointer-events-none absolute inset-0 rounded-xl"
             style={{ background: 'var(--biome-ground)' }}
           />
           {/* SVG Terrain Decor + Sand-Trail & Path Connections */}
@@ -611,7 +612,7 @@ export function AdventurePathMap({
                     </span>
                     {isVisited && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10b981]" />}
                   </span>
-                  <span className="text-[10px] font-bold text-[#d97706]">
+                  <span className="text-[10px] font-bold text-[#d97706] dark:text-[#fbbf24]">
                     {isSelectable ? '备战 →' : scouted ? '已侦察' : `${biome.labelZh} · 守关`}
                   </span>
                 </button>
@@ -706,7 +707,7 @@ export function AdventurePathMap({
                         : isVisited
                           ? '#6ee7b7'
                           : isBlocked
-                            ? '#cbd5e1'
+                            ? 'var(--wf-border-panel)'
                             : effectiveBorderHex,
                 }}
                 className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center border-2 bg-[var(--wf-bg-panel)] transition active:scale-95 ${
@@ -756,11 +757,18 @@ export function AdventurePathMap({
 
                 {diffStars > 0 && (
                   <span
-                    className="text-[9px] font-black leading-none tracking-[1px]"
+                    className="inline-flex items-center gap-[1px] leading-none"
                     aria-hidden="true"
                   >
-                    <span style={{ color: accentHex }}>{'★'.repeat(diffStars)}</span>
-                    <span className="text-[var(--wf-border-panel)]">{'★'.repeat(3 - diffStars)}</span>
+                    {Array.from({ length: 3 }, (_, idx) => (
+                      <Star
+                        key={idx}
+                        className={`h-2.5 w-2.5 fill-current ${
+                          idx < diffStars ? '' : 'text-[var(--wf-border-panel)]'
+                        }`}
+                        style={idx < diffStars ? { color: accentHex } : undefined}
+                      />
+                    ))}
                   </span>
                 )}
               </button>
@@ -808,7 +816,7 @@ export function AdventurePathMap({
         >
           {sameDepthSiblings.length > 1 && selectedSiblingIndex >= 0 && (
             <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-1.5">
-              <span className="font-pixel-num text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
+              <span className="font-pixel-num text-[10.5px] font-black text-[color:var(--skin-accent-strong)] dark:text-[color:var(--skin-accent-light)]">
                 {selectedIsSelectable ? '同层可选' : '同层节点'} {selectedSiblingIndex + 1}/{sameDepthSiblings.length}
               </span>
               <div className="flex items-center gap-1">
@@ -816,17 +824,17 @@ export function AdventurePathMap({
                   type="button"
                   onClick={() => cycleSiblingNode(-1)}
                   aria-label="上一个同层节点"
-                  className="wf-btn wf-btn-slate h-7 w-7 !rounded-md p-0"
+                  className="wf-btn wf-btn-slate h-8 w-8 !rounded-lg p-0"
                 >
-                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => cycleSiblingNode(1)}
                   aria-label="下一个同层节点"
-                  className="wf-btn wf-btn-slate h-7 w-7 !rounded-md p-0"
+                  className="wf-btn wf-btn-slate h-8 w-8 !rounded-lg p-0"
                 >
-                  <ChevronRight className="h-3.5 w-3.5" />
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             </div>

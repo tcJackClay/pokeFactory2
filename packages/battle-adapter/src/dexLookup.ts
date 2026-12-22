@@ -236,11 +236,11 @@ export function getEffectiveSpeciesBst(
     if (f.requiredAbility) {
       if (effectiveAbil === f.requiredAbility) {
         reachable.add(f.name);
-        maxBst = Math.max(maxBst, f.bst);
+        maxBst = Math.max(maxBst, bstFor(f));
       }
     } else {
       reachable.add(f.name);
-      maxBst = Math.max(maxBst, f.bst);
+      maxBst = Math.max(maxBst, bstFor(f));
     }
   }
 
@@ -252,7 +252,7 @@ export function getEffectiveSpeciesBst(
         if (reachable.has(originName)) {
           const megaSp = Dex.species.get(megaName);
           if (megaSp.exists) {
-            maxBst = Math.max(maxBst, megaSp.bst);
+            maxBst = Math.max(maxBst, bstFor(megaSp));
           }
         }
       }
@@ -267,7 +267,7 @@ export function getEffectiveSpeciesBst(
       if (itemObj?.megaStone) continue;
       const allowedOrigins = Array.isArray(f.battleOnly) ? f.battleOnly : [f.battleOnly];
       if (allowedOrigins.some((origin) => reachable.has(origin))) {
-        maxBst = Math.max(maxBst, f.bst);
+        maxBst = Math.max(maxBst, bstFor(f));
       }
     }
   }
@@ -356,8 +356,8 @@ const forwardLineageTypesCache = new Map<string, string[]>();
  * Used by server-authoritative full-run Prestige Contracts (e.g. Charmander -> Charizard [Flying],
  * Piplup -> Empoleon [Steel], Trapinch -> Flygon [Dragon/Ground]) without falsely granting sibling types.
  */
-export function getSpeciesForwardLineageTypes(speciesId: string): string[] {
-  const key = speciesId.toLowerCase();
+export function getSpeciesForwardLineageTypes(speciesId: string, patchMode = false): string[] {
+  const key = `${speciesId.toLowerCase()}:${patchMode ? 1 : 0}`;
   const cached = forwardLineageTypesCache.get(key);
   if (cached) return cached;
 
@@ -369,7 +369,7 @@ export function getSpeciesForwardLineageTypes(speciesId: string): string[] {
     const sp = Dex.species.get(id);
     if (!sp.exists || visited.has(sp.id)) continue;
     visited.add(sp.id);
-    for (const t of sp.types ?? []) {
+    for (const t of getEffectiveDexTypes(sp.id, patchMode)) {
       if (t) types.add(t);
     }
     for (const evoName of sp.evos ?? []) {

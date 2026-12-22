@@ -187,7 +187,7 @@ export function TrainerLookWardrobe({
                         setConfirmBuyLookId(look.id);
                       }
                     }}
-                    className={`wf-btn h-6 shrink-0 !rounded-md px-2 text-[9.5px] ${
+                    className={`wf-btn h-8 shrink-0 !rounded-md px-2.5 text-[10px] ${
                       confirmBuyLookId === look.id ? 'wf-btn-gold' : 'wf-btn-cyan'
                     }`}
                   >

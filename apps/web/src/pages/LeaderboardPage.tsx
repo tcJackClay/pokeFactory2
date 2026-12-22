@@ -363,9 +363,9 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setBoardDiff(t.id)}
-                  className={`rounded-md px-2 py-0.5 text-[10.5px] font-black transition ${
+                  className={`min-h-8 rounded-md px-2.5 py-1 text-[10.5px] font-black transition ${
                     active
-                      ? 'bg-[var(--wf-bg-panel)] text-[color:var(--skin-accent-ink)] ring-1 ring-[color:var(--skin-accent)]/50 shadow-2xs'
+                      ? 'bg-[var(--wf-bg-panel)] text-[color:var(--skin-accent-ink)] ring-1 ring-[color:var(--skin-accent)]/50 shadow-2xs dark:text-[color:var(--skin-accent-light)]'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   }`}
                 >
@@ -379,7 +379,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
               aria-label="筛选模式"
               value={lbCampaign}
               onChange={(e) => setLbCampaign(e.target.value as 'ALL' | CampaignId)}
-              className="rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--wf-ink)]"
+              className="h-8 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-2 text-[10.5px] font-bold text-[var(--wf-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]"
             >
               <option value="ALL">全部模式</option>
               {CAMPAIGNS_CATALOG.map((c) => (
@@ -599,7 +599,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                       </span>
                                     )}
                                     {isSelf && (
-                                      <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                                      <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                                         我
                                       </span>
                                     )}
@@ -700,7 +700,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                       </span>
                                     )}
                                     {isSelf && (
-                                      <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                                      <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                                         我
                                       </span>
                                     )}
@@ -801,7 +801,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                     <span className="inline-flex min-w-0 items-center gap-1 font-black text-[var(--wf-ink)]">
                                       <span className="truncate">{entry.nickname}</span>
                                       {entry.victory && (
-                                        <Crown className="h-3 w-3 shrink-0 text-[#f59e0b]" aria-label="通关" />
+                                        <Crown className="h-3 w-3 shrink-0 text-[#f59e0b] dark:text-amber-400" aria-label="通关" />
                                       )}
                                     </span>
                                     {typeof entry.trainerRank === 'number' && (
@@ -819,7 +819,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                       </span>
                                     )}
                                     {isSelf && (
-                                      <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                                      <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                                         我
                                       </span>
                                     )}

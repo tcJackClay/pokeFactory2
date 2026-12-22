@@ -194,16 +194,6 @@ export function BattleHudPlate({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {mon.isRevised && (
-            <span
-              className={`rounded bg-violet-500/25 font-black leading-none text-violet-200 ${
-                doublesSlim ? 'px-0.5 py-[1px] text-[7px]' : 'px-1 py-[1px] text-[7.5px]'
-              }`}
-              title="补丁模式改版物种"
-            >
-              {doublesSlim ? '补' : '补丁'}
-            </span>
-          )}
           <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
             Lv.{mon.level}
           </span>

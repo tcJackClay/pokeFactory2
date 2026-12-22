@@ -1461,17 +1461,24 @@ app.get<{ Querystring: { pokedexVariant?: string; seed?: string; profileId?: str
         : undefined;
     const variantKey = getPokedexVariantByKey(req.query.pokedexVariant).key;
     const shinyResearch = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research');
+    const isPatch = Boolean(profile?.patchMode);
 
     // Lock the 3-choice starter offer per profile until claimed or embarked (prevents close/reopen shiny reroll!)
+    // Always project live Patch Mode types/BST/ability onto cached starters so toggling Patch Mode stays accurate.
     if (profile && !req.query.seed) {
       const existing = profile.pendingStarterOffer;
       if (existing && existing.pokedexVariant === variantKey && existing.starters.length === 3) {
         return {
           triangleTypes: existing.triangleTypes,
-          starters: existing.starters,
+          starters: existing.starters.map((s) => ({
+            ...s,
+            types: getEffectiveSpeciesTypes(s.speciesId, isPatch),
+            bst: getEffectiveSpeciesBst(s.speciesId, undefined, undefined, isPatch),
+            ability: getEffectiveSpeciesAbilities(s.speciesId, isPatch)['0'] || s.ability,
+          })),
         };
       }
-      const rolled = generateStarterTriangle(variantKey, undefined, shinyResearch);
+      const rolled = generateStarterTriangle(variantKey, undefined, shinyResearch, isPatch);
       profile.pendingStarterOffer = {
         pokedexVariant: variantKey,
         triangleTypes: rolled.triangleTypes,
@@ -1482,7 +1489,7 @@ app.get<{ Querystring: { pokedexVariant?: string; seed?: string; profileId?: str
       return rolled;
     }
 
-    return generateStarterTriangle(variantKey, req.query.seed, shinyResearch);
+    return generateStarterTriangle(variantKey, req.query.seed, shinyResearch, isPatch);
   }
 );
 
@@ -3726,12 +3733,15 @@ app.get<{ Querystring: { category?: string; q?: string } }>('/api/achievements',
   }
   if (q?.trim()) {
     const kw = q.trim().toLowerCase();
-    items = items.filter(
-      (item) =>
+    items = items.filter((item) => {
+      const titleZh = item.rewardTitleId ? (getTitleById(item.rewardTitleId)?.nameZh ?? '') : '';
+      return (
         item.name.toLowerCase().includes(kw) ||
         item.nameZh.toLowerCase().includes(kw) ||
-        item.descriptionZh.toLowerCase().includes(kw)
-    );
+        item.descriptionZh.toLowerCase().includes(kw) ||
+        titleZh.toLowerCase().includes(kw)
+      );
+    });
   }
   return { total: items.length, items };
 });
@@ -4457,8 +4467,19 @@ function markUniqueOfferCaptured(run: RunState, profile: PlayerProfile, uniqueId
   }
 }
 
-function getStrictEffectiveQuestBst(id: string, item?: string, ability?: string): number {
-  return getDexSpeciesById(id) ? getEffectiveSpeciesBst(id, item, ability) : 999;
+function buildRunQuestEvalBase(
+  profile: PlayerProfile | null | undefined,
+  patchMode?: boolean
+) {
+  const isPatch = Boolean(patchMode);
+  return {
+    profile: profile ?? undefined,
+    isLegendarySpecies: isLegendaryOrMythicalSpecies,
+    getSpeciesBst: (id: string, item?: string, ability?: string) =>
+      getDexSpeciesById(id) ? getEffectiveSpeciesBst(id, item, ability, isPatch) : 999,
+    getSpeciesLineageIds,
+    getSpeciesForwardLineageTypes: (id: string) => getSpeciesForwardLineageTypes(id, isPatch),
+  };
 }
 
 function evaluateHubMiscQuests(
@@ -4491,11 +4512,7 @@ function evaluateHubMiscQuests(
     updatedAt: new Date().toISOString(),
   };
   const notices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, event, dummyRun, {
-    profile,
-    isLegendarySpecies: isLegendaryOrMythicalSpecies,
-    getSpeciesBst: getStrictEffectiveQuestBst,
-    getSpeciesLineageIds,
-    getSpeciesForwardLineageTypes,
+    ...buildRunQuestEvalBase(profile, profile.patchMode),
     ...extraCtx,
   });
   let added = false;
@@ -4578,10 +4595,10 @@ function applyReleaseOnFaint(
  * and Hall of Fame Victory settlement (Plan 2), so players can catch wild shinies/exotics
  * for their Pokédex & Safari Pool and release them before entering any NPC battle.
  */
-function stampPartyBst(party?: RogueMonInstance[]): void {
+function stampPartyBst(party?: RogueMonInstance[], patchMode = false): void {
   if (!party) return;
   for (const m of party) {
-    m.bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability);
+    m.bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability, patchMode);
   }
 }
 
@@ -4591,7 +4608,7 @@ function initRunContractStats(run: RunState): void {
   if (run.stats.dragonFlightContractBroken === undefined) run.stats.dragonFlightContractBroken = false;
   if (run.stats.mineralContractBroken === undefined) run.stats.mineralContractBroken = false;
   if (run.stats.kantoOriginContractBroken === undefined) run.stats.kantoOriginContractBroken = false;
-  stampPartyBst(run.party);
+  stampPartyBst(run.party, Boolean(run.patchMode));
 }
 
 /**
@@ -4604,6 +4621,7 @@ function initRunContractStats(run: RunState): void {
 function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[]): void {
   if (!run.stats) return;
   const party = partyOverride ?? run.party ?? [];
+  const isPatch = Boolean(run.patchMode);
   run.stats.maxPartySizeReached = Math.max(run.stats.maxPartySizeReached ?? 0, party.length);
   initRunContractStats(run);
 
@@ -4615,7 +4633,7 @@ function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[])
     if (isLegendaryOrMythicalSpecies(m.speciesId)) {
       run.stats.usedLegendInRun = true;
     }
-    const bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability);
+    const bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability, isPatch);
     m.bst = bst;
     if (bst > maxBst) maxBst = bst;
 
@@ -4626,10 +4644,10 @@ function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[])
       else seenTypes.add(t);
     }
 
-    // Forward evolution lineage types (allows Charmander -> Charizard, Piplup -> Empoleon, etc.)
+    // Forward evolution lineage types (allows Charmander -> Charizard, Piplup -> Empoleon, Trapinch -> Patch Flygon)
     const lineageTypes = new Set<string>([
       ...(m.types ?? []),
-      ...getSpeciesForwardLineageTypes(m.speciesId),
+      ...getSpeciesForwardLineageTypes(m.speciesId, isPatch),
     ]);
 
     // Lance: full-run Dragon / Flying lineage
@@ -5127,16 +5145,17 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     if (!contract || contract === 'small_squad') return true;
     const sp = getDexSpeciesById(spId);
     if (!sp || isLegendaryOrMythicalSpecies(sp.id)) return false;
-    if (contract === 'low_bst') return getEffectiveSpeciesBst(sp.id) <= 450;
+    const effTypes = getEffectiveSpeciesTypes(sp.id, resolvedPatchMode);
+    if (contract === 'low_bst') return getEffectiveSpeciesBst(sp.id, undefined, undefined, resolvedPatchMode) <= 450;
     if (contract === 'rainbow_pure') {
-      return sp.types.every((t) => !starterTypeSet.has(t));
+      return effTypes.every((t) => !starterTypeSet.has(t));
     }
     if (contract === 'dragon_flight') {
-      const lt = new Set([...sp.types, ...getSpeciesForwardLineageTypes(sp.id)]);
+      const lt = new Set([...effTypes, ...getSpeciesForwardLineageTypes(sp.id, resolvedPatchMode)]);
       return lt.has('Dragon') || lt.has('Flying');
     }
     if (contract === 'mineral_guard') {
-      const lt = new Set([...sp.types, ...getSpeciesForwardLineageTypes(sp.id)]);
+      const lt = new Set([...effTypes, ...getSpeciesForwardLineageTypes(sp.id, resolvedPatchMode)]);
       return lt.has('Steel') || lt.has('Rock');
     }
     if (contract === 'kanto_origin') {
@@ -5462,11 +5481,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
 
   // Evaluate RUN_START quest guards immediately (records failedQuestIds for challenge quests)
   evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(profile.completedQuests), 'RUN_START', run, {
-    profile,
-    isLegendarySpecies: isLegendaryOrMythicalSpecies,
-    getSpeciesBst: getStrictEffectiveQuestBst,
-    getSpeciesLineageIds,
-    getSpeciesForwardLineageTypes,
+    ...buildRunQuestEvalBase(profile, run.patchMode),
   });
 
   initRunContractStats(run);
@@ -5658,11 +5673,7 @@ protectedPost<{
     // Evaluate real-player Victory Lap achievements (1 / 5 / 10 / 15 / Self-Mirror / Brutal 5)
     const vlCompletedSet = new Set(profile.completedQuests);
     const vlNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, vlCompletedSet, 'VICTORY_LAP_WIN', run, {
-      profile,
-      isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: getStrictEffectiveQuestBst,
-      getSpeciesLineageIds,
-      getSpeciesForwardLineageTypes,
+      ...buildRunQuestEvalBase(profile, run.patchMode),
       victoryLapStreak: vl.streak,
       victoryLapDifficulty: vl.difficulty,
       victoryLapIsSelfMirror: opp.isSelfMirror,
@@ -8167,11 +8178,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
 
     const questCtx = {
       roomType: (routeNode.roomType === 'RESTSTOP' ? 'RESTSTOP' : 'ROUTE') as 'RESTSTOP' | 'ROUTE',
-      profile,
-      isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: getStrictEffectiveQuestBst,
-      getSpeciesLineageIds,
-      getSpeciesForwardLineageTypes,
+      ...buildRunQuestEvalBase(profile, run.patchMode),
     };
 
     if (battleKind === 'TRAINER') {
@@ -9187,11 +9194,7 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
     const questCtx = {
       roomType: node.roomType,
-      profile,
-      isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: getStrictEffectiveQuestBst,
-      getSpeciesLineageIds,
-      getSpeciesForwardLineageTypes,
+      ...buildRunQuestEvalBase(profile, run.patchMode),
     };
 
     if (
@@ -9604,11 +9607,7 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         const completedSet = new Set(profile.completedQuests);
         const shopNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'SHOP_BUY', run, {
           roomType: 'RESTSTOP',
-          profile,
-          isLegendarySpecies: isLegendaryOrMythicalSpecies,
-          getSpeciesBst: getStrictEffectiveQuestBst,
-          getSpeciesLineageIds,
-          getSpeciesForwardLineageTypes,
+          ...buildRunQuestEvalBase(profile, run.patchMode),
         });
         if (shopNotices.length > 0) {
           let added = false;
@@ -9756,7 +9755,7 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId, Boolean(run.patchMode))) {
         return reply.code(400).send({ error: '形态切换失败' });
       }
-      stampPartyBst(run.party);
+      stampPartyBst(run.party, Boolean(run.patchMode));
       if (profile && !profile.safariSpeciesIds.includes(targetMon.speciesId)) {
         profile.safariSpeciesIds.unshift(targetMon.speciesId);
         store.saveProfile(profile);
@@ -9840,7 +9839,7 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       sourceMon.item = prevTargetItem;
       syncHeldItemFormOnMon(targetMon);
       syncHeldItemFormOnMon(sourceMon);
-      stampPartyBst(run.party);
+      stampPartyBst(run.party, Boolean(run.patchMode));
       store.saveRun(run);
       return { ok: true, run };
     }

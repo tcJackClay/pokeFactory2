@@ -67,6 +67,8 @@ import {
   generateTrainerEncounter,
   generateWildEncounter,
   getBaseEggSpeciesId,
+  getDexSpeciesEvolutionTree,
+  getDexSpeciesMoves,
   getEffectiveLevelUpLearnset,
   getEffectiveSpeciesAbilities,
   getEffectiveSpeciesBaseStats,
@@ -123,6 +125,7 @@ import {
   getAchievementProgress,
   getCatchRateCharmMultiplier,
   getCharacterCardById,
+  getTitleById,
   getGimmickConsumableMeta,
   getGimmickRequirementForHeldItem,
   getHeldItemZh,
@@ -11080,5 +11083,139 @@ describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
     });
     assert.equal(claimRes.statusCode, 200, claimRes.body);
     assert.ok(claimRes.json().run.completedNodeIds.includes(contestNode.id));
+  });
+
+  test('R2-Batch3 M02/M09: Patch Mode moves/evoTree/lineageTypes/BST, live /api/starters/roll projection & /api/achievements rewardTitleId search', async (t) => {
+    // 1. Dex moves respect patchMode (Flygon gains Quiver Dance / Bug Buzz / Hurricane + Fly BP 100 in Patch Mode)
+    const flygonStd = getDexSpeciesMoves('flygon', false);
+    const flygonPatch = getDexSpeciesMoves('flygon', true);
+    assert.equal(
+      flygonStd.some((m) => m.id === 'quiverdance' && m.source === 'level'),
+      false,
+      'Standard Flygon must not have Quiver Dance in level-up learnset'
+    );
+    assert.equal(
+      flygonPatch.some((m) => m.id === 'quiverdance' && m.source === 'level'),
+      true,
+      'Patch Mode Flygon must include Quiver Dance in level-up learnset'
+    );
+    assert.equal(
+      flygonPatch.some((m) => m.id === 'bugbuzz' && m.source === 'level'),
+      true,
+      'Patch Mode Flygon must include Bug Buzz in level-up learnset'
+    );
+    assert.equal(
+      flygonPatch.some((m) => m.id === 'hurricane' && (m.source === 'tm' || m.source === 'tutor')),
+      true,
+      'Patch Mode Flygon must include Hurricane in TM/tutor moves'
+    );
+    const flyStd = flygonStd.find((m) => m.id === 'fly');
+    const flyPatch = flygonPatch.find((m) => m.id === 'fly');
+    if (flyStd && flyPatch) {
+      assert.equal(flyPatch.basePower, 100, 'Patch Mode Fly must display revised BP 100');
+      assert.equal(flyPatch.accuracy, 100, 'Patch Mode Fly must display revised Acc 100');
+      assert.notEqual(flyStd.basePower, flyPatch.basePower);
+    }
+
+    // 2. Dex evolution tree respects patchMode (Eevee -> Sylveon uses Shiny Stone; Trapinch -> Vibrava Lv.30)
+    const eeveePatchEdges = getDexSpeciesEvolutionTree('eevee', true);
+    const eeveeStdEdges = getDexSpeciesEvolutionTree('eevee', false);
+    const sylveonPatch = eeveePatchEdges.find((e) => e.fromId === 'eevee' && e.toId === 'sylveon');
+    const sylveonStd = eeveeStdEdges.find((e) => e.fromId === 'eevee' && e.toId === 'sylveon');
+    assert.ok(sylveonPatch, 'Eevee patch tree must include Sylveon');
+    assert.equal(sylveonPatch.kind, 'item');
+    assert.equal(sylveonPatch.itemId, 'shiny-stone');
+    assert.notEqual(sylveonStd?.itemId, 'shiny-stone');
+
+    const trapinchPatchEdges = getDexSpeciesEvolutionTree('trapinch', true);
+    const trapinchStdEdges = getDexSpeciesEvolutionTree('trapinch', false);
+    assert.equal(
+      trapinchPatchEdges.find((e) => e.fromId === 'trapinch' && e.toId === 'vibrava')?.reqLevel,
+      30
+    );
+    assert.equal(
+      trapinchStdEdges.find((e) => e.fromId === 'trapinch' && e.toId === 'vibrava')?.reqLevel,
+      35
+    );
+
+    // 3. Forward lineage types & effective BST respect patchMode
+    const trapinchTypesStd = getSpeciesForwardLineageTypes('trapinch', false);
+    const trapinchTypesPatch = getSpeciesForwardLineageTypes('trapinch', true);
+    assert.equal(trapinchTypesStd.includes('Bug'), false, 'Standard Trapinch lineage must not include Bug');
+    assert.equal(trapinchTypesPatch.includes('Bug'), true, 'Patch Mode Trapinch lineage must include Bug');
+    assert.equal(getEffectiveSpeciesBst('flygon', undefined, undefined, false), 520);
+    assert.equal(getEffectiveSpeciesBst('flygon', undefined, undefined, true), 600);
+
+    // 4. Live /api/starters/roll projects profile.patchMode onto cached pendingStarterOffer + /api/achievements matches rewardTitleId
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'r2-batch3-patchmode-ach-secret-0123456', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+    const profile = store.createGuest('B3Tester');
+    const token = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    prof.pendingStarterOffer = {
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      triangleTypes: ['Grass', 'Fire', 'Water'],
+      rolledAt: new Date().toISOString(),
+      starters: [
+        {
+          speciesId: 'flygon',
+          dexNum: 330,
+          name: 'Flygon',
+          types: ['Ground', 'Dragon'],
+          bst: 520,
+          ability: 'Levitate',
+          roleType: 'Grass',
+        },
+        {
+          speciesId: 'charmander',
+          dexNum: 4,
+          name: 'Charmander',
+          types: ['Fire'],
+          bst: 309,
+          ability: 'Blaze',
+          roleType: 'Fire',
+        },
+        {
+          speciesId: 'squirtle',
+          dexNum: 7,
+          name: 'Squirtle',
+          types: ['Water'],
+          bst: 314,
+          ability: 'Torrent',
+          roleType: 'Water',
+        },
+      ],
+    };
+    prof.patchMode = true;
+    store.saveProfile(prof);
+
+    const rollRes = await app.inject({
+      method: 'GET',
+      url: `/api/starters/roll?profileId=${encodeURIComponent(profile.id)}`,
+      headers: { 'x-profile-token': token },
+    });
+    assert.equal(rollRes.statusCode, 200, rollRes.body);
+    const rolledStarter = rollRes.json().starters?.[0];
+    assert.ok(rolledStarter);
+    assert.deepEqual(rolledStarter.types, ['Bug', 'Dragon'], 'Cached starter must project live Patch Mode types');
+    assert.equal(rolledStarter.bst, 600, 'Cached starter must project live Patch Mode BST');
+
+    const questWithTitle = ACHIEVEMENTS_CATALOG.find((q) => q.rewardTitleId && getTitleById(q.rewardTitleId));
+    assert.ok(questWithTitle && questWithTitle.rewardTitleId);
+    const titleNameZh = getTitleById(questWithTitle.rewardTitleId)!.nameZh;
+    const achRes = await app.inject({
+      method: 'GET',
+      url: `/api/achievements?q=${encodeURIComponent(titleNameZh)}`,
+    });
+    assert.equal(achRes.statusCode, 200, achRes.body);
+    const matchedIds = (achRes.json().items as Array<{ id: string }>).map((i) => i.id);
+    assert.ok(
+      matchedIds.includes(questWithTitle.id),
+      `/api/achievements?q=${titleNameZh} must match quest ${questWithTitle.id} by rewardTitleId`
+    );
   });
 });

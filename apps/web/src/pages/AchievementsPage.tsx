@@ -80,10 +80,16 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         ACHIEVEMENTS_CATALOG.filter((q) => {
           if (category !== 'ALL' && q.category !== category) return false;
           if (!kw) return true;
+          const titleZh = q.rewardTitleId ? getTitleById(q.rewardTitleId)?.nameZh.toLowerCase() ?? '' : '';
+          const frameZh = q.rewardFrameId ? getCardFrameById(q.rewardFrameId).nameZh.toLowerCase() : '';
+          const cardZh = q.rewardCardId ? getCharacterCardById(q.rewardCardId).nameZh.toLowerCase() : '';
           return (
             q.name.toLowerCase().includes(kw) ||
             q.nameZh.toLowerCase().includes(kw) ||
-            q.descriptionZh.toLowerCase().includes(kw)
+            q.descriptionZh.toLowerCase().includes(kw) ||
+            (titleZh.length > 0 && titleZh.includes(kw)) ||
+            (frameZh.length > 0 && frameZh.includes(kw)) ||
+            (cardZh.length > 0 && cardZh.includes(kw))
           );
         })
       );
@@ -267,7 +273,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               type="button"
               disabled={claimingAll}
               onClick={() => void handleClaimAll()}
-              className="wf-btn wf-btn-gold h-7 gap-1 !rounded-full px-2.5 text-[10.5px] font-black shadow-sm"
+              className="wf-btn wf-btn-gold h-8 gap-1 !rounded-full px-2.5 text-[10.5px] font-black shadow-sm"
             >
               <Gift className="h-3 w-3" />
               {claimingAll ? '领取中…' : `一键全领 ${claimableCount}`}
@@ -306,7 +312,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           <button
             type="button"
             onClick={() => setOnlyCompleted((v) => !v)}
-            className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+            className={`wf-btn h-9 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
               onlyCompleted ? 'wf-btn-gold' : 'wf-btn-slate'
             }`}
           >

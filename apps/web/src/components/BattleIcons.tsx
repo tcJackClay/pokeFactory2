@@ -933,3 +933,63 @@ export function MedicineFlatIcon({ className = 'h-3 w-3' }: { className?: string
     </svg>
   );
 }
+
+/**
+ * Crisp flat-vector Patch Mode emblem (补丁改版标识):
+ * - 'glyph' (default): monochrome currentColor faceted hexagon with 4-point revision star cutout.
+ * - 'badge': vivid violet-indigo crystal medallion with white 4-point star & gold accent dot.
+ */
+export function PatchModeIcon({
+  variant = 'glyph',
+  className = 'h-3 w-3',
+}: {
+  variant?: 'glyph' | 'badge';
+  className?: string;
+}) {
+  const uid = useId().replace(/:/g, '');
+  if (variant === 'badge') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={`inline-block shrink-0 ${className}`}
+      >
+        <defs>
+          <linearGradient id={`patch-bg-${uid}`} x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#a855f7" />
+            <stop offset="55%" stopColor="#7c3aed" />
+            <stop offset="100%" stopColor="#4f46e5" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M12 1.8L21.2 7.1V16.9L12 22.2L2.8 16.9V7.1L12 1.8Z"
+          fill={`url(#patch-bg-${uid})`}
+          stroke="#ffffff"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M12 5.4L13.7 10.3L18.6 12L13.7 13.7L12 18.6L10.3 13.7L5.4 12L10.3 10.3L12 5.4Z"
+          fill="#ffffff"
+        />
+        <circle cx="17.3" cy="6.8" r="1.45" fill="#fde047" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 1.8L21 7V17L12 22.2L3 17V7L12 1.8ZM12 6.2L13.5 10.5L17.8 12L13.5 13.5L12 17.8L10.5 13.5L6.2 12L10.5 10.5L12 6.2Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
