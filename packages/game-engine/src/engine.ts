@@ -12,7 +12,7 @@ import {
   applyContestReservation, contestChanged, contestClaimError, contestConflict, legacyBasis,
   hasReservedBattle, reserveContestBattle,
 } from './contestCheckpoint.js';
-import { matchesPartyOrder, validContest, type ContestBattle } from '@rogue/shared';
+import { matchesPartyOrder, validContest, type BattleFormat, type ContestBattle } from '@rogue/shared';
 import {
   getAbilityZh,
   getMoveZh,
@@ -229,12 +229,14 @@ import {
   type QuestEvalContext,
   type QuestTriggerEvent,
   type SafariSwipeSummary,
+  type SafariThrowGrade,
   type SafariThrowGuardState,
 } from '@rogue/core';
 
 /** In-memory anti-abuse state for Safari throws (per profile). Not persisted on purpose. */
 const safariThrowGuards = new Map<string, SafariThrowGuardState>();
 import {
+  contestBasis,
   MAX_BOSS_STAGES,
   PC_BOX_REGULAR_CAPACITY,
   STARTER_MON_LEVEL,
@@ -251,7 +253,9 @@ import {
   type DynamicUniqueOffer,
   type CampaignId,
   type CatchingContestData,
+  type CatchingContestFieldState,
   type CompleteNodeRequest,
+  type ContestChoice,
   type DarkDealOffer,
   type DaycarePhoneRequest,
   type EnterNodeResponse,
@@ -641,15 +645,18 @@ function recordSafariIndividual(
         targetSpeciesId = baseDex.id;
         targetDexNum = baseDex.num;
         targetName = baseDex.name;
-        // Preserve matching ability slot (0 / 1 / H) across devolution
+        // Preserve matching ability slot (0 / 1 / H) across devolution (respecting Patch Mode abilities)
         if (!effectiveIsUnique && origDex) {
+          const isPatch = Boolean(profile.patchMode);
+          const origAbilities = getEffectiveSpeciesAbilities(origDex.id, isPatch) as Record<string, string | undefined>;
+          const baseAbilities = getEffectiveSpeciesAbilities(baseDex.id, isPatch) as Record<string, string | undefined>;
           const origSlot = (['0', '1', 'H', 'S'] as const).find(
-            (k) => origDex.abilities[k] && origDex.abilities[k] === mon.ability
+            (k) => (origAbilities[k] ?? origDex.abilities[k]) === mon.ability
           );
-          if (origSlot && baseDex.abilities[origSlot]) {
-            targetAbility = baseDex.abilities[origSlot];
-          } else if (baseDex.abilities['0']) {
-            targetAbility = baseDex.abilities['0'];
+          if (origSlot && (baseAbilities[origSlot] ?? baseDex.abilities[origSlot])) {
+            targetAbility = (baseAbilities[origSlot] ?? baseDex.abilities[origSlot])!;
+          } else if (baseAbilities['0'] ?? baseDex.abilities['0']) {
+            targetAbility = (baseAbilities['0'] ?? baseDex.abilities['0'])!;
           }
         }
         if (!profile.safariSpeciesIds.includes(targetSpeciesId)) {
@@ -917,16 +924,20 @@ app.get('/api/campaigns', async () => {
   return { items: CAMPAIGNS_CATALOG };
 });
 
-app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty } }>(
+app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat } }>(
   '/api/leaderboard',
   async (req) => {
     const diff = req.query.difficulty
       ? normalizeRankedDifficulty(req.query.difficulty)
       : undefined;
+    const fmt: BattleFormat | undefined =
+      req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+        ? req.query.battleFormat
+        : undefined;
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getLeaderboard(req.query.campaignId, diff).map((item) => {
+    const items = store.getLeaderboard(req.query.campaignId, diff, fmt).map((item) => {
       const isSelf = Boolean(viewerId && item.profileId === viewerId);
       return {
         ...item,
@@ -940,25 +951,33 @@ app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficu
 
 app.get<{
   Params: { id: string };
-  Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty };
+  Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat };
 }>('/api/profile/:id/leaderboard', async (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
   const diff = req.query.difficulty
     ? normalizeRankedDifficulty(req.query.difficulty)
     : undefined;
-  const items = store.getProfileLeaderboard(profile.id, diff, req.query.campaignId, 30);
+  const fmt: BattleFormat | undefined =
+    req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+      ? req.query.battleFormat
+      : undefined;
+  const items = store.getProfileLeaderboard(profile.id, diff, req.query.campaignId, 30, fmt);
   return { difficulty: diff ?? 'ALL', total: items.length, items };
 });
 
-app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
+app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat } }>(
   '/api/victory-lap/leaderboard',
   async (req) => {
     const difficulty = normalizeRankedDifficulty(req.query.difficulty ?? 'AVERAGE');
+    const fmt: BattleFormat | undefined =
+      req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+        ? req.query.battleFormat
+        : undefined;
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getVictoryLapLeaderboard(difficulty, 50).map((item) => {
+    const items = store.getVictoryLapLeaderboard(difficulty, 50, fmt).map((item) => {
       const isSelf = Boolean(viewerId && item.profileId === viewerId);
       return {
         ...item,
@@ -970,14 +989,18 @@ app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
   }
 );
 
-app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
+app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat } }>(
   '/api/hall-of-fame',
   async (req) => {
     const difficulty = normalizeRankedDifficulty(req.query.difficulty ?? 'AVERAGE');
+    const fmt: BattleFormat | undefined =
+      req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+        ? req.query.battleFormat
+        : undefined;
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getActiveHallOfFameSummaries(difficulty, 60).map((item) => {
+    const items = store.getActiveHallOfFameSummaries(difficulty, 60, fmt).map((item) => {
       const isSelf = Boolean(viewerId && item.profileId === viewerId);
       return {
         ...item,
@@ -1454,17 +1477,24 @@ app.get<{ Querystring: { pokedexVariant?: string; seed?: string; profileId?: str
         : undefined;
     const variantKey = getPokedexVariantByKey(req.query.pokedexVariant).key;
     const shinyResearch = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research');
+    const isPatch = Boolean(profile?.patchMode);
 
     // Lock the 3-choice starter offer per profile until claimed or embarked (prevents close/reopen shiny reroll!)
+    // Always project live Patch Mode types/BST/ability onto cached starters so toggling Patch Mode stays accurate.
     if (profile && !req.query.seed) {
       const existing = profile.pendingStarterOffer;
       if (existing && existing.pokedexVariant === variantKey && existing.starters.length === 3) {
         return {
           triangleTypes: existing.triangleTypes,
-          starters: existing.starters,
+          starters: existing.starters.map((s) => ({
+            ...s,
+            types: getEffectiveSpeciesTypes(s.speciesId, isPatch),
+            bst: getEffectiveSpeciesBst(s.speciesId, undefined, undefined, isPatch),
+            ability: getEffectiveSpeciesAbilities(s.speciesId, isPatch)['0'] || s.ability,
+          })),
         };
       }
-      const rolled = generateStarterTriangle(variantKey, undefined, shinyResearch);
+      const rolled = generateStarterTriangle(variantKey, undefined, shinyResearch, isPatch);
       profile.pendingStarterOffer = {
         pokedexVariant: variantKey,
         triangleTypes: rolled.triangleTypes,
@@ -1475,7 +1505,7 @@ app.get<{ Querystring: { pokedexVariant?: string; seed?: string; profileId?: str
       return rolled;
     }
 
-    return generateStarterTriangle(variantKey, req.query.seed, shinyResearch);
+    return generateStarterTriangle(variantKey, req.query.seed, shinyResearch, isPatch);
   }
 );
 
@@ -2589,7 +2619,8 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
             m.speciesId = nextSp.id;
             m.dexNum = nextSp.num;
             m.name = nextSp.name;
-            m.ability = m.uniqueMeta?.exoticAbility || nextSp.abilities['0'] || m.ability;
+            const nextAbs = getEffectiveSpeciesAbilities(nextSp.id, Boolean(profile.patchMode));
+            m.ability = m.uniqueMeta?.exoticAbility || nextAbs['0'] || nextSp.abilities['0'] || m.ability;
             syncProfilePreferredPointerAfterFormChange(profile, m, prevSpeciesId);
           }
         }
@@ -2649,7 +2680,8 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
         target.speciesId = syncedSp.id;
         target.dexNum = syncedSp.num;
         target.name = syncedSp.name;
-        target.ability = target.uniqueMeta?.exoticAbility || syncedSp.abilities['0'] || target.ability;
+        const syncedAbs = getEffectiveSpeciesAbilities(syncedSp.id, Boolean(profile.patchMode));
+        target.ability = target.uniqueMeta?.exoticAbility || syncedAbs['0'] || syncedSp.abilities['0'] || target.ability;
         syncProfilePreferredPointerAfterFormChange(profile, target, prevSpeciesId);
       }
     }
@@ -2683,7 +2715,8 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemKey: string } }>(
       if (target.speciesId === 'terapagos' || target.speciesId.startsWith('ogerpon')) {
         return reply.code(400).send({ error: `${monZh} 的太晶属性由形态锁定，无法使用太晶碎块更改` });
       }
-      const effectiveTera = target.teraType || sp?.types?.[0] || 'Normal';
+      const effectiveTera =
+        target.teraType || getEffectiveSpeciesTypes(target.speciesId, Boolean(profile.patchMode))[0] || sp?.types?.[0] || 'Normal';
       if (effectiveTera === teraShard.type) {
         return reply.code(400).send({ error: `${monZh} 当前太晶属性已经是${getTypeZh(teraShard.type)}` });
       }
@@ -2794,7 +2827,7 @@ protectedPost<{ Params: { id: string }; Body: { monUid: string; formItemId: stri
     if (target.uniqueMeta) {
       tempMon.uniqueMeta = sanitizeUniqueMeta(target.uniqueMeta);
     }
-    if (!changeRogueMonForm(tempMon, nextFormId)) {
+    if (!changeRogueMonForm(tempMon, nextFormId, isPatch)) {
       return reply.code(400).send({ error: '形态切换失败' });
     }
 
@@ -3546,8 +3579,10 @@ protectedPost<{
   }
 
   // Balanced Safari catch probability: species base × ball mult × throw accuracy × Safari Radar (+15%) + Razz Berry (+12%)
-  const dex = getDexSpeciesById(target.speciesId);
-  const baseRate = target.isLegendary ? 10 : (dex?.bst ?? 400) >= 520 ? 20 : 34;
+  const effBaseStats = getEffectiveSpeciesBaseStats(target.speciesId, Boolean(profile.patchMode));
+  const effBst =
+    effBaseStats.hp + effBaseStats.atk + effBaseStats.def + effBaseStats.spa + effBaseStats.spd + effBaseStats.spe;
+  const baseRate = target.isLegendary ? 10 : effBst >= 520 ? 20 : 34;
   const accMult = (accuracy === 'excellent' ? 1.55 : accuracy === 'great' ? 1.25 : 1.0) * curveMult;
   const radarMult = hasSafariRadar(profile.hubUpgrades) ? 1.15 : 1.0;
   const calmed = overworld.berryCalmedUids.includes(target.uid);
@@ -3714,12 +3749,15 @@ app.get<{ Querystring: { category?: string; q?: string } }>('/api/achievements',
   }
   if (q?.trim()) {
     const kw = q.trim().toLowerCase();
-    items = items.filter(
-      (item) =>
+    items = items.filter((item) => {
+      const titleZh = item.rewardTitleId ? (getTitleById(item.rewardTitleId)?.nameZh ?? '') : '';
+      return (
         item.name.toLowerCase().includes(kw) ||
         item.nameZh.toLowerCase().includes(kw) ||
-        item.descriptionZh.toLowerCase().includes(kw)
-    );
+        item.descriptionZh.toLowerCase().includes(kw) ||
+        titleZh.toLowerCase().includes(kw)
+      );
+    });
   }
   return { total: items.length, items };
 });
@@ -3898,19 +3936,18 @@ const VALID_BAG_HEAL_IDS = new Set<string>([
 function syncRunGimmickChargesAfterBattle(
   run: RunState,
   incomingCharges: GimmickChargeMap | undefined,
-  prevChargeQty: number,
-  nextChargeQty: number
+  _prevChargeQty: number,
+  _nextChargeQty: number
 ) {
   const enabled = run.enabledGimmicks ?? [];
   if (enabled.length === 0) return;
   if (!incomingCharges || typeof incomingCharges !== 'object') return;
-  const usedInBattleCharges = Math.max(0, prevChargeQty - nextChargeQty);
   const nextMap: GimmickChargeMap = {};
   for (const g of enabled) {
     const prevReady = run.gimmickCharges?.[g] !== false;
     const incomingReady = incomingCharges[g] !== false;
-    // A depleted gimmick (false) can ONLY become charged (true) if the player actually spent a gimmick-charge item in battle!
-    nextMap[g] = incomingReady ? (prevReady || usedInBattleCharges > 0) : false;
+    // Star Wish Core is field-only; a depleted gimmick (false) stays depleted until stage advance or out-of-battle recharge
+    nextMap[g] = prevReady ? incomingReady : false;
   }
   run.gimmickCharges = nextMap;
 }
@@ -3960,7 +3997,8 @@ function reconcilePostBattlePartyEvos(
           sub.speciesId,
           sub.level,
           { ...prev, level: sub.level, moves: sub.moves },
-          2
+          2,
+          Boolean(run.patchMode)
         );
       if (!isValidEvo) {
         nextParty[i] = {
@@ -4179,6 +4217,11 @@ function shouldReststopSpawnRival(run: RunState, node: AdventureNode): boolean {
   const isScheduledRivalStage =
     rivalStages.includes(run.stage) && !encounteredStages.includes(run.stage);
   if (!isScheduledRivalStage) return false;
+  // In Gauntlet (or any stage with 0 ROUTE nodes), guarantee 100% Rival spawn at RESTSTOP so Rival is never skipped
+  const hasAnyRouteInStage = run.nodes.some((n) => n.roomType === 'ROUTE');
+  if (run.campaignId === 'gauntlet' || !hasAnyRouteInStage) {
+    return true;
+  }
   const nodeSeed = getStaticNodeSeed(run, node);
   // Deterministic 50% roll per RESTSTOP node during a scheduled Rival stage (shares 3-4 run budget with ROUTE)
   return hashSeed(`${nodeSeed}-reststop-rival-roll`) % 2 === 0;
@@ -4261,22 +4304,33 @@ function shouldRouteSpawnGatekeeper(run: RunState, node: AdventureNode): boolean
   if (!isScheduledRivalStage) return false;
   if (node.depth >= 1) return true;
 
-  // Full downstream BFS: prefer spawning Rival at depth >= 1 when ANY reachable downstream node is a ROUTE
+  // All-paths downstream check: defer from depth === 0 ONLY if EVERY path forward from this node guarantees a downstream ROUTE
   const nodeById = new Map(run.nodes.map((n) => [n.id, n]));
-  const visitedIds = new Set<string>([node.id]);
-  const bfsQueue: string[] = [...node.nextIds];
-  while (bfsQueue.length > 0) {
-    const nid = bfsQueue.shift()!;
-    if (visitedIds.has(nid)) continue;
-    visitedIds.add(nid);
-    const nextNode = nodeById.get(nid);
-    if (!nextNode) continue;
-    if (nextNode.roomType === 'ROUTE') {
+  const memo = new Map<string, boolean>();
+  const allPathsContainRoute = (id: string, visiting: Set<string>): boolean => {
+    if (memo.has(id)) return memo.get(id)!;
+    if (visiting.has(id)) return false;
+    const cur = nodeById.get(id);
+    if (!cur) return false;
+    if (cur.roomType === 'ROUTE') {
+      memo.set(id, true);
+      return true;
+    }
+    if (!cur.nextIds || cur.nextIds.length === 0) {
+      memo.set(id, false);
       return false;
     }
-    for (const childId of nextNode.nextIds) {
-      if (!visitedIds.has(childId)) bfsQueue.push(childId);
-    }
+    visiting.add(id);
+    const res = cur.nextIds.every((cid) => allPathsContainRoute(cid, visiting));
+    visiting.delete(id);
+    memo.set(id, res);
+    return res;
+  };
+  if (
+    node.nextIds.length > 0 &&
+    node.nextIds.every((cid) => allPathsContainRoute(cid, new Set([node.id])))
+  ) {
+    return false;
   }
   return true;
 }
@@ -4429,8 +4483,19 @@ function markUniqueOfferCaptured(run: RunState, profile: PlayerProfile, uniqueId
   }
 }
 
-function getStrictEffectiveQuestBst(id: string, item?: string, ability?: string): number {
-  return getDexSpeciesById(id) ? getEffectiveSpeciesBst(id, item, ability) : 999;
+function buildRunQuestEvalBase(
+  profile: PlayerProfile | null | undefined,
+  patchMode?: boolean
+) {
+  const isPatch = Boolean(patchMode);
+  return {
+    profile: profile ?? undefined,
+    isLegendarySpecies: isLegendaryOrMythicalSpecies,
+    getSpeciesBst: (id: string, item?: string, ability?: string) =>
+      getDexSpeciesById(id) ? getEffectiveSpeciesBst(id, item, ability, isPatch) : 999,
+    getSpeciesLineageIds,
+    getSpeciesForwardLineageTypes: (id: string) => getSpeciesForwardLineageTypes(id, isPatch),
+  };
 }
 
 function evaluateHubMiscQuests(
@@ -4463,11 +4528,7 @@ function evaluateHubMiscQuests(
     updatedAt: new Date().toISOString(),
   };
   const notices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, event, dummyRun, {
-    profile,
-    isLegendarySpecies: isLegendaryOrMythicalSpecies,
-    getSpeciesBst: getStrictEffectiveQuestBst,
-    getSpeciesLineageIds,
-    getSpeciesForwardLineageTypes,
+    ...buildRunQuestEvalBase(profile, profile.patchMode),
     ...extraCtx,
   });
   let added = false;
@@ -4550,10 +4611,10 @@ function applyReleaseOnFaint(
  * and Hall of Fame Victory settlement (Plan 2), so players can catch wild shinies/exotics
  * for their Pokédex & Safari Pool and release them before entering any NPC battle.
  */
-function stampPartyBst(party?: RogueMonInstance[]): void {
+function stampPartyBst(party?: RogueMonInstance[], patchMode = false): void {
   if (!party) return;
   for (const m of party) {
-    m.bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability);
+    m.bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability, patchMode);
   }
 }
 
@@ -4563,7 +4624,7 @@ function initRunContractStats(run: RunState): void {
   if (run.stats.dragonFlightContractBroken === undefined) run.stats.dragonFlightContractBroken = false;
   if (run.stats.mineralContractBroken === undefined) run.stats.mineralContractBroken = false;
   if (run.stats.kantoOriginContractBroken === undefined) run.stats.kantoOriginContractBroken = false;
-  stampPartyBst(run.party);
+  stampPartyBst(run.party, Boolean(run.patchMode));
 }
 
 /**
@@ -4576,6 +4637,7 @@ function initRunContractStats(run: RunState): void {
 function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[]): void {
   if (!run.stats) return;
   const party = partyOverride ?? run.party ?? [];
+  const isPatch = Boolean(run.patchMode);
   run.stats.maxPartySizeReached = Math.max(run.stats.maxPartySizeReached ?? 0, party.length);
   initRunContractStats(run);
 
@@ -4586,8 +4648,12 @@ function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[])
   for (const m of party) {
     if (isLegendaryOrMythicalSpecies(m.speciesId)) {
       run.stats.usedLegendInRun = true;
+      const uids = Array.isArray(run.stats.usedLegendUids) ? run.stats.usedLegendUids : [];
+      if (m.uid && !uids.includes(m.uid)) {
+        run.stats.usedLegendUids = [...uids, m.uid];
+      }
     }
-    const bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability);
+    const bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability, isPatch);
     m.bst = bst;
     if (bst > maxBst) maxBst = bst;
 
@@ -4598,10 +4664,10 @@ function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[])
       else seenTypes.add(t);
     }
 
-    // Forward evolution lineage types (allows Charmander -> Charizard, Piplup -> Empoleon, etc.)
+    // Forward evolution lineage types (allows Charmander -> Charizard, Piplup -> Empoleon, Trapinch -> Patch Flygon)
     const lineageTypes = new Set<string>([
       ...(m.types ?? []),
-      ...getSpeciesForwardLineageTypes(m.speciesId),
+      ...getSpeciesForwardLineageTypes(m.speciesId, isPatch),
     ]);
 
     // Lance: full-run Dragon / Flying lineage
@@ -4941,9 +5007,9 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     ? resolveGenerationByVariantKey(pokedexVariant)
     : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
   const variant = getPokedexVariantByKey(selectedGen.pokedexVariantKey);
-  const runSeed =
-    (hardDiffUnlocked ? seed?.trim() : '') ||
-    `ROGUE-${randomBytesHex(3).toUpperCase()}`;
+  const customSeedText = hardDiffUnlocked ? seed?.trim() ?? '' : '';
+  const usedCustomSeed = Boolean(customSeedText);
+  const runSeed = customSeedText || `ROGUE-${randomBytesHex(3).toUpperCase()}`;
   const evilTeam = pickEvilTeamForSeed(runSeed, selectedGen.regionKey);
   const townStartLevelBonus = hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0;
   const startLevel = (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
@@ -5099,16 +5165,17 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     if (!contract || contract === 'small_squad') return true;
     const sp = getDexSpeciesById(spId);
     if (!sp || isLegendaryOrMythicalSpecies(sp.id)) return false;
-    if (contract === 'low_bst') return getEffectiveSpeciesBst(sp.id) <= 450;
+    const effTypes = getEffectiveSpeciesTypes(sp.id, resolvedPatchMode);
+    if (contract === 'low_bst') return getEffectiveSpeciesBst(sp.id, undefined, undefined, resolvedPatchMode) <= 450;
     if (contract === 'rainbow_pure') {
-      return sp.types.every((t) => !starterTypeSet.has(t));
+      return effTypes.every((t) => !starterTypeSet.has(t));
     }
     if (contract === 'dragon_flight') {
-      const lt = new Set([...sp.types, ...getSpeciesForwardLineageTypes(sp.id)]);
+      const lt = new Set([...effTypes, ...getSpeciesForwardLineageTypes(sp.id, resolvedPatchMode)]);
       return lt.has('Dragon') || lt.has('Flying');
     }
     if (contract === 'mineral_guard') {
-      const lt = new Set([...sp.types, ...getSpeciesForwardLineageTypes(sp.id)]);
+      const lt = new Set([...effTypes, ...getSpeciesForwardLineageTypes(sp.id, resolvedPatchMode)]);
       return lt.has('Steel') || lt.has('Rock');
     }
     if (contract === 'kanto_origin') {
@@ -5304,11 +5371,13 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
   const maxFlask = getMaxFlaskCharges(profile.hubUpgrades);
   const initialHoneyBait: string | undefined = undefined;
   const schedule = createRunSchedule(runSeed);
+  const rainbowMode = Boolean(configLab?.rainbowMode);
   const trainerPlan = createRunTrainerPlan({
     seed: runSeed,
     pokedexVariant: variant.key,
     starterSpeciesId: resolvedStarterId,
     evilTeamId: evilTeam.id,
+    rainbowMode,
   });
   const legendPlan = createRunLegendaryPlan(runSeed, variant.key);
 
@@ -5319,6 +5388,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     id: `run_${randomBytesHex(6)}`,
     profileId,
     seed: runSeed,
+    ...(usedCustomSeed ? { usedCustomSeed: true } : {}),
     status: 'ACTIVE',
     stage: 0,
     badges: 0,
@@ -5361,6 +5431,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       evGain: labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
       releaseOnFaint: Boolean((configLab?.releaseOnFaint ?? true) || mergedCurses.includes('curse_release_fainted')),
       bagWipe,
+      rainbowMode,
     },
     schedule,
     campaignId: campaign.id,
@@ -5434,11 +5505,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
 
   // Evaluate RUN_START quest guards immediately (records failedQuestIds for challenge quests)
   evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(profile.completedQuests), 'RUN_START', run, {
-    profile,
-    isLegendarySpecies: isLegendaryOrMythicalSpecies,
-    getSpeciesBst: getStrictEffectiveQuestBst,
-    getSpeciesLineageIds,
-    getSpeciesForwardLineageTypes,
+    ...buildRunQuestEvalBase(profile, run.patchMode),
   });
 
   initRunContractStats(run);
@@ -5630,11 +5697,7 @@ protectedPost<{
     // Evaluate real-player Victory Lap achievements (1 / 5 / 10 / 15 / Self-Mirror / Brutal 5)
     const vlCompletedSet = new Set(profile.completedQuests);
     const vlNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, vlCompletedSet, 'VICTORY_LAP_WIN', run, {
-      profile,
-      isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: getStrictEffectiveQuestBst,
-      getSpeciesLineageIds,
-      getSpeciesForwardLineageTypes,
+      ...buildRunQuestEvalBase(profile, run.patchMode),
       victoryLapStreak: vl.streak,
       victoryLapDifficulty: vl.difficulty,
       victoryLapIsSelfMirror: opp.isSelfMirror,
@@ -6453,14 +6516,6 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           mon: c.mon,
           bst: c.bst,
           types: c.types,
-          hintTier:
-            c.score >= targetScore + 25
-              ? 'S'
-              : c.score >= targetScore
-                ? 'A'
-                : c.score >= targetScore - 45
-                  ? 'B'
-                  : 'C',
         }));
         const catchingContest: CatchingContestData = {
           themeType,
@@ -6470,8 +6525,26 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           contestBalls: 3,
           candidates,
         };
-        savedContest = { data: catchingContest };
+        const fieldState: CatchingContestFieldState = {
+          ballsRemaining: catchingContest.contestBalls,
+          berriesRemaining: 1,
+          roamingCandidateIds: candidates.map((c) => c.id),
+          fledCandidateIds: [],
+          alertByCandidateId: {},
+          berryCalmedIds: [],
+        };
+        savedContest = { data: catchingContest, fieldState };
         run.catchingContestByNode = { ...(run.catchingContestByNode ?? {}), [node.id]: savedContest };
+        store.saveRun(run);
+      } else if (!savedContest.fieldState) {
+        savedContest.fieldState = {
+          ballsRemaining: savedContest.data.contestBalls,
+          berriesRemaining: 1,
+          roamingCandidateIds: savedContest.data.candidates.map((c) => c.id),
+          fledCandidateIds: [],
+          alertByCandidateId: {},
+          berryCalmedIds: [],
+        };
         store.saveRun(run);
       }
       const resp: EnterNodeResponse = {
@@ -6599,6 +6672,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
               : node.roomType === 'BOSS' && !bossScouted
                 ? buildMaskedStageBossName(run.stage)
                 : trEnc.enemyName,
+          ...(node.roomType === 'BOSS' && !bossScouted ? { battleEnemyName: trEnc.enemyName } : {}),
           enemyTeam: trEnc.enemyTeam,
           doubles: effectiveDoubles,
           trainerSprite: trEnc.trainerSprite,
@@ -6752,7 +6826,9 @@ app.post<{ Params: { profileId: string } }>(
     if (!run.healingFlaskEnabled) {
       return reply.code(400).send({ error: '尚未解锁疗伤水壶（请先在城镇「树果田」升级解锁）' });
     }
-    const charges = run.flaskCharges ?? 3;
+    const profileForFlask = store.get(req.params.profileId);
+    const defaultFlaskMax = getMaxFlaskCharges(profileForFlask?.hubUpgrades);
+    const charges = run.flaskCharges ?? defaultFlaskMax;
     if (charges <= 0) {
       return reply.code(400).send({ error: '疗伤水壶已空，前往培育/综合休息站自动补充' });
     }
@@ -6764,7 +6840,7 @@ app.post<{ Params: { profileId: string } }>(
       return reply.code(400).send({ error: '存活队友均已处于满状态' });
     }
     run.flaskCharges = charges - 1;
-    run.flaskMaxCharges = run.flaskMaxCharges ?? 3;
+    run.flaskMaxCharges = run.flaskMaxCharges ?? defaultFlaskMax;
     run.party = run.party.map((m) =>
       m.currentHp > 0
         ? {
@@ -7570,14 +7646,18 @@ protectedPost<{
   const nodeSeed = getStaticNodeSeed(run, node);
 
   if (outcome === 'CAUGHT') {
-    const dex = getDexSpeciesById(candidate.mon.speciesId);
-    const statBase = dex?.baseStats?.[statKey] ?? 70;
+    const effStats = getEffectiveSpeciesBaseStats(candidate.mon.speciesId, Boolean(run.patchMode));
+    const effTypes = getEffectiveSpeciesTypes(candidate.mon.speciesId, Boolean(run.patchMode));
+    const effBst = effStats
+      ? effStats.hp + effStats.atk + effStats.def + effStats.spa + effStats.spd + effStats.spe
+      : 400;
+    const statBase = effStats?.[statKey] ?? 70;
     const ivVal = candidate.mon.ivs[statKey] ?? 15;
     totalScore = Math.round(
       statBase * 2.5 +
-        (dex?.bst ?? 400) * 0.4 +
+        effBst * 0.4 +
         ivVal * 2 +
-        (dex?.types?.includes(saved.data.themeType) ? 65 : 0) +
+        (effTypes.includes(saved.data.themeType) ? 65 : 0) +
         (candidate.mon.shiny ? 90 : 0)
     );
     wonPrize = totalScore >= saved.data.targetScore;
@@ -7630,6 +7710,302 @@ protectedPost<{
   }
   store.saveRun(run);
   return { ok: true, run, settledResult: saved.settledResult };
+});
+
+// Unified Safari-style Catching Contest throw endpoint (reuses Safari throw guard & mechanics)
+protectedPost<{
+  Params: { profileId: string };
+  Body: {
+    nodeId: string;
+    candidateId?: string;
+    item: 'ball' | 'razz';
+    accuracy?: SafariThrowGrade;
+    curve?: boolean;
+    swipe?: SafariSwipeSummary;
+  };
+}>('/api/runs/:profileId/catching-contest-throw', (req, reply) => {
+  const run = store.getActiveRun(req.params.profileId);
+  if (!run || run.status !== 'ACTIVE') {
+    return reply.code(404).send({ error: 'No active run' });
+  }
+  if (isVictoryLapLocked(run)) {
+    return reply.code(400).send({ error: '冠军连战期间禁止操作捕捉大赛' });
+  }
+  const { nodeId, candidateId, item, accuracy: claimedAccuracy, curve, swipe } = req.body ?? {};
+  if (item !== 'ball' && item !== 'razz') {
+    return reply.code(400).send({ error: '未知的大赛投掷道具' });
+  }
+  const node = run.nodes.find((n) => n.id === nodeId && n.roomType === 'CATCHING_CONTEST');
+  if (!node || run.completedNodeIds.includes(node.id) || run.activeNodeId !== node.id) {
+    return reply.code(400).send({ error: '请先进入捕捉大赛节点再投掷' });
+  }
+  const saved = run.catchingContestByNode?.[nodeId];
+  if (!saved) {
+    return reply.code(400).send({ error: '大赛候选名单尚未初始化，请重新进入节点' });
+  }
+  if (saved.settledResult) {
+    return reply.code(409).send({ error: '本届大赛已结束，请直接结算领奖。' });
+  }
+  const fieldState: CatchingContestFieldState = saved.fieldState ?? {
+    ballsRemaining: saved.data.contestBalls,
+    berriesRemaining: 1,
+    roamingCandidateIds: saved.data.candidates.map((c) => c.id),
+    fledCandidateIds: [],
+    alertByCandidateId: {},
+    berryCalmedIds: [],
+  };
+  saved.fieldState = fieldState;
+
+  if (item === 'razz' && fieldState.berriesRemaining <= 0) {
+    return reply.code(400).send({ error: '大赛蔓莓果已用完' });
+  }
+  if (item === 'ball' && fieldState.ballsRemaining <= 0) {
+    return reply.code(400).send({ error: '大赛球已用完' });
+  }
+
+  const targeted = typeof candidateId === 'string' && candidateId.length > 0;
+  const candidate = targeted
+    ? saved.data.candidates.find((c) => c.id === candidateId)
+    : undefined;
+  if (targeted && (!candidate || !fieldState.roamingCandidateIds.includes(candidate.id))) {
+    return reply.code(409).send({
+      reason: 'SAFARI_TARGET_CHANGED',
+      error: '目标状态有变，本次未消耗道具。',
+    });
+  }
+
+  const graded = resolveSafariThrowGrade({
+    claimed: claimedAccuracy,
+    item: item === 'razz' ? 'razz' : 'ultra',
+    swipe,
+    curve,
+    now: Date.now(),
+    state: safariThrowGuards.get(run.profileId),
+  });
+  const accuracy = graded.grade;
+  const curveMult = graded.curveMult;
+  safariThrowGuards.set(run.profileId, graded.state);
+
+  if (item === 'razz') {
+    fieldState.berriesRemaining = Math.max(0, fieldState.berriesRemaining - 1);
+    if (candidate) {
+      if (!fieldState.berryCalmedIds.includes(candidate.id)) {
+        fieldState.berryCalmedIds.push(candidate.id);
+      }
+      fieldState.alertByCandidateId[candidate.id] = Math.max(
+        0,
+        (fieldState.alertByCandidateId[candidate.id] ?? 0) - 25
+      );
+    }
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      result: 'calmed' as const,
+      fieldState,
+      logZh: candidate
+        ? `${getSpeciesZh(candidate.mon.speciesId, candidate.mon.name)} 被蔓莓果吸引停下了脚步（捕获率 +12%）！`
+        : '蔓莓果落在了草地上！',
+    };
+  }
+
+  fieldState.ballsRemaining = Math.max(0, fieldState.ballsRemaining - 1);
+  const nodeSeed = getStaticNodeSeed(run, node);
+
+  const settleContest = (
+    outcome: 'CAUGHT' | 'FLED',
+    targetCand: CatchingContestData['candidates'][number]
+  ) => {
+    const statKey = saved.data.scoringStat ?? 'spe';
+    if (outcome === 'CAUGHT') {
+      const effStats = getEffectiveSpeciesBaseStats(targetCand.mon.speciesId, Boolean(run.patchMode));
+      const effTypes = getEffectiveSpeciesTypes(targetCand.mon.speciesId, Boolean(run.patchMode));
+      const effBst = effStats
+        ? effStats.hp + effStats.atk + effStats.def + effStats.spa + effStats.spd + effStats.spe
+        : (targetCand.bst ?? 400);
+      const statBase = effStats?.[statKey] ?? 70;
+      const ivVal = targetCand.mon.ivs[statKey] ?? 15;
+      const totalScore = Math.round(
+        statBase * 2.5 +
+          effBst * 0.4 +
+          ivVal * 2 +
+          (effTypes.includes(saved.data.themeType) ? 65 : 0) +
+          (targetCand.mon.shiny ? 90 : 0)
+      );
+      const wonPrize = totalScore >= saved.data.targetScore;
+      const rewardMoney = wonPrize ? 1000 + run.stage * 100 : 150 + run.stage * 25;
+      const rewardItem = wonPrize ? pickStageHeldItem(run.stage, `${nodeSeed}-bonus-reward`) : undefined;
+      const authoritativeCaught: RogueMonInstance = {
+        ...structuredClone(targetCand.mon),
+        currentHp: targetCand.mon.maxHp,
+        status: '',
+        pokeball: 'ultra-ball',
+      };
+      saved.settledResult = {
+        outcome: 'CAUGHT',
+        monName: getSpeciesZh(targetCand.mon.speciesId, targetCand.mon.name),
+        speciesId: targetCand.mon.speciesId,
+        totalScore,
+        targetScore: saved.data.targetScore,
+        wonPrize,
+        rewardMoney,
+        ...(rewardItem?.nameZh ? { prizeItemNameZh: rewardItem.nameZh } : {}),
+        caughtMon: authoritativeCaught,
+      };
+      const release = run.configLab?.releaseOnFaint || run.activeCurses?.includes('curse_release_fainted');
+      const living = run.party.filter((m) => m.currentHp > 0);
+      const occupied = release ? living : run.party;
+      const restricted = Boolean(
+        run.activeCurses?.includes('curse_species_clause') &&
+          living.some((m) => m.speciesId === authoritativeCaught.speciesId)
+      );
+      if (restricted || occupied.length < getMaxPartySize(run.activeCurses)) {
+        const pending = reserveContestBattle(
+          run,
+          nodeId,
+          targetCand.id,
+          saved.settledResult,
+          {
+            party: structuredClone(run.party),
+            choice: restricted ? { kind: 'restricted' } : { kind: 'join' },
+            heals: structuredClone(run.bag.heals),
+            heldItems: run.bag.heldItems ? structuredClone(run.bag.heldItems) : undefined,
+            faintedInBattle: 0,
+            gimmickCharges: run.gimmickCharges ? structuredClone(run.gimmickCharges) : undefined,
+          },
+          contestBasis(run)
+        );
+        if (pending) saved.settledResult.pendingBattle = pending;
+      } else {
+        // Party is full: let the player pick replace vs safari on the judge screen.
+        saved.legacyBasis = legacyBasis(run);
+      }
+      return;
+    }
+
+    saved.settledResult = {
+      outcome: 'FLED',
+      monName: getSpeciesZh(targetCand.mon.speciesId, targetCand.mon.name),
+      speciesId: targetCand.mon.speciesId,
+      totalScore: 0,
+      targetScore: saved.data.targetScore,
+      wonPrize: false,
+      rewardMoney: 0,
+    };
+    const pending = reserveContestBattle(
+      run,
+      nodeId,
+      targetCand.id,
+      saved.settledResult,
+      {
+        party: structuredClone(run.party),
+        choice: { kind: 'none' },
+        heals: structuredClone(run.bag.heals),
+        heldItems: run.bag.heldItems ? structuredClone(run.bag.heldItems) : undefined,
+        faintedInBattle: 0,
+        gimmickCharges: run.gimmickCharges ? structuredClone(run.gimmickCharges) : undefined,
+      },
+      contestBasis(run)
+    );
+    if (pending) saved.settledResult.pendingBattle = pending;
+  };
+
+  if (!candidate || accuracy === 'miss') {
+    if (fieldState.ballsRemaining <= 0) {
+      settleContest('FLED', candidate ?? saved.data.candidates[0]);
+    }
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      result: 'miss' as const,
+      shakes: 0,
+      fieldState,
+      ...(saved.settledResult ? { settledResult: saved.settledResult } : {}),
+      logZh: '偏了一点！大赛球滚进了草丛里。',
+    };
+  }
+
+  const effStats = getEffectiveSpeciesBaseStats(candidate.mon.speciesId, Boolean(run.patchMode));
+  const effBst = effStats
+    ? effStats.hp + effStats.atk + effStats.def + effStats.spa + effStats.spd + effStats.spe
+    : (candidate.bst ?? 400);
+  const baseRate = effBst >= 520 ? 22 : 34;
+  const catchMult = 2.0;
+  const accMult = (accuracy === 'excellent' ? 1.55 : accuracy === 'great' ? 1.25 : 1.0) * curveMult;
+  const wildBonus = run.wildCaptureBonusMult ?? 1;
+  const calmed = fieldState.berryCalmedIds.includes(candidate.id);
+  const catchChance = Math.min(
+    95,
+    Math.round(baseRate * catchMult * accMult * wildBonus + (calmed ? 12 : 0))
+  );
+
+  const roll = Math.random() * 100;
+  const zhName = getSpeciesZh(candidate.mon.speciesId, candidate.mon.name);
+  if (roll < catchChance) {
+    fieldState.roamingCandidateIds = fieldState.roamingCandidateIds.filter((id) => id !== candidate.id);
+    fieldState.berryCalmedIds = fieldState.berryCalmedIds.filter((id) => id !== candidate.id);
+    delete fieldState.alertByCandidateId[candidate.id];
+    settleContest('CAUGHT', candidate);
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      result: 'caught' as const,
+      shakes: 3,
+      catchChance,
+      accuracy,
+      fieldState,
+      settledResult: saved.settledResult,
+      logZh: `成功收服 ${candidate.mon.shiny ? '★' : ''}${zhName}，交由评委评分！`,
+    };
+  }
+
+  const alertInc = accuracy === 'excellent' ? 22 : 34;
+  const nextAlert = Math.min(100, (fieldState.alertByCandidateId[candidate.id] ?? 0) + alertInc);
+  fieldState.alertByCandidateId[candidate.id] = nextAlert;
+  fieldState.berryCalmedIds = fieldState.berryCalmedIds.filter((id) => id !== candidate.id);
+  const shakes = roll < catchChance + 25 ? 2 : 1;
+
+  if (nextAlert >= 90) {
+    fieldState.roamingCandidateIds = fieldState.roamingCandidateIds.filter((id) => id !== candidate.id);
+    if (!fieldState.fledCandidateIds.includes(candidate.id)) {
+      fieldState.fledCandidateIds.push(candidate.id);
+    }
+    if (fieldState.ballsRemaining <= 0 || fieldState.roamingCandidateIds.length === 0) {
+      settleContest('FLED', candidate);
+    }
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      result: 'fled' as const,
+      shakes,
+      catchChance,
+      accuracy,
+      alert: nextAlert,
+      fieldState,
+      ...(saved.settledResult ? { settledResult: saved.settledResult } : {}),
+      logZh: `${zhName} 受惊钻进了草丛深处！`,
+    };
+  }
+
+  if (fieldState.ballsRemaining <= 0) {
+    settleContest('FLED', candidate);
+  }
+  store.saveRun(run);
+  return {
+    ok: true,
+    run,
+    result: 'broke_free' as const,
+    shakes,
+    catchChance,
+    accuracy,
+    alert: nextAlert,
+    fieldState,
+    ...(saved.settledResult ? { settledResult: saved.settledResult } : {}),
+    logZh: `${zhName} 挣脱了大赛球！再瞄准核心或投喂蔓莓果。`,
+  };
 });
 
 protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
@@ -7826,11 +8202,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
 
     const questCtx = {
       roomType: (routeNode.roomType === 'RESTSTOP' ? 'RESTSTOP' : 'ROUTE') as 'RESTSTOP' | 'ROUTE',
-      profile,
-      isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: getStrictEffectiveQuestBst,
-      getSpeciesLineageIds,
-      getSpeciesForwardLineageTypes,
+      ...buildRunQuestEvalBase(profile, run.patchMode),
     };
 
     if (battleKind === 'TRAINER') {
@@ -8565,11 +8937,26 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
       // Stamp authoritative Honey Tree / Catching Contest mon into nextParty so client cannot forge stats/species
       const authoritativeStampedMon = authoritativeHoneyMon ?? authoritativeContestMon;
+      const legacyContestChoice: ContestChoice | undefined =
+        node.roomType === 'CATCHING_CONTEST' && legacyRead ? req.body.contestChoice : undefined;
       if (authoritativeStampedMon) {
         const stampedIdx = nextParty.findIndex((m) => m.uid === authoritativeStampedMon.uid);
         if (stampedIdx >= 0) {
           nextParty[stampedIdx] = structuredClone(authoritativeStampedMon);
-        } else if (nextParty.length < maxParty && reserved?.choice.kind !== 'safari') {
+        } else if (legacyContestChoice?.kind === 'replace') {
+          const replaceIdx = nextParty.findIndex((m) => m.uid === legacyContestChoice.uid);
+          if (replaceIdx >= 0) {
+            const replaced = nextParty[replaceIdx];
+            if (replaced?.item) returnItemNameToBag(nextBag, replaced.item);
+            nextParty[replaceIdx] = structuredClone(authoritativeStampedMon);
+          } else if (nextParty.length < maxParty) {
+            nextParty.push(structuredClone(authoritativeStampedMon));
+          }
+        } else if (
+          nextParty.length < maxParty &&
+          reserved?.choice.kind !== 'safari' &&
+          legacyContestChoice?.kind !== 'safari'
+        ) {
           nextParty.push(structuredClone(authoritativeStampedMon));
         }
       }
@@ -8831,11 +9218,7 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
     const questCtx = {
       roomType: node.roomType,
-      profile,
-      isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: getStrictEffectiveQuestBst,
-      getSpeciesLineageIds,
-      getSpeciesForwardLineageTypes,
+      ...buildRunQuestEvalBase(profile, run.patchMode),
     };
 
     if (
@@ -9133,8 +9516,28 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
         pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
       } else {
+        const prevStage = run.stage;
         const prevCap = run.levelCap;
         run.stage += 1;
+        // Decision 1.B: Automatically refill all enabled battle gimmick charges on stage advancement!
+        if (run.enabledGimmicks && run.enabledGimmicks.length > 0) {
+          const refilledCharges: GimmickChargeMap = {};
+          for (const g of run.enabledGimmicks) {
+            refilledCharges[g] = true;
+          }
+          run.gimmickCharges = refilledCharges;
+        }
+        // Decision 2c: Carry over any missed scheduled Rival encounter to the next stage (up to Stage 11)
+        const scheduledRivalStages = run.rivalEncounterStages ?? [];
+        const metRivalStages = run.rivalEncounteredStages ?? [];
+        if (
+          scheduledRivalStages.includes(prevStage) &&
+          !metRivalStages.includes(prevStage) &&
+          run.stage <= 11 &&
+          !scheduledRivalStages.includes(run.stage)
+        ) {
+          run.rivalEncounterStages = [...scheduledRivalStages, run.stage].sort((a, b) => a - b);
+        }
         // Preserve higher cap in high-start campaigns like Gauntlet (starter Lv.50 -> cap never drops 55 -> 25!)
         const stageCap = getLevelCapForStage(run.stage);
         run.levelCap = run.campaignId === 'gauntlet' ? Math.max(stageCap, prevCap + 4) : stageCap;
@@ -9228,11 +9631,7 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         const completedSet = new Set(profile.completedQuests);
         const shopNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'SHOP_BUY', run, {
           roomType: 'RESTSTOP',
-          profile,
-          isLegendarySpecies: isLegendaryOrMythicalSpecies,
-          getSpeciesBst: getStrictEffectiveQuestBst,
-          getSpeciesLineageIds,
-          getSpeciesForwardLineageTypes,
+          ...buildRunQuestEvalBase(profile, run.patchMode),
         });
         if (shopNotices.length > 0) {
           let added = false;
@@ -9377,10 +9776,10 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (nextSpeciesId === curFormToken) {
         return reply.code(400).send({ error: `${getSpeciesZh(targetMon.speciesId, targetMon.name)} 当前已处于目标形态` });
       }
-      if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId)) {
+      if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId, Boolean(run.patchMode))) {
         return reply.code(400).send({ error: '形态切换失败' });
       }
-      stampPartyBst(run.party);
+      stampPartyBst(run.party, Boolean(run.patchMode));
       if (profile && !profile.safariSpeciesIds.includes(targetMon.speciesId)) {
         profile.safariSpeciesIds.unshift(targetMon.speciesId);
         store.saveProfile(profile);
@@ -9464,7 +9863,7 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       sourceMon.item = prevTargetItem;
       syncHeldItemFormOnMon(targetMon);
       syncHeldItemFormOnMon(sourceMon);
-      stampPartyBst(run.party);
+      stampPartyBst(run.party, Boolean(run.patchMode));
       store.saveRun(run);
       return { ok: true, run };
     }

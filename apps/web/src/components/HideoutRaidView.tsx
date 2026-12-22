@@ -1,21 +1,5 @@
 import { useState } from 'react';
 import { getTypeZh } from '@rogue/assets/client';
-
-const SUPPLY_ITEM_ZH: Record<string, string> = {
-  'poke-ball': '精灵球',
-  'great-ball': '超级球',
-  'ultra-ball': '高级球',
-  'master-ball': '大师球',
-  'quick-ball': '先机球',
-  'dusk-ball': '黑暗球',
-  'timer-ball': '计时球',
-  potion: '伤药',
-  'super-potion': '好伤药',
-  'hyper-potion': '厉害伤药',
-  'full-restore': '全复药',
-  revive: '活力碎片',
-  'max-ether': 'PP 多项全补剂',
-};
 import { getMaxPartySize } from '@rogue/core';
 import type { FallenMonRecord, HideoutRaidData, RunBag, RunState } from '@rogue/shared';
 import { CheckCircle2, Gift, Lock, Skull } from 'lucide-react';
@@ -36,6 +20,22 @@ import { useBattleEntry } from './BattleEntry';
 import { resolveBattleBiome } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 import { getCachedAiConfig } from '../utils/aiConfigClient';
+
+const SUPPLY_ITEM_ZH: Record<string, string> = {
+  'poke-ball': '精灵球',
+  'great-ball': '超级球',
+  'ultra-ball': '高级球',
+  'master-ball': '大师球',
+  'quick-ball': '先机球',
+  'dusk-ball': '黑暗球',
+  'timer-ball': '计时球',
+  potion: '伤药',
+  'super-potion': '好伤药',
+  'hyper-potion': '厉害伤药',
+  'full-restore': '全复药',
+  revive: '活力碎片',
+  'max-ether': 'PP 多项全补剂',
+};
 
 interface HideoutRaidViewProps {
   run: RunState;
@@ -318,7 +318,7 @@ export function HideoutRaidView({
             <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
               <span className="shrink-0 text-[var(--ui-text)]">据点情报</span>
               <span className="truncate text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
-                {raidData.clearRewardZh ?? '精选携带物'} · {raidData.healNoteZh ?? '通关回复'}
+                {raidData.clearRewardZh ?? '精选携带物'} · 战后回50%
               </span>
             </div>
           }

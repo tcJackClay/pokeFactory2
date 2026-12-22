@@ -31,6 +31,7 @@ import {
   applySkin,
   applyThemePreference,
   getStoredThemePreference,
+  resolveEffectiveTheme,
   type ThemePreference,
 } from './utils/theme';
 import { applyVisualPrefs } from './utils/uiPrefs';
@@ -95,6 +96,7 @@ const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
   evGain: true,
   releaseOnFaint: false,
   patchMode: false,
+  rainbowMode: false,
   seed: '',
 };
 
@@ -584,6 +586,7 @@ export default function App() {
             onSelectTheme={handleSelectSkin}
             onGoTownStyle={handleGoTownStyle}
             hasUnreadChangelog={unreadChangelog}
+            isDark={resolveEffectiveTheme(themePref) === 'dark'}
           />
         )}
       </Suspense>

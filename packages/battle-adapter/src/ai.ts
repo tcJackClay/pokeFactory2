@@ -1,7 +1,7 @@
 import { Dex } from '@pkmn/dex';
 import { Battle, type Pokemon as SimPokemon } from '@pkmn/sim';
 import type { BattleGimmickId, BattleKind, DifficultyPreset } from '@rogue/shared';
-import { getAbilityBalancePatch } from './balancePatch.js';
+import { getAbilityBalancePatch, getPatchModeMove } from './balancePatch.js';
 import { cloneBattleWithHooks, type RogueBattleHookConfig } from './battleHooks.js';
 import { isMegaSpecies, isPrimalSpecies } from './dexLookup.js';
 
@@ -337,6 +337,12 @@ export function getEffectiveStat(
     if (item === 'thickclub' && (effectiveSpecies.id === 'marowak' || effectiveSpecies.id === 'marowakalola' || effectiveSpecies.id === 'cubone')) val *= 2.0;
     if (item === 'lightball' && effectiveSpecies.id === 'pikachu') val *= 2.0;
   } else if (stat === 'spa') {
+    const fbSet = (
+      (battle ?? (mon as unknown as { battle?: Battle }).battle) as
+        | { __patchFrostbittenMons?: Set<SimPokemon> }
+        | undefined
+    )?.__patchFrostbittenMons;
+    if (fbSet?.has(mon)) val *= 0.5;
     if (item === 'choicespecs') val *= 1.5;
     if (item === 'lightball' && effectiveSpecies.id === 'pikachu') val *= 2.0;
   } else if (stat === 'def') {
@@ -533,7 +539,13 @@ export function estimateExpectedDamage(
   respectIllusion = true,
   plannedTeraType?: string
 ): { damage: number; hpFrac: number; maxHpFrac: number; eff: number; accuracyFactor: number } {
-  if (moveData.category === 'Status') {
+  const patchMode = Boolean(
+    ((battle ?? (attacker as unknown as { battle?: Battle }).battle) as { __patchMode?: boolean } | undefined)
+      ?.__patchMode
+  );
+  const patchMove = !overridePower ? getPatchModeMove(moveData.id, patchMode) : undefined;
+  const effCategory = patchMove?.cat ?? moveData.category;
+  if (effCategory === 'Status') {
     return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 1, accuracyFactor: 1 };
   }
 
@@ -641,9 +653,10 @@ export function estimateExpectedDamage(
   }
 
   // Dynamic & ability-shifted move type (D18)
+  const baseMvType = patchMove?.t ?? moveData.type;
   const { moveType, ateBoost } = overridePower
-    ? { moveType: moveData.type, ateBoost: false }
-    : resolveEffectiveMoveType(mvId, moveData.type, attacker, battle, plannedTeraType);
+    ? { moveType: baseMvType, ateBoost: false }
+    : resolveEffectiveMoveType(mvId, baseMvType, attacker, battle, plannedTeraType);
 
   // Primal weather complete evaporations
   if (fieldWeather === 'desolateland' && moveType === 'Water') {
@@ -673,7 +686,8 @@ export function estimateExpectedDamage(
     return { damage: curHp, hpFrac: 1.0, maxHpFrac: curHp / maxHp, eff: 1, accuracyFactor: ohkoAcc };
   }
 
-  const acc = moveData.accuracy === true || overridePower ? 100 : Number(moveData.accuracy || 100);
+  const rawAcc = patchMove?.acc ?? moveData.accuracy;
+  const acc = rawAcc === true || overridePower ? 100 : Number(rawAcc || 100);
   const accuracyFactor = Math.max(0.3, Math.min(1, acc / 100));
 
   // Fixed-damage & HP-relative moves (Seismic Toss, Night Shade, Super Fang, Endeavor, Counter/Mirror Coat, Final Gambit)
@@ -714,7 +728,7 @@ export function estimateExpectedDamage(
     }
   }
 
-  let bp = overridePower ?? (moveData.basePower || 45);
+  let bp = overridePower ?? (patchMove?.bp ?? (moveData.basePower || 45));
 
   if (!overridePower) {
     // Conditional & dynamic base power moves
@@ -793,7 +807,7 @@ export function estimateExpectedDamage(
     mvId === 'terablast' &&
     Boolean(activeTera) &&
     getEffectiveStat(attacker, 'atk', battle) > getEffectiveStat(attacker, 'spa', battle);
-  const isPhysical = moveData.category === 'Physical' || isTeraBlastPhysical;
+  const isPhysical = effCategory === 'Physical' || isTeraBlastPhysical;
 
   let atkStat: number;
   if (!overridePower && mvId === 'bodypress') {

@@ -26,6 +26,24 @@ const SKY_SPECIAL_NAMES: Record<string, string> = {
 };
 
 /**
+ * Exact alias map for forms that share an identical sprite with another Showdown slug.
+ */
+const EXACT_SPRITE_SLUG_ALIASES: Record<string, string> = {
+  toxtricitylowkeygmax: 'toxtricity-gmax',
+  rockruffdusk: 'rockruff',
+  ribombeetotem: 'ribombee',
+};
+
+/**
+ * Preferred pre-Mega / form-preserving fallback slugs when a brand-new Mega sprite
+ * is not yet published on Showdown CDN.
+ */
+const ALT_FORM_FALLBACK_SLUGS: Record<string, string[]> = {
+  'zygarde-mega': ['zygarde-complete', 'zygarde'],
+  'magearna-originalmega': ['magearna-original', 'magearna'],
+};
+
+/**
  * Narrow species-scoped alternate form rules so base species like `marshadow`, `regice`,
  * `doublade`, and `yanmega` are NEVER falsely hyphenated into 404 slugs (`mar-shadow`, etc.).
  */
@@ -43,13 +61,13 @@ const SCOPED_FORM_RULES: Array<[RegExp, string]> = [
   [/^(giratina|dialga|palkia)(origin)$/, '$1-$2'],
   [/^(tornadus|thundurus|landorus|enamorus)(therian)$/, '$1-$2'],
   [/^(zacian|zamazenta)(crowned)$/, '$1-$2'],
-  [/^(urshifu)(rapidstrike)$/, '$1-$2'],
+  [/^(urshifu)(rapidstrikegmax|rapidstrike)$/, '$1-$2'],
   [/^(ursaluna)(bloodmoon)$/, '$1-$2'],
-  [/^(ogerpon)(hearthflame|wellspring|cornerstone)$/, '$1-$2'],
-  [/^(wormadam)(sandy|trash)$/, '$1-$2'],
+  [/^(ogerpon)(wellspringtera|hearthflametera|cornerstonetera|tealtera|hearthflame|wellspring|cornerstone)$/, '$1-$2'],
+  [/^(burmy|wormadam)(sandy|trash)$/, '$1-$2'],
   [/^(castform)(sunny|rainy|snowy)$/, '$1-$2'],
   [/^(cherrim)(sunshine)$/, '$1-$2'],
-  [/^(darmanitan)(zen|galarzen)$/, '$1-$2'],
+  [/^(darmanitan)(galarzen|zen)$/, '$1-$2'],
   [/^(meloetta)(pirouette)$/, '$1-$2'],
   [/^(zygarde)(10|complete)$/, '$1-$2'],
   [/^(oricorio)(pompom|pau|sensu)$/, '$1-$2'],
@@ -57,23 +75,41 @@ const SCOPED_FORM_RULES: Array<[RegExp, string]> = [
   [/^(indeedee|meowstic|basculegion|oinkologne)(f)$/, '$1-$2'],
   [/^(palafin)(hero)$/, '$1-$2'],
   [/^(terapagos)(terastal|stellar)$/, '$1-$2'],
-  [/^(mimikyu)(busted)$/, '$1-$2'],
+  [/^(mimikyu)(bustedtotem|busted|totem)$/, '$1-$2'],
   [/^(wishiwashi)(school)$/, '$1-$2'],
   [/^(eiscue)(noice)$/, '$1-$2'],
   [/^(morpeko)(hangry)$/, '$1-$2'],
-  [/^(minior)(meteor)$/, '$1-$2'],
-  [/^(greninja)(ash)$/, '$1-$2'],
+  [/^(minior)(meteor|orange|yellow|green|blue|indigo|violet)$/, '$1-$2'],
+  [/^(greninja)(ash|bond)$/, '$1-$2'],
   [/^(cramorant)(gulping|gorging)$/, '$1-$2'],
   [/^(tauros)(paldeacombat|paldeablaze|paldeaaqua)$/, '$1-$2'],
   [/^(keldeo)(resolute)$/, '$1-$2'],
   [/^(basculin)(bluestriped|whitestriped)$/, '$1-$2'],
   [/^(dudunsparce)(threesegment)$/, '$1-$2'],
   [/^(maushold)(four)$/, '$1-$2'],
-  [/^(ogerpon)(wellspringtera|hearthflametera|cornerstonetera|tealtera)$/, '$1-$2'],
   [/^(meowstic)(mmega|fmega)$/, '$1-$2'],
   [/^(tatsugiri)(curlymega|droopymega|stretchymega|droopy|stretchy)$/, '$1-$2'],
   [/^(magearna)(originalmega|original)$/, '$1-$2'],
   [/^(floette)(eternal)$/, '$1-$2'],
+  [/^(arceus|silvally)(bug|dark|dragon|electric|fairy|fighting|fire|flying|ghost|grass|ground|ice|poison|psychic|rock|steel|water)$/, '$1-$2'],
+  [/^(genesect)(douse|shock|burn|chill)$/, '$1-$2'],
+  [/^(eternatus)(eternamax)$/, '$1-$2'],
+  [/^(zarude)(dada)$/, '$1-$2'],
+  [/^(gimmighoul)(roaming)$/, '$1-$2'],
+  [/^(squawkabilly)(blue|yellow|white)$/, '$1-$2'],
+  [/^(sinistea|polteageist)(antique)$/, '$1-$2'],
+  [/^(poltchageist)(artisan)$/, '$1-$2'],
+  [/^(sinistcha)(masterpiece)$/, '$1-$2'],
+  [/^(pumpkaboo|gourgeist)(small|large|super)$/, '$1-$2'],
+  [/^(pichu)(spikyeared)$/, '$1-$2'],
+  [/^(pikachu)(cosplay|rockstar|belle|popstar|phd|libre|original|hoenn|sinnoh|unova|kalos|alola|partner|starter|world)$/, '$1-$2'],
+  [/^(eevee)(starter)$/, '$1-$2'],
+  [/^(raticate|marowak)(alolatotem)$/, '$1-$2'],
+  [/^(gumshoos|vikavolt|araquanid|lurantis|salazzle|togedemaru|kommoo)(totem)$/, '$1-$2'],
+  [/^(shellos|gastrodon)(east)$/, '$1-$2'],
+  [/^(deerling|sawsbuck)(summer|autumn|winter)$/, '$1-$2'],
+  [/^(vivillon)(icysnow|polar|tundra|continental|garden|elegant|modern|marine|archipelago|highplains|sandstorm|river|monsoon|savanna|sun|ocean|jungle|fancy|pokeball)$/, '$1-$2'],
+  [/^(alcremie)(rubycream|matchacream|mintcream|lemoncream|saltedcream|rubyswirl|caramelswirl|rainbowswirl)$/, '$1-$2'],
 ];
 
 const GENERIC_FORM_SUFFIX_REGEX =
@@ -98,17 +134,14 @@ function matchAlternateFormSlug(cleanNoHyphen: string): string | null {
 
 /**
  * Normalizes a species name or id to Showdown hyphenated sprite filename format.
- * Example: "raichualola" -> "raichu-alola", "Charizard-Mega-X" -> "charizard-megax", "mr-mime" -> "mrmime"
+ * Example: "raichualola" -> "raichu-alola", "Charizard-Mega-X" -> "charizard-megax", "Ho-Oh" -> "hooh"
  */
 export function normalizeShowdownSpriteId(speciesId: string): string {
-  const clean = speciesId.toLowerCase().replace(/[^a-z0-9-]/g, '');
-  if (clean.includes('-')) return clean;
-  return matchAlternateFormSlug(clean) ?? clean;
-}
-
-function isAlternateFormId(speciesId: string): boolean {
-  const cleanNoHyphen = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return matchAlternateFormSlug(cleanNoHyphen) !== null;
+  const compact = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (EXACT_SPRITE_SLUG_ALIASES[compact]) {
+    return EXACT_SPRITE_SLUG_ALIASES[compact];
+  }
+  return matchAlternateFormSlug(compact) ?? compact;
 }
 
 /**
@@ -123,15 +156,15 @@ export function normalizeSkySpriteId(speciesId: string): string {
 /**
  * Returns an ordered fallback chain of online sprite URLs:
  * Primary: La-Base-de-Sky Gen 9 pixel sprites for base forms (skips Sky for regional/alt forms to avoid 404s)
- * Fallback: Showdown Gen 5 hyphenated pixel sprites -> Showdown dex -> PokéAPI pixel sprites.
+ * Fallback: Showdown Gen 5 hyphenated pixel sprites -> ani/dex -> pre-Mega/base pixel fallback -> PokéAPI.
  */
 export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
   const id = normalizeShowdownSpriteId(req.speciesId);
-  const skyName = normalizeSkySpriteId(req.speciesId);
+  const isAltForm = id.includes('-');
+  const skyName = normalizeSkySpriteId(id);
   const shiny = Boolean(req.shiny);
   const variant = req.variant ?? 'sky-gen9';
   const isBack = variant === 'sky-gen9-back' || variant === 'gen5-back' || variant === 'ani-back';
-  const isAltForm = isAlternateFormId(req.speciesId);
   const urls: string[] = [];
 
   if (variant === 'official' && req.dexNum) {
@@ -163,15 +196,30 @@ export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
     urls.push(`${SHOWDOWN_BASE}/${aniFolder}/${id}.gif`);
   }
 
+  if (isAltForm && isBack) {
+    // For back-facing alt/Mega forms without a gen5-back sprite (e.g. Z-A/Champions Megas):
+    // try animated back -> gen5 front pixel -> dex -> animated front BEFORE downgrading to base form.
+    urls.push(`${SHOWDOWN_BASE}/${shiny ? 'ani-back-shiny' : 'ani-back'}/${id}.gif`);
+    urls.push(`${SHOWDOWN_BASE}/${shiny ? 'gen5-shiny' : 'gen5'}/${id}.png`);
+  }
+
   urls.push(`${SHOWDOWN_BASE}/${shiny ? 'dex-shiny' : 'dex'}/${id}.png`);
 
   // For alt/Mega forms (e.g. new Champions/Z-A Megas whose gen5/dex PNGs are not yet published),
-  // fall back to Showdown animated sprites BEFORE downgrading to the non-Mega base PokéAPI sprite.
+  // fall back to Showdown animated sprites BEFORE downgrading to base form.
   if (isAltForm) {
-    if (isBack) {
-      urls.push(`${SHOWDOWN_BASE}/${shiny ? 'ani-back-shiny' : 'ani-back'}/${id}.gif`);
-    }
     urls.push(`${SHOWDOWN_BASE}/${shiny ? 'ani-shiny' : 'ani'}/${id}.gif`);
+
+    // Safe Showdown form/base pixel fallback (covers brand-new Z-A Megas not yet on Showdown CDN
+    // even when dexNum is omitted, preventing gray #? placeholder boxes).
+    const fallbackSlugs = ALT_FORM_FALLBACK_SLUGS[id] ?? [id.split('-')[0]];
+    for (const fbSlug of fallbackSlugs) {
+      if (!fbSlug || fbSlug === id) continue;
+      if (isBack) {
+        urls.push(`${SHOWDOWN_BASE}/${shiny ? 'gen5-back-shiny' : 'gen5-back'}/${fbSlug}.png`);
+      }
+      urls.push(`${SHOWDOWN_BASE}/${shiny ? 'gen5-shiny' : 'gen5'}/${fbSlug}.png`);
+    }
   }
 
   if (req.dexNum) {

@@ -161,7 +161,7 @@ function sanitizeCustomMoveIds(
     if (!mvId || out.includes(mvId)) continue;
     const dexMv = getDexMoveSummary(mvId);
     if (!dexMv) continue;
-    if (exoticSet.has(mvId) || canSpeciesLearnMove(speciesId, mvId) || (patchMode && canSpeciesLearnMove(speciesId, mvId, true))) {
+    if (exoticSet.has(mvId) || canSpeciesLearnMove(speciesId, mvId) || canSpeciesLearnMove(speciesId, mvId, true)) {
       out.push(dexMv.id);
     }
   }
@@ -179,12 +179,11 @@ function sanitizeAbilityForSpecies(
   const candidate = typeof rawAbility === 'string' ? rawAbility.trim() : '';
   if (legacyUniqueVariant && candidate) return candidate.slice(0, 40);
   const legal = Object.values(sp.abilities).filter((a): a is string => Boolean(a));
-  if (patchMode) {
-    const patchAb = getEffectiveSpeciesAbilities(sp.id, true);
-    for (const a of Object.values(patchAb)) {
-      if (a && !legal.includes(a)) legal.push(a);
-    }
+  const patchAb = getEffectiveSpeciesAbilities(sp.id, true);
+  for (const a of Object.values(patchAb)) {
+    if (a && !legal.includes(a)) legal.push(a);
   }
+  void patchMode;
   if (sp.id === 'zygarde' || sp.id === 'zygarde10') {
     legal.push('Power Construct');
   }
@@ -512,7 +511,7 @@ function sanitizeUniqueLabOffers(raw: unknown): DynamicUniqueOffer[] {
   return out;
 }
 
-const VALID_RUN_STATUSES = new Set(['ACTIVE', 'VICTORY', 'DEFEAT', 'ABANDONED']);
+const VALID_RUN_STATUSES = new Set(['ACTIVE', 'VICTORY', 'DEFEAT']);
 
 /**
  * Structurally validates an imported activeRun so malformed/corrupted JSON backups
@@ -596,9 +595,9 @@ function sanitizeHubBag(
   return {
     balls: sanitizeQtyRecord(obj.balls, cap, 30, allowedBalls) as NonNullable<PlayerProfile['hubBag']>['balls'],
     heals: sanitizeQtyRecord(obj.heals, cap, 40, VALID_HUB_HEAL_IDS) as NonNullable<PlayerProfile['hubBag']>['heals'],
-    heldItems: sanitizeQtyRecord(obj.heldItems, cap, 100, allowedHeld),
-    tms: filterStringArray(obj.tms, VALID_TM_IDS, 200),
-    evoItems: sanitizeQtyRecord(obj.evoItems, cap, 80, allowedEvo),
+    heldItems: sanitizeQtyRecord(obj.heldItems, cap, Math.max(400, allowedHeld.size), allowedHeld),
+    tms: filterStringArray(obj.tms, VALID_TM_IDS, 250),
+    evoItems: sanitizeQtyRecord(obj.evoItems, cap, Math.max(120, allowedEvo.size), allowedEvo),
     coinCases: {
       small: clampInt(rawCases.small, 0, smallCoinCap, 0),
       large: clampInt(rawCases.large, 0, largeCoinCap, 0),
@@ -672,7 +671,7 @@ export function sanitizeImportedProfile(
   const cleanedNick = rawNickname.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 16);
   const safeNickname = cleanedNick || `训练家-${opts.safeProfileId.slice(-4).toUpperCase()}`;
 
-  const unlockedCardIds = filterStringArray(incoming.unlockedCardIds, VALID_CARD_IDS, 20);
+  const unlockedCardIds = filterStringArray(incoming.unlockedCardIds, VALID_CARD_IDS, 40);
   if (!unlockedCardIds.includes('brendan')) unlockedCardIds.unshift('brendan');
   if (!unlockedCardIds.includes('may')) unlockedCardIds.push('may');
   const equippedCardId =
@@ -761,7 +760,7 @@ export function sanitizeImportedProfile(
   ) as TownDistrictId[];
   const rawHubUpgrades = filterStringArray(rawIncomingUpgrades, VALID_UPGRADE_IDS, 60) as HubUpgradeId[];
   const { townDistricts, hubUpgrades } = pruneTownProgression(rawTownDistricts, rawHubUpgrades, hallOfFameCount);
-  const unlockedShopItems = filterStringArray(incoming.unlockedShopItems, undefined, 300);
+  const unlockedShopItems = filterStringArray(incoming.unlockedShopItems, undefined, 500);
   const berryYield = getBerryYieldPerRound(townDistricts, hubUpgrades);
   const maxPendingBerries = berryYield * BERRY_MAX_PENDING_ROUNDS;
   const safeSafariBag = {

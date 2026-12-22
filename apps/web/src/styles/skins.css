@@ -449,6 +449,9 @@
   --skin-map-0: #e3f5ec;
   --skin-map-1: #edf9f2;
   --skin-map-2: #dff2e8;
+  --skin-map-a: rgba(19, 138, 99, 0.12);
+  --skin-map-b: rgba(196, 160, 66, 0.14);
+  --skin-map-c: rgba(52, 211, 153, 0.12);
 }
 :root[data-theme="dark"][data-skin="rayquaza_jade"] {
   --wf-bg-panel: #131816;
@@ -473,6 +476,9 @@
   --skin-map-0: #111b17;
   --skin-map-1: #0e1613;
   --skin-map-2: #0a100e;
+  --skin-map-a: rgba(52, 211, 153, 0.14);
+  --skin-map-b: rgba(234, 179, 8, 0.11);
+  --skin-map-c: rgba(19, 138, 99, 0.13);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -518,6 +524,9 @@
   --skin-map-0: #e2f3fc;
   --skin-map-1: #edf8fe;
   --skin-map-2: #dcf0fb;
+  --skin-map-a: rgba(20, 126, 184, 0.12);
+  --skin-map-b: rgba(217, 70, 98, 0.09);
+  --skin-map-c: rgba(56, 189, 248, 0.12);
 }
 :root[data-theme="dark"][data-skin="kyogre_abyss"] {
   --wf-bg-panel: #0e1e30;
@@ -542,6 +551,9 @@
   --skin-map-0: #0c1f33;
   --skin-map-1: #0a1929;
   --skin-map-2: #07121f;
+  --skin-map-a: rgba(56, 189, 248, 0.14);
+  --skin-map-b: rgba(244, 114, 182, 0.1);
+  --skin-map-c: rgba(20, 126, 184, 0.14);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -587,6 +599,9 @@
   --skin-map-0: #ecf2fc;
   --skin-map-1: #f5f3fe;
   --skin-map-2: #edf5fc;
+  --skin-map-a: rgba(14, 165, 233, 0.12);
+  --skin-map-b: rgba(219, 39, 119, 0.09);
+  --skin-map-c: rgba(168, 85, 247, 0.1);
 }
 :root[data-theme="dark"][data-skin="rainbow_prism"] {
   --wf-bg-panel: #141b30;
@@ -611,6 +626,9 @@
   --skin-map-0: #141b33;
   --skin-map-1: #16152d;
   --skin-map-2: #0f1526;
+  --skin-map-a: rgba(56, 189, 248, 0.14);
+  --skin-map-b: rgba(244, 114, 182, 0.12);
+  --skin-map-c: rgba(167, 139, 250, 0.12);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -657,6 +675,9 @@
   --skin-map-0: #f4eee0;
   --skin-map-1: #faf6eb;
   --skin-map-2: #ede5d3;
+  --skin-map-a: rgba(184, 131, 24, 0.13);
+  --skin-map-b: rgba(71, 85, 105, 0.1);
+  --skin-map-c: rgba(217, 164, 52, 0.11);
 }
 :root[data-theme="dark"][data-skin="cynthia_gold"] {
   --wf-bg-panel: #191713;
@@ -681,6 +702,9 @@
   --skin-map-0: #181510;
   --skin-map-1: #13110d;
   --skin-map-2: #0d0c09;
+  --skin-map-a: rgba(223, 171, 54, 0.14);
+  --skin-map-b: rgba(148, 163, 184, 0.09);
+  --skin-map-c: rgba(184, 131, 24, 0.12);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -726,6 +750,9 @@
   --skin-map-0: #f5eff1;
   --skin-map-1: #faf7f8;
   --skin-map-2: #ede5e8;
+  --skin-map-a: rgba(220, 38, 38, 0.11);
+  --skin-map-b: rgba(100, 116, 139, 0.11);
+  --skin-map-c: rgba(239, 68, 68, 0.09);
 }
 :root[data-theme="dark"][data-skin="red_silver"] {
   --wf-bg-panel: #1f1619;
@@ -750,6 +777,9 @@
   --skin-map-0: #1e1519;
   --skin-map-1: #181115;
   --skin-map-2: #120c0f;
+  --skin-map-a: rgba(248, 113, 113, 0.14);
+  --skin-map-b: rgba(148, 163, 184, 0.1);
+  --skin-map-c: rgba(220, 38, 38, 0.12);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -797,6 +827,9 @@
   --skin-map-0: #eef2f2;
   --skin-map-1: #f6f9f9;
   --skin-map-2: #e7eded;
+  --skin-map-a: rgba(13, 148, 136, 0.12);
+  --skin-map-b: rgba(71, 85, 105, 0.1);
+  --skin-map-c: rgba(45, 212, 191, 0.11);
 }
 :root[data-theme="dark"][data-skin="n_cube"] {
   --wf-bg-panel: #15191a;
@@ -821,6 +854,9 @@
   --skin-map-0: #14191a;
   --skin-map-1: #101415;
   --skin-map-2: #0b0e0f;
+  --skin-map-a: rgba(45, 212, 191, 0.13);
+  --skin-map-b: rgba(148, 163, 184, 0.1);
+  --skin-map-c: rgba(13, 148, 136, 0.12);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -866,6 +902,9 @@
   --skin-map-0: #f3eaf1;
   --skin-map-1: #faf3f8;
   --skin-map-2: #ede1ea;
+  --skin-map-a: rgba(190, 24, 93, 0.11);
+  --skin-map-b: rgba(126, 34, 206, 0.1);
+  --skin-map-c: rgba(236, 72, 153, 0.1);
 }
 :root[data-theme="dark"][data-skin="marnie_punk"] {
   --wf-bg-panel: #1d1521;
@@ -890,6 +929,9 @@
   --skin-map-0: #1b1320;
   --skin-map-1: #16101b;
   --skin-map-2: #100b14;
+  --skin-map-a: rgba(244, 114, 182, 0.14);
+  --skin-map-b: rgba(168, 85, 247, 0.13);
+  --skin-map-c: rgba(190, 24, 93, 0.12);
 }
 
 /* ── Global Dark-Mode Accent Ink/Strong High-Contrast Lift (all 12 skins) ── */
@@ -900,25 +942,30 @@
 }
 
 /* ── Frosted Glass Mode (data-glass="on") & Ambient Pattern Drift (data-ambient="on") ── */
-:root[data-glass="on"] .wf-panel {
-  background: color-mix(in srgb, var(--wf-bg-panel) 86%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-:root[data-glass="on"] .skin-neutral .wf-panel {
-  background: var(--wf-bg-panel);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-:root[data-glass="on"] .wf-glass-bar {
-  background: color-mix(in srgb, var(--wf-bar-from) 88%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-:root[data-glass="on"] .wf-glass-dock {
-  background: color-mix(in srgb, var(--wf-dock-from) 90%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+@layer components {
+  :root[data-glass="on"] .wf-panel {
+    background: var(--wf-bg-panel);
+    background: color-mix(in srgb, var(--wf-bg-panel) 86%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  :root[data-glass="on"] .skin-neutral .wf-panel {
+    background: var(--wf-bg-panel);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  :root[data-glass="on"] .wf-glass-bar {
+    background: var(--wf-bar-from);
+    background: color-mix(in srgb, var(--wf-bar-from) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  :root[data-glass="on"] .wf-glass-dock {
+    background: var(--wf-dock-from);
+    background: color-mix(in srgb, var(--wf-dock-from) 90%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
 }
 
 @keyframes skin-pattern-drift {
@@ -947,6 +994,12 @@
 .skin-partner-stage {
   background: radial-gradient(
     ellipse at 50% 50%,
+    rgba(15, 23, 42, 0.24) 0%,
+    rgba(15, 23, 42, 0.08) 48%,
+    transparent 74%
+  );
+  background: radial-gradient(
+    ellipse at 50% 50%,
     color-mix(in srgb, var(--skin-accent-ink) 22%, rgba(15, 23, 42, 0.24)) 0%,
     color-mix(in srgb, var(--skin-accent) 10%, rgba(15, 23, 42, 0.08)) 48%,
     transparent 74%
@@ -954,6 +1007,12 @@
   filter: blur(1.5px);
 }
 :root[data-theme="dark"] .skin-partner-stage {
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.18) 52%,
+    transparent 76%
+  );
   background: radial-gradient(
     ellipse at 50% 50%,
     rgba(0, 0, 0, 0.55) 0%,

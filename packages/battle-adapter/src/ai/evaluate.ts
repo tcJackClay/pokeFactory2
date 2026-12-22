@@ -21,8 +21,17 @@ function monBaseValue(mon: SimPokemon, isAce: boolean, aceProtect: number): numb
 }
 
 function statusPenalty(mon: SimPokemon): number {
-  if (mon.fainted || !mon.status) return 0;
+  if (mon.fainted) return 0;
   const ab = (mon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const fbSet = (
+    (mon as unknown as { battle?: { __patchFrostbittenMons?: Set<SimPokemon> } }).battle
+  )?.__patchFrostbittenMons;
+  const isFrostbitten = Boolean(fbSet?.has(mon));
+  if (!mon.status) {
+    if (!isFrostbitten) return 0;
+    const isSpec = (mon.baseStoredStats?.spa ?? 100) >= (mon.baseStoredStats?.atk ?? 100);
+    return isSpec ? 0.58 : ab === 'magicguard' ? 0.05 : 0.2;
+  }
   const st = mon.status;
   if (st === 'slp' || st === 'frz') return 0.72;
   if (st === 'brn') {

@@ -119,7 +119,7 @@ function getSlotCenter(side: 'enemy' | 'player', slot: number, doubles: boolean)
   if (side === 'enemy') {
     return slot === 0 ? { x: W * 0.56, y: H * 0.37 } : { x: W * 0.82, y: H * 0.45 };
   }
-  return slot === 0 ? { x: W * 0.19, y: H * 0.66 } : { x: W * 0.43, y: H * 0.61 };
+  return slot === 0 ? { x: W * 0.16, y: H * 0.58 } : { x: W * 0.38, y: H * 0.72 };
 }
 
 function drawGlowStroke(

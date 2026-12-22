@@ -1,4 +1,4 @@
-import { DUAL_EVO_TO_HELD_ITEM_ID, getHeldItemMeta } from '@rogue/core';
+import { DUAL_EVO_TO_HELD_ITEM_ID, getHeldItemMeta, isPermanentRareHeldItem } from '@rogue/core';
 import { record, type PlayerProfile, type RogueMonInstance, type RunState, type SafariMonRecord } from '@rogue/shared';
 
 type Stock = Pick<RunState['bag'], 'heldItems' | 'evoItems'>;
@@ -14,8 +14,12 @@ function returnedStock(before: Stock | undefined, item: string | undefined, hub:
   const key = dual ? dual[0] : normalized;
   if (key) {
     const table = dual ? counts.evoItems : counts.heldItems;
-    const next = (table[key] ?? 0) + 1;
-    table[key] = hub ? Math.min(99, next) : next;
+    if (hub && !dual && isPermanentRareHeldItem(key)) {
+      table[key] = 1;
+    } else {
+      const next = (table[key] ?? 0) + 1;
+      table[key] = hub ? Math.min(99, next) : next;
+    }
   }
   return {
     returnedItem: hub ? item ?? null : key || null,

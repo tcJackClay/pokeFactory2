@@ -62,10 +62,12 @@ const VISUAL_PRESET_OPTIONS: Array<{ id: VisualQualityPreset; label: string }> =
 function SettingSwitch({
   checked,
   label,
+  disabled = false,
   onToggle,
 }: {
   checked: boolean;
   label: string;
+  disabled?: boolean;
   onToggle: () => void;
 }) {
   return (
@@ -74,15 +76,16 @@ function SettingSwitch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={onToggle}
-      className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+      className={`relative h-7 w-12 shrink-0 rounded-full transition before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] disabled:cursor-not-allowed disabled:opacity-55 ${
         checked
           ? 'bg-[color:var(--skin-accent)]'
           : 'bg-[var(--wf-seg-bg)] ring-1 ring-inset ring-[var(--wf-seg-border)]'
       }`}
     >
       <span
-        className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
+        className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] dark:bg-slate-200 ${
           checked ? 'left-[22px]' : 'left-0.5'
         }`}
       />
@@ -138,6 +141,8 @@ export function SettingsPage({
     setVisualPreset(next);
   };
   const [speedMode, setSpeedMode] = useState<BattleSpeedMode>(() => battleAudio.speedMode);
+  const [patchBusy, setPatchBusy] = useState(false);
+  const [patchError, setPatchError] = useState<string | null>(null);
   const [guideQuery, setGuideQuery] = useState('');
   const [openChapterId, setOpenChapterId] = useState<string | null>(
     GAME_GUIDE_CHAPTERS[0]?.id ?? null
@@ -148,7 +153,12 @@ export function SettingsPage({
 
   useEffect(() => {
     setMuted(battleAudio.muted);
-    return battleAudio.subscribeSpeed(setSpeedMode);
+    const unsubSpeed = battleAudio.subscribeSpeed(setSpeedMode);
+    const unsubMute = battleAudio.subscribeMuted(setMuted);
+    return () => {
+      unsubSpeed();
+      unsubMute();
+    };
   }, []);
 
   useEffect(() => {
@@ -194,7 +204,7 @@ export function SettingsPage({
         <button
           type="button"
           onClick={onBack}
-          className="wf-btn wf-btn-slate h-8 gap-1 !rounded-xl px-2.5 text-[11px]"
+          className="wf-btn wf-btn-slate h-9 gap-1 !rounded-xl px-2.5 text-[11px]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>返回</span>
@@ -264,7 +274,7 @@ export function SettingsPage({
                   label: o.label,
                   activeTone: 'cyan',
                 }))}
-                className="w-48"
+                className="w-52 shrink-0"
               />
             </div>
 
@@ -293,7 +303,7 @@ export function SettingsPage({
                   label: o.label,
                   activeTone: 'cyan',
                 }))}
-                className="w-48"
+                className="w-52 shrink-0"
               />
             </div>
 
@@ -356,15 +366,36 @@ export function SettingsPage({
 
             {/* Patch Mode Toggle */}
             {onTogglePatchMode && (
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
-                <span className="text-xs font-black text-[var(--wf-ink)]">补丁模式</span>
-                <SettingSwitch
-                  checked={Boolean(profile?.patchMode)}
-                  label="补丁模式"
-                  onToggle={() => {
-                    void onTogglePatchMode(!profile?.patchMode);
-                  }}
-                />
+              <div className="border-t border-[var(--wf-border-card)] pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-[var(--wf-ink)]">补丁模式</span>
+                  <SettingSwitch
+                    checked={Boolean(profile?.patchMode)}
+                    disabled={patchBusy}
+                    label="补丁模式"
+                    onToggle={() => {
+                      if (patchBusy) return;
+                      setPatchBusy(true);
+                      setPatchError(null);
+                      void Promise.resolve(onTogglePatchMode(!profile?.patchMode))
+                        .then((err) => {
+                          if (typeof err === 'string' && err) setPatchError(err);
+                        })
+                        .catch((err) => {
+                          setPatchError(err instanceof Error ? err.message : '切换失败，请重试');
+                        })
+                        .finally(() => setPatchBusy(false));
+                    }}
+                  />
+                </div>
+                {patchError && (
+                  <div
+                    role="alert"
+                    className="mt-2 rounded-lg bg-rose-500/12 px-2.5 py-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-300"
+                  >
+                    {patchError}
+                  </div>
+                )}
               </div>
             )}
 
@@ -396,7 +427,7 @@ export function SettingsPage({
           {/* Save & Account Maintenance */}
           <section className="wf-panel space-y-3 p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#0284c7]" />
+              <ShieldCheck className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
               <span>存档与账号</span>
             </div>
 
@@ -405,7 +436,7 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={onGoProfile}
-                className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-xl px-2.5 text-[11px]"
+                className="wf-btn wf-btn-cyan h-9 shrink-0 !rounded-xl px-2.5 text-[11px]"
               >
                 去备份 →
               </button>
@@ -449,6 +480,7 @@ export function SettingsPage({
                   <div key={ch.id} className="wf-panel overflow-hidden">
                     <button
                       type="button"
+                      aria-expanded={expanded}
                       onClick={() =>
                         setOpenChapterId((prev) => (prev === ch.id ? null : ch.id))
                       }
@@ -506,6 +538,7 @@ export function SettingsPage({
               >
                 <button
                   type="button"
+                  aria-expanded={expanded}
                   onClick={() =>
                     setOpenVersion((prev) => (prev === rel.version ? null : rel.version))
                   }

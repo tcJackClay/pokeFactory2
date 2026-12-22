@@ -80,7 +80,7 @@ export function UpdateBanner({ onOpenChangelog }: UpdateBannerProps = {}) {
             <button
               type="button"
               onClick={onOpenChangelog}
-              className="wf-btn wf-btn-slate h-8 !rounded-lg px-2.5 text-[11px]"
+              className="wf-btn wf-btn-slate h-9 !rounded-lg px-2.5 text-[11px]"
             >
               日志
             </button>
@@ -88,7 +88,7 @@ export function UpdateBanner({ onOpenChangelog }: UpdateBannerProps = {}) {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="wf-btn wf-btn-emerald h-8 !rounded-lg px-2.5 text-[11px]"
+            className="wf-btn wf-btn-emerald h-9 !rounded-lg px-2.5 text-[11px]"
           >
             更新
           </button>

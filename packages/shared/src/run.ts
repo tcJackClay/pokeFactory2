@@ -20,6 +20,7 @@ export interface RunConfigLab {
   evGain?: boolean; // Authentic Emerald Rogue CONFIG_TOGGLE_EV_GAIN (default true)
   releaseOnFaint?: boolean; // Authentic Emerald Rogue permadeath (default true)
   bagWipe?: boolean; // Authentic Emerald Rogue CONFIG_TOGGLE_BAG_WIPE (false = Hub Bag snapshot carry-in, true = basic bag)
+  rainbowMode?: boolean; // Authentic Emerald Rogue TRAINER_ORDER_RAINBOW (Gym/E4/Champ shuffled + global unique types)
 }
 
 export interface CourierOrderState {
@@ -53,6 +54,8 @@ export interface RunStats {
   /** Server-tracked anti-cheese stats for Prestige Leaderboard Contracts (latched across the entire run) */
   maxPartySizeReached?: number;
   usedLegendInRun?: boolean;
+  /** Distinct Legendary/Mythical mon UIDs deployed in NPC battles or Victory (flat per-mon score deduction) */
+  usedLegendUids?: string[];
   maxMonBstUsed?: number;
   rainbowContractBroken?: boolean;
   rainbowBrokenTypes?: string[];
@@ -206,6 +209,8 @@ export interface RunState {
   id: string;
   profileId: string;
   seed: string;
+  /** True when the player explicitly entered a custom seed at embark (flat base-score adjustment) */
+  usedCustomSeed?: boolean;
   status: RunStatus;
   stage: number; // 0..13
   badges: number;
@@ -308,6 +313,7 @@ export interface RunState {
     string,
     {
       data: CatchingContestData;
+      fieldState?: CatchingContestFieldState;
       settledResult?: ContestScore;
       legacyBasis?: string;
     }
@@ -441,6 +447,7 @@ export interface RunLaunchConfig {
   enemyGimmicksEnabled?: boolean;
   healingFlaskMode?: boolean;
   patchMode?: boolean;
+  rainbowMode?: boolean;
   expAll: boolean;
   overLevel: boolean;
   evGain?: boolean;
@@ -490,6 +497,7 @@ export interface CompleteNodeRequest {
   contestWonPrize?: boolean;
   contestAction?: 'claim' | 'continue' | 'legacy';
   contestRunId?: string;
+  contestChoice?: ContestChoice;
   contestCapturedMon?: RogueMonInstance | null;
   shrineDropMonUid?: string;
   labOfferIndex?: number;
@@ -892,6 +900,15 @@ export interface HideoutRaidData {
   };
 }
 
+export interface CatchingContestFieldState {
+  ballsRemaining: number;
+  berriesRemaining: number;
+  roamingCandidateIds: string[];
+  fledCandidateIds: string[];
+  alertByCandidateId: Record<string, number>;
+  berryCalmedIds: string[];
+}
+
 export interface CatchingContestData {
   themeType: string;
   scoringStat?: 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe';
@@ -916,6 +933,7 @@ export interface EnterNodeResponse {
   encounter?: {
     kind: 'WILD' | 'TRAINER' | 'BOSS';
     enemyName: string;
+    battleEnemyName?: string;
     enemyTeam: RogueMonInstance[];
     doubles: boolean;
     trainerSprite?: string;

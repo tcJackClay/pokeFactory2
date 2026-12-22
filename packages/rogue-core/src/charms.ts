@@ -46,7 +46,7 @@ export const CURSES_CATALOG: AuthenticCharmCurseMeta[] = [
   { id: 'curse_torment', kind: 'CURSE', pairedEffect: 'torment', stackable: false, nameZh: '无理取闹诅咒', descZh: '我方陷入永久无理取闹，无法连续使用同一招式', rewardBonusPct: 0 },
   { id: 'curse_pressure', kind: 'CURSE', pairedEffect: 'pressure', stackable: false, nameZh: '压迫感诅咒', descZh: '我方每次出招额外消耗 1 点 PP', rewardBonusPct: 0 },
   { id: 'curse_unaware', kind: 'CURSE', pairedEffect: 'unaware', stackable: false, nameZh: '纯朴诅咒', descZh: '对手无视我方能力强化', rewardBonusPct: 0 },
-  { id: 'curse_adaptability', kind: 'CURSE', pairedEffect: 'adaptability', stackable: true, nameZh: '适应力诅咒', descZh: '对手本系加成额外 +50%/层', rewardBonusPct: 0 },
+  { id: 'curse_adaptability', kind: 'CURSE', pairedEffect: 'adaptability', stackable: true, nameZh: '适应力诅咒', descZh: '对手本系加成额外 +50%/层（上限 +150%）', rewardBonusPct: 0 },
   // Curse-only GBA effects
   { id: 'curse_party_limit', kind: 'CURSE', stackable: true, poolDisabled: true, nameZh: '队伍上限诅咒', descZh: '每层令最大同行队伍上限 -1（最高 5 层降至 1 只）', rewardBonusPct: 0 },
   { id: 'curse_everstone', kind: 'CURSE', stackable: false, nameZh: '不变之石诅咒', descZh: '本局禁止所有宝可梦进化', rewardBonusPct: 0 },

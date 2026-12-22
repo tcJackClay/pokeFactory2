@@ -3,7 +3,7 @@ import { getEffectiveSpeciesBst } from '@rogue/battle-adapter/dex';
 import { evaluateCardLeaderboardContract, getMaxPartySize } from '@rogue/core';
 import type { RunState } from '@rogue/shared';
 import { Droplets, Lock, Shield, Star, Trophy } from 'lucide-react';
-import { FlatCrownIcon, GimmickIcon } from './BattleIcons';
+import { FlatCrownIcon, GimmickIcon, PatchModeIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import type { PrepTab } from './PartyPrepDrawer';
 import { PokemonSprite } from './PokemonSprite';
@@ -24,6 +24,7 @@ export interface RunHudHeaderProps {
   partyMode?: 'map' | 'select';
   selectedMonUid?: string;
   onSelectMonUid?: (monUid: string) => void;
+  compact?: boolean;
 }
 
 export function RunHudHeader({
@@ -39,6 +40,7 @@ export function RunHudHeader({
   partyMode = 'map',
   selectedMonUid,
   onSelectMonUid,
+  compact = false,
 }: RunHudHeaderProps) {
   const stageLabel =
     (run.victoryLapCount ?? 0) > 0
@@ -82,9 +84,16 @@ export function RunHudHeader({
               <Shield className="h-3 w-3 shrink-0" />
               {stageLabel}
             </span>
-            {run.evilTeamNameZh && (
-              <span className="truncate rounded-full border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-1.5 py-0.5 text-[9.5px] font-black text-[#be123c] dark:text-[#fda4af]">
-                {run.evilTeamNameZh}
+            {run.patchMode && (
+              <span
+                className="inline-flex shrink-0 items-center"
+                title="补丁模式"
+                aria-label="补丁模式"
+              >
+                <PatchModeIcon
+                  variant="badge"
+                  className="h-5 w-5 drop-shadow-[0_1px_2px_rgba(124,58,237,0.45)]"
+                />
               </span>
             )}
           </div>
@@ -95,7 +104,7 @@ export function RunHudHeader({
                 type="button"
                 disabled={busyNodeAction || flaskCharges <= 0 || !partyNeedsHeal}
                 onClick={onUseFlask}
-                className={`wf-btn h-7 !rounded-lg px-1.5 text-[10px] ${
+                className={`wf-btn h-8 !rounded-lg px-2 text-[10.5px] ${
                   flaskCharges > 0 && partyNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-60'
                 }`}
                 title="使用疗伤水壶全队恢复"
@@ -110,14 +119,14 @@ export function RunHudHeader({
               variant="bar"
               badgeCount={prepBadgeCount}
               onClick={onOpenPrep}
-              className="!h-7 !px-2 !text-[10px]"
+              className="!h-8 !px-2 !text-[10.5px]"
             />
             {onRequestAbandon && (
               <div className="ml-0.5 border-l border-[var(--wf-border-card)] pl-1">
                 <button
                   type="button"
                   onClick={onRequestAbandon}
-                  className="wf-btn wf-btn-slate h-7 !rounded-lg px-1.5 text-[10px] !text-[#be123c] dark:!text-[#fda4af]"
+                  className="wf-btn wf-btn-slate h-8 !rounded-lg px-2 text-[10.5px] !text-[#be123c] dark:!text-[#fda4af]"
                 >
                   放弃
                 </button>
@@ -126,16 +135,10 @@ export function RunHudHeader({
           </div>
         </div>
 
-        {(run.patchMode ||
-          (run.activeCharms?.length ?? 0) > 0 ||
+        {((run.activeCharms?.length ?? 0) > 0 ||
           (run.activeCurses?.length ?? 0) > 0 ||
           (run.enabledGimmicks?.length ?? 0) > 0) && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            {run.patchMode && (
-              <span className="shrink-0 rounded-full border border-[#7c3aed]/40 bg-[#7c3aed]/12 px-1.5 py-0.5 text-[9.5px] font-black leading-none text-[#7c3aed] dark:text-[#c4b5fd]">
-                补丁
-              </span>
-            )}
             <RunCharmsCursesTrigger
               activeCharms={run.activeCharms}
               activeCurses={run.activeCurses}
@@ -154,7 +157,8 @@ export function RunHudHeader({
           </div>
         )}
 
-        {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ) */}
+        {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ — hidden in compact Reststop mode to save short-screen viewport) */}
+        {!compact && (
         <div className="mt-1.5 flex items-center gap-2">
           <div className="flex flex-1 items-center gap-1">
             <span className="shrink-0 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">道馆</span>
@@ -200,7 +204,7 @@ export function RunHudHeader({
             </div>
           </div>
           <div className="flex w-[16%] items-center gap-1" title="冠军战">
-            <FlatCrownIcon className="h-3 w-3 text-[#d97706]" />
+            <FlatCrownIcon className="h-3 w-3 text-[#d97706] dark:text-[#fbbf24]" />
             <div className="flex flex-1 items-center gap-0.5">
               {Array.from({ length: 2 }, (_, i) => {
                 const idx = 12 + i;
@@ -222,10 +226,12 @@ export function RunHudHeader({
             </div>
           </div>
         </div>
+        )}
 
         {(() => {
           const contract = evaluateCardLeaderboardContract(run, {
-            getEffectiveBst: (m) => getEffectiveSpeciesBst(m.speciesId, m.item, m.ability),
+            getEffectiveBst: (m) =>
+              getEffectiveSpeciesBst(m.speciesId, m.item, m.ability, Boolean(run.patchMode)),
           });
           if (!contract.hasContract) return null;
           return (

@@ -35,13 +35,13 @@ export function WfBanner({
       <div className="relative z-10 flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           {eyebrow && (
-            <div className="wf-text-micro font-black tracking-widest text-white/85">{eyebrow}</div>
+            <div className="wf-text-micro font-black tracking-widest text-white/90 drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">{eyebrow}</div>
           )}
           <div className="wf-text-hero truncate font-black text-white drop-shadow-xs">
             {title}
           </div>
           {subtitle && (
-            <div className="wf-text-caption mt-0.5 truncate font-bold text-white/90">{subtitle}</div>
+            <div className="wf-text-caption mt-0.5 truncate font-bold text-white/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">{subtitle}</div>
           )}
         </div>
         {rightSlot && <div className="shrink-0">{rightSlot}</div>}
@@ -83,7 +83,7 @@ export function WfSegment<T extends string>({
   className = '',
   size = 'md',
 }: WfSegmentProps<T>) {
-  const padClass = size === 'sm' ? 'min-h-8 py-1 wf-text-caption' : 'min-h-9 py-1.5 wf-text-body';
+  const padClass = size === 'sm' ? 'min-h-9 py-1 wf-text-caption' : 'min-h-10 py-1.5 wf-text-body';
   return (
     <div className={`wf-segment ${className}`} role="tablist">
       {options.map((opt) => {
@@ -98,7 +98,7 @@ export function WfSegment<T extends string>({
             title={opt.title}
             aria-label={opt.ariaLabel}
             onClick={() => onChange(opt.id)}
-            className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-2 font-black transition ${padClass} ${
+            className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-1.5 font-black transition ${padClass} ${
               active
                 ? SEG_ACTIVE_CLASS[tone]
                 : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'

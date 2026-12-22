@@ -14,6 +14,12 @@ import {
   sanitizeImportedRun,
 } from '../packages/game-engine/src/index.js';
 import { createRogueMon } from '../packages/battle-adapter/src/index.js';
+import {
+  HELD_ITEMS_CATALOG,
+  MEGA_STONES_CATALOG,
+  RARE_FORM_HELD_ITEMS_CATALOG,
+  Z_CRYSTALS_CATALOG,
+} from '../packages/rogue-core/src/index.js';
 import { DEFAULT_AI_REMOTE_CONFIG } from '../packages/shared/src/index.js';
 
 describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
@@ -276,8 +282,37 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
         },
       });
       assert.equal(vlSubmit.statusCode, 200);
-      const vlBoard = await app.inject({ method: 'GET', url: '/api/victory-lap/leaderboard?difficulty=BRUTAL' });
+      const vlBoard = await app.inject({ method: 'GET', url: '/api/victory-lap/leaderboard?difficulty=BRUTAL&battleFormat=SINGLES' });
+      assert.equal(vlBoard.json().items.length, 1);
       assert.equal(vlBoard.json().items[0].bestStreak, 7);
+
+      // Submitting DOUBLES Victory Lap streak for the SAME profile & difficulty must NEVER overwrite SINGLES
+      const vlDoublesSubmit = await app.inject({
+        method: 'POST',
+        url: '/api/victory-lap/leaderboard/submit',
+        payload: {
+          entry: {
+            profileId: legacyProfile.id,
+            championId: champId,
+            nickname: '纯前端冠军',
+            difficulty: 'BRUTAL',
+            battleFormat: 'DOUBLES',
+            campaignId: 'standard',
+            bestStreak: 11,
+            score: 52000,
+            partySpeciesIds: ['swampert', 'garchomp'],
+            partyShinyFlags: [true, false],
+            achievedAt: new Date().toISOString(),
+          },
+        },
+      });
+      assert.equal(vlDoublesSubmit.statusCode, 200);
+      const vlSinglesAfter = await app.inject({ method: 'GET', url: '/api/victory-lap/leaderboard?difficulty=BRUTAL&battleFormat=SINGLES' });
+      const vlDoublesAfter = await app.inject({ method: 'GET', url: '/api/victory-lap/leaderboard?difficulty=BRUTAL&battleFormat=DOUBLES' });
+      assert.equal(vlSinglesAfter.json().items.length, 1);
+      assert.equal(vlSinglesAfter.json().items[0].bestStreak, 7);
+      assert.equal(vlDoublesAfter.json().items.length, 1);
+      assert.equal(vlDoublesAfter.json().items[0].bestStreak, 11);
 
       // 5. Stateless 10-min cross-device transfer relay (create -> preview -> redeem -> consumed)
       const trCreate = await app.inject({
@@ -720,6 +755,133 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
       assert.deepEqual(migrated.uniqueLabOffers, [], 'Malformed uniqueLabOffers must be stripped even when signed');
       assert.deepEqual(migrated.safariOverworld?.roamingUids, [], 'Orphan roamingUids must be stripped even when signed');
       assert.equal(sanitizeImportedRun({ id: 'bad_run', status: 'ACTIVE', stage: 1, party: [] }, victimId), null);
+    } finally {
+      await app.close();
+      store.close();
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // ignore windows lock
+      }
+    }
+  });
+
+  test('R2-Batch4 M10: >100 hubBag.heldItems survive import, patchMode=false preserves patch moves/abilities, ABANDONED run rejected & /api/profile/:id/leaderboard masks non-owner seed', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rogue-b4-m10-'));
+    const store = new SlimCloudStore(path.join(tmpDir, 'slim.db'));
+    const app = await createSlimCloudServer(store);
+    try {
+      // 1. 200+ hubBag.heldItems (standard + permanent Mega Stones + Z-Crystals + Rare Form items) must survive import with 0 loss
+      const allHeldIds = [
+        ...HELD_ITEMS_CATALOG.map((i) => i.id),
+        ...MEGA_STONES_CATALOG.map((i) => i.id),
+        ...Z_CRYSTALS_CATALOG.map((i) => i.id),
+        ...RARE_FORM_HELD_ITEMS_CATALOG.map((i) => i.id),
+      ];
+      assert.ok(allHeldIds.length > 200, `Expected >200 catalog held items, got ${allHeldIds.length}`);
+      const fullHeldBag: Record<string, number> = {};
+      for (const id of allHeldIds) fullHeldBag[id] = 1;
+
+      const imported = sanitizeImportedProfile(
+        {
+          id: 'tr_b4_veteran',
+          nickname: '全收集老玩家',
+          patchMode: false,
+          hubBag: {
+            balls: { 'poke-ball': 10 },
+            heals: {},
+            heldItems: fullHeldBag,
+            tms: [],
+            evoItems: {},
+            coinCases: { small: 0, large: 0 },
+          },
+          safariMons: [
+            {
+              uid: 'pc_patch_flygon',
+              speciesId: 'flygon',
+              dexNum: 330,
+              name: 'Flygon',
+              nature: 'Timid',
+              ability: 'Compound Eyes',
+              customMoveIds: ['quiverdance', 'bugbuzz', 'earthpower', 'dragonpulse'],
+              ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+              shiny: true,
+              pokeball: 'ultra-ball',
+              caughtAt: new Date().toISOString(),
+            },
+          ],
+        },
+        { signed: true, safeProfileId: 'tr_b4_veteran' }
+      );
+      const survivedCount = Object.keys(imported.hubBag?.heldItems ?? {}).length;
+      assert.equal(
+        survivedCount,
+        new Set(allHeldIds).size,
+        `All ${new Set(allHeldIds).size} held items must survive import without 100-key truncation (got ${survivedCount})`
+      );
+
+      // 2. Patch Mode moves & abilities survive import even when profile.patchMode is temporarily false
+      const importedFlygon = imported.safariMons?.find((m) => m.uid === 'pc_patch_flygon');
+      assert.ok(importedFlygon);
+      assert.equal(importedFlygon.ability, 'Compound Eyes', 'Patch ability must survive export/import when patchMode=false');
+      assert.ok(
+        importedFlygon.customMoveIds?.includes('quiverdance'),
+        'Patch move quiverdance must survive export/import when patchMode=false'
+      );
+
+      // 3. Deprecated ABANDONED run status is rejected by sanitizeImportedRun (aligned with runRecovery)
+      const dummyMon = createRogueMon({ speciesId: 'pikachu', level: 10 });
+      assert.equal(
+        sanitizeImportedRun(
+          { id: 'run_abandoned', status: 'ABANDONED', stage: 1, party: [dummyMon], nodes: [], completedNodeIds: [] },
+          'tr_b4_veteran'
+        ),
+        null,
+        'sanitizeImportedRun must reject deprecated ABANDONED status'
+      );
+
+      // 4. GET /api/profile/:id/leaderboard validates profileId & redacts seed for non-owners
+      const badIdRes = await app.inject({ method: 'GET', url: '/api/profile/bad..id!/leaderboard' });
+      assert.equal(badIdRes.statusCode, 400);
+
+      const ownerId = 'guest_b40000000001';
+      const ownerToken = 'tok_b4_owner_secret_0123456789';
+      const subRes = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        headers: { 'x-profile-token': ownerToken },
+        payload: {
+          entry: {
+            profileId: ownerId,
+            nickname: '榜单主人',
+            difficulty: 'AVERAGE',
+            battleFormat: 'SINGLES',
+            campaignId: 'standard',
+            score: 12345,
+            badges: 8,
+            stage: 12,
+            victory: true,
+            seed: 'SECRET-SEED-999',
+            partySpeciesIds: ['flygon'],
+          },
+        },
+      });
+      assert.equal(subRes.statusCode, 200, subRes.body);
+
+      const anonRes = await app.inject({ method: 'GET', url: `/api/profile/${ownerId}/leaderboard` });
+      assert.equal(anonRes.statusCode, 200);
+      assert.equal(anonRes.json().items.length, 1);
+      assert.equal(anonRes.json().items[0].seed, '', 'Non-owner must not receive private seed');
+      assert.notEqual(anonRes.json().items[0].profileId, ownerId, 'Non-owner must receive masked profileId');
+
+      const selfRes = await app.inject({
+        method: 'GET',
+        url: `/api/profile/${ownerId}/leaderboard`,
+        headers: { 'x-profile-token': ownerToken },
+      });
+      assert.equal(selfRes.statusCode, 200);
+      assert.equal(selfRes.json().items[0].seed, 'SECRET-SEED-999', 'Verified owner must receive own seed');
+      assert.equal(selfRes.json().items[0].profileId, ownerId, 'Verified owner must receive unmasked profileId');
     } finally {
       await app.close();
       store.close();

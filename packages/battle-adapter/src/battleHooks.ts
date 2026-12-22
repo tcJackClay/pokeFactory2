@@ -138,6 +138,12 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
     configurable: true,
     writable: true,
   });
+  Object.defineProperty(battle, '__patchMode', {
+    value: patchMode,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
   if (patchMode && Array.isArray(cfg.frostbiteBySideIndex)) {
     for (const token of cfg.frostbiteBySideIndex) {
       const [sId, rawIdx] = token.split(':');
@@ -204,14 +210,18 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
       }
     }
     // 3. Apply revised PP caps once per mon (e.g. Recover 5 -> 10, Ice Beam 10 -> 15)
+    // Preserve legitimate player PP Ups within [mp.pp, floor(mp.pp * 8 / 5)] and partial PP!
     if (!patchedPpMons.has(simMon)) {
       patchedPpMons.add(simMon);
       for (const slot of simMon.moveSlots) {
         const mp = getPatchModeMove(slot.id, true);
-        if (mp?.pp !== undefined && mp.pp !== slot.maxpp) {
-          const wasFull = slot.pp >= slot.maxpp;
-          slot.maxpp = mp.pp;
-          slot.pp = wasFull ? mp.pp : Math.min(mp.pp, slot.pp);
+        if (mp?.pp !== undefined && mp.pp > 0) {
+          const maxAllowed = Math.floor((mp.pp * 8) / 5);
+          if (slot.maxpp < mp.pp || slot.maxpp > maxAllowed) {
+            const wasFull = slot.maxpp > 0 && slot.pp >= slot.maxpp;
+            slot.maxpp = mp.pp;
+            slot.pp = wasFull ? mp.pp : Math.min(mp.pp, slot.pp);
+          }
         }
       }
     }
@@ -283,6 +293,39 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
     return id === 'p1' || id === 'p2' ? id : null;
   };
 
+  const applyFrostbiteResidual = () => {
+    if (!patchMode || battle.turn <= 0 || lastFrostbiteResidualTurn === battle.turn) return;
+    lastFrostbiteResidualTurn = battle.turn;
+    const weather = String(battle.field?.weather || '').toLowerCase();
+    for (const mon of [...battle.p1.active, ...battle.p2.active]) {
+      if (!mon || mon.fainted || !frostbittenMons.has(mon)) continue;
+      // Hydration in Rain & Shed Skin (1/3 chance) cure Frostbite at turn end
+      if (typeof mon.hasAbility === 'function') {
+        if (mon.hasAbility('hydration') && (weather === 'raindance' || weather === 'primordialsea')) {
+          frostbittenMons.delete(mon);
+          if (cfg.onLog) {
+            cfg.onLog(`【湿润之躯】${getSpeciesZh(mon.species.id, mon.name)} 的冻伤被雨水治愈了！`, 'status');
+          }
+          continue;
+        }
+        if (mon.hasAbility('shedskin') && rng() < 1 / 3) {
+          frostbittenMons.delete(mon);
+          if (cfg.onLog) {
+            cfg.onLog(`【蜕皮】${getSpeciesZh(mon.species.id, mon.name)} 的冻伤痊愈了！`, 'status');
+          }
+          continue;
+        }
+        if (mon.hasAbility('magicguard')) continue;
+      }
+      const chip = Math.max(1, Math.floor(mon.maxhp / 16));
+      battle.damage(chip, mon, mon, Dex.conditions.get('brn') as never);
+      if (cfg.onLog) {
+        const zh = getSpeciesZh(mon.species.id, mon.name);
+        cfg.onLog(`【冻伤】${zh} 因冻伤受到了 ${chip} 点伤害！`, 'status');
+      }
+    }
+  };
+
   // Hook fieldEvent('SwitchIn') so Torment Charm/Curse & fallback Tera fire immediately on every mid-battle switch-in
   const battleAny = battle as unknown as {
     fieldEvent?: (eventid: string, targets?: SimPokemon[]) => void;
@@ -313,18 +356,8 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
           }
         }
       }
-      if (patchMode && eventid === 'Residual' && battle.turn > 0 && lastFrostbiteResidualTurn !== battle.turn) {
-        lastFrostbiteResidualTurn = battle.turn;
-        for (const mon of [...battle.p1.active, ...battle.p2.active]) {
-          if (!mon || mon.fainted || !frostbittenMons.has(mon)) continue;
-          if (typeof mon.hasAbility === 'function' && mon.hasAbility('magicguard')) continue;
-          const chip = Math.max(1, Math.floor(mon.maxhp / 16));
-          battle.damage(chip, mon, mon, Dex.conditions.get('brn') as never);
-          if (cfg.onLog) {
-            const zh = getSpeciesZh(mon.species.id, mon.name);
-            cfg.onLog(`【冻伤】${zh} 因冻伤受到了 ${chip} 点伤害！`, 'status');
-          }
-        }
+      if (patchMode && eventid === 'Residual') {
+        applyFrostbiteResidual();
       }
     };
   }
@@ -338,6 +371,16 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
     onEffect?: unknown,
     fastExit?: unknown
   ) => {
+    // Patch Mode: Frostbite counts as a non-volatile status — prevent stacking another major status (except Rest, which cures Frostbite)
+    if (patchMode && eventid === 'SetStatus' && target && frostbittenMons.has(target as SimPokemon)) {
+      const effId = String(sourceEffect?.id || '').toLowerCase();
+      if (effId === 'rest') {
+        frostbittenMons.delete(target as SimPokemon);
+      } else {
+        return false;
+      }
+    }
+
     const res = origRunEvent(
       eventid,
       target as never,
@@ -348,7 +391,7 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
       fastExit as never
     );
 
-    // Patch Mode: re-apply revised types/stats on AfterMega, clear Frostbite on Faint/Natural Cure SwitchOut,
+    // Patch Mode: re-apply revised types/stats on AfterMega, clear Frostbite on Faint/Natural Cure/Cure moves,
     // handle Frostbite SpA halving, end-of-turn 1/16 chip, and Revised Move priority/hit hooks
     if (patchMode) {
       if (eventid === 'AfterMega' && target) {
@@ -375,37 +418,81 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
         }
       }
       if (eventid === 'Hit' && target && sourceEffect) {
+        const effId = String(sourceEffect.id || '').toLowerCase();
+        // Party & self status-curing moves clear Frostbite cleanly
+        if (effId === 'healbell' || effId === 'aromatherapy' || effId === 'sparklyswirl') {
+          const cureSide = (source as SimPokemon | undefined)?.side ?? (target as SimPokemon | undefined)?.side;
+          if (cureSide) {
+            let curedAny = false;
+            for (const m of cureSide.pokemon) {
+              if (frostbittenMons.delete(m)) curedAny = true;
+            }
+            if (curedAny && cfg.onLog) {
+              cfg.onLog(`【状态治愈】队伍中的冻伤状态解除了！`, 'status');
+            }
+          }
+        } else if (
+          effId === 'rest' ||
+          effId === 'refresh' ||
+          effId === 'junglehealing' ||
+          effId === 'lunarblessing' ||
+          effId === 'takeheart'
+        ) {
+          const tMon = target as SimPokemon;
+          if (frostbittenMons.delete(tMon) && cfg.onLog && effId !== 'rest') {
+            cfg.onLog(`【状态治愈】${getSpeciesZh(tMon.species.id, tMon.name)} 的冻伤解除了！`, 'status');
+          }
+        }
+
         const fbChance = (sourceEffect as { __frostbiteChance?: number }).__frostbiteChance;
         if (typeof fbChance === 'number' && fbChance > 0) {
           const defSim = target as SimPokemon;
+          const hasSub = Boolean((defSim.volatiles as Record<string, unknown> | undefined)?.substitute);
+          const hasSafeguard = Boolean((defSim.side?.sideConditions as Record<string, unknown> | undefined)?.safeguard);
+          const mistyBlocked = Boolean(
+            battle.field?.isTerrain?.('mistyterrain') &&
+              (typeof defSim.isGrounded === 'function' ? defSim.isGrounded() : true)
+          );
+          const immuneByAbility =
+            typeof defSim.hasAbility === 'function' &&
+            (defSim.hasAbility('shielddust') ||
+              defSim.hasAbility('purifyingsalt') ||
+              defSim.hasAbility('comatose') ||
+              defSim.hasAbility('goodasgold'));
+          const immuneByItem =
+            typeof defSim.hasItem === 'function' && defSim.hasItem('covertcloak');
           if (
             !defSim.fainted &&
+            !defSim.status &&
             !frostbittenMons.has(defSim) &&
+            !hasSub &&
+            !hasSafeguard &&
+            !mistyBlocked &&
+            !immuneByAbility &&
+            !immuneByItem &&
             typeof defSim.hasType === 'function' &&
             !defSim.hasType('Ice')
           ) {
             if (rng() * 100 < fbChance) {
-              frostbittenMons.add(defSim);
-              if (cfg.onLog) {
-                const defZh = getSpeciesZh(defSim.species.id, defSim.name);
-                cfg.onLog(`【冻伤】${defZh} 陷入了冻伤状态（特攻减半）！`, 'status');
+              const defZh = getSpeciesZh(defSim.species.id, defSim.name);
+              if (typeof defSim.hasItem === 'function' && defSim.hasItem('lumberry')) {
+                const eatFn = (defSim as unknown as { eatItem?: (force?: boolean) => boolean }).eatItem;
+                if (typeof eatFn === 'function') eatFn.call(defSim, true);
+                if (cfg.onLog) {
+                  cfg.onLog(`【木子果】${defZh} 吃下木子果解除了冻伤！`, 'status');
+                }
+              } else {
+                frostbittenMons.add(defSim);
+                if (cfg.onLog) {
+                  cfg.onLog(`【冻伤】${defZh} 陷入了冻伤状态（特攻减半）！`, 'status');
+                }
               }
             }
           }
         }
       }
-      if (eventid === 'Residual' && battle.turn > 0 && lastFrostbiteResidualTurn !== battle.turn) {
-        lastFrostbiteResidualTurn = battle.turn;
-        for (const mon of [...battle.p1.active, ...battle.p2.active]) {
-          if (!mon || mon.fainted || !frostbittenMons.has(mon)) continue;
-          if (typeof mon.hasAbility === 'function' && mon.hasAbility('magicguard')) continue;
-          const chip = Math.max(1, Math.floor(mon.maxhp / 16));
-          battle.damage(chip, mon, mon, Dex.conditions.get('brn') as never);
-          if (cfg.onLog) {
-            const zh = getSpeciesZh(mon.species.id, mon.name);
-            cfg.onLog(`【冻伤】${zh} 因冻伤受到了 ${chip} 点伤害！`, 'status');
-          }
-        }
+      if (eventid === 'Residual') {
+        applyFrostbiteResidual();
       }
     }
 
@@ -538,7 +625,11 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
               mv.secondary?.chance ??
               (Array.isArray(mv.secondaries) ? mv.secondaries[0]?.chance : undefined) ??
               10;
-            mv.__frostbiteChance = origChance;
+            const sereneMult =
+              pm.sec !== undefined && typeof simAtk.hasAbility === 'function' && simAtk.hasAbility('serenegrace')
+                ? 2
+                : 1;
+            mv.__frostbiteChance = Math.min(100, Math.round(origChance * sereneMult));
             // Remove native Freeze ('frz') so Frostbite replaces it cleanly
             if (mv.secondary?.status === 'frz') mv.secondary = null;
             if (Array.isArray(mv.secondaries)) {
@@ -577,6 +668,9 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
               sec.chance = Math.min(100, Math.round(sec.chance * mult));
             }
           }
+        }
+        if (typeof mv.__frostbiteChance === 'number') {
+          mv.__frostbiteChance = Math.min(100, Math.round(mv.__frostbiteChance * mult));
         }
       }
       const flinchStacks = atkSide === 'p1' ? p1Flinch : atkSide === 'p2' ? p2Flinch : 0;

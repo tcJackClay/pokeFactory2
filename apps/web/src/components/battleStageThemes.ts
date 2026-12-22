@@ -12,7 +12,8 @@ export type BattleBiomeId =
   | 'tundra'
   | 'hideout'
   | 'gym'
-  | 'sanctum';
+  | 'sanctum'
+  | 'graveyard';
 
 export interface BattleBiomeTheme {
   id: BattleBiomeId;
@@ -236,6 +237,26 @@ export const BATTLE_BIOMES: Record<BattleBiomeId, BattleBiomeTheme> = {
     padInner: '#7d4cb8',
     padSpeckle: '#fef9c3',
   },
+  graveyard: {
+    id: 'graveyard',
+    labelZh: '幽冥墓地',
+    bgImage: withBase('/sky-ui/battlebacks/cave1_bg.png'),
+    playerBaseImage: withBase('/sky-ui/battlebacks/cave1_base0.png'),
+    enemyBaseImage: withBase('/sky-ui/battlebacks/cave1_base1.png'),
+    bgFilter: 'hue-rotate(215deg) saturate(0.72) brightness(0.42) contrast(1.22)',
+    atmosphereGradient:
+      'linear-gradient(180deg, rgba(15,10,30,0.68) 0%, rgba(49,17,74,0.32) 48%, rgba(5,7,14,0.82) 100%)',
+    horizonGlow: 'radial-gradient(ellipse at 50% 38%, rgba(168,85,247,0.26) 0%, transparent 62%)',
+    padGlow: 'rgba(168,85,247,0.28)',
+    skyBands: ['#0f0a1e', '#1c1233', '#2a1b47'],
+    farHill: '#1a122e',
+    nearHill: '#120c21',
+    groundFill: '#161026',
+    padRim: '#c084fc',
+    padMain: '#311a4a',
+    padInner: '#432366',
+    padSpeckle: '#e9d5ff',
+  },
 };
 
 const ROUTE_CYCLE_BIOMES: BattleBiomeId[] = [
@@ -264,7 +285,13 @@ export function resolveBattleBiome(
   stage?: number,
   seed?: string
 ): BattleBiomeTheme {
-  if (roomType === 'LEGENDARY') return BATTLE_BIOMES.sanctum;
+  if (roomType === 'LEGENDARY') {
+    if (specialtyType === 'Fire' || specialtyType === 'Ground') return BATTLE_BIOMES.volcano;
+    if (specialtyType === 'Water') return BATTLE_BIOMES.coastal;
+    if (specialtyType === 'Ice') return BATTLE_BIOMES.tundra;
+    if (specialtyType === 'Ghost' || specialtyType === 'Dark') return BATTLE_BIOMES.graveyard;
+    return BATTLE_BIOMES.sanctum;
+  }
   if (roomType === 'TEAM_HIDEOUT') return BATTLE_BIOMES.hideout;
   if (roomType === 'WILD_DEN') {
     if (specialtyType && ['Fire', 'Dragon', 'Ground'].includes(specialtyType)) {
@@ -273,7 +300,10 @@ export function resolveBattleBiome(
     return BATTLE_BIOMES.cavern;
   }
   if (roomType === 'SHRINE') {
-    return specialtyType === 'Ice' ? BATTLE_BIOMES.tundra : BATTLE_BIOMES.coastal;
+    return BATTLE_BIOMES.sanctum;
+  }
+  if (roomType === 'DARK_DEAL') {
+    return BATTLE_BIOMES.graveyard;
   }
   if (roomType === 'BOSS' || kind === 'BOSS') {
     if (specialtyType === 'Fire') return BATTLE_BIOMES.volcano;

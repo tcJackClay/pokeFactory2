@@ -7,6 +7,7 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#edf2f7" />
     <script>
       (function () {
         try {
@@ -20,6 +21,8 @@
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+          var themeColorMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeColorMeta) themeColorMeta.content = isDark ? '#111520' : '#edf2f7';
           var skin = localStorage.getItem('town-skin');
           if (skin === 'eevee_cafe') skin = 'n_cube';
           if (skin === 'gengar_night') skin = 'red_silver';
@@ -33,7 +36,6 @@
         } catch (e) {}
       })();
     </script>
-    <meta name="theme-color" content="#edf2f7" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="./manifest.webmanifest" />

@@ -153,16 +153,21 @@ export async function dispatchHybridApiRequest(
   const runtime = await ensureRuntime(rawFetch);
   runtime.syncFromStorageIfNewer();
 
-  // Trigger a single background AI hot-config sync after boot
+  // Trigger a single background AI hot-config sync after boot (bounded by 5s timeout)
   if (!aiConfigFetchedOnce && pathname !== '/api/ai-config') {
     aiConfigFetchedOnce = true;
-    void rawFetch('/api/ai-config', { method: 'GET' })
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+    void rawFetch('/api/ai-config', { method: 'GET', ...(ctrl ? { signal: ctrl.signal } : {}) })
       .then(async (res) => {
         if (res.ok) {
           runtime.setAiConfig(await res.json());
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (timer) clearTimeout(timer);
+      });
   }
 
   // 0. Health probe: check slim-cloud first (short 2.5s timeout), cleanly falling back to local engine offline

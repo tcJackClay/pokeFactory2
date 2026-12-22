@@ -97,10 +97,10 @@
   --wf-dock-from: #182235;
   --wf-dock-to: #101726;
   --wf-dock-border: #2a3a57;
-  --wf-slate-from: color-mix(in srgb, var(--wf-bg-card) 94%, white 6%);
+  --wf-slate-from: #22304a;
   --wf-slate-to: var(--wf-bg-panel);
   --wf-slate-border: var(--wf-border-panel);
-  --wf-slate-lip: color-mix(in srgb, var(--wf-bg-panel) 65%, black 35%);
+  --wf-slate-lip: #0c1220;
   --wf-slate-text: #e2e8f0;
 
   --ui-outer-bg: var(--wf-bg-outer);
@@ -114,7 +114,7 @@
   --ui-text-secondary: #cbd5e1;
   --ui-text-muted: #94a3b8;
   --ui-accent: var(--skin-accent);
-  --ui-tab-indicator: #34d399;
+  --ui-tab-indicator: var(--wf-mint-dark);
   --ui-move-card: #192338;
   --ui-move-card-hover: #212e47;
   --ui-move-card-mix: #1b263c;
@@ -125,7 +125,7 @@
   .wf-shell {
     background-color: var(--wf-bg-shell);
     background-image:
-      linear-gradient(180deg, transparent 0%, transparent 45%, color-mix(in srgb, var(--skin-shell-to) 78%, transparent) 100%),
+      linear-gradient(180deg, transparent 0%, transparent 55%, var(--skin-shell-to) 100%),
       var(--skin-pattern),
       radial-gradient(circle at 12% 10%, var(--skin-halo-a), transparent 44%),
       radial-gradient(circle at 88% 82%, var(--skin-halo-b), transparent 48%),
@@ -136,6 +136,21 @@
     border-left: 1px solid rgba(255, 255, 255, 0.75);
     border-right: 1px solid rgba(255, 255, 255, 0.75);
     box-shadow: 0 0 42px rgba(0, 0, 0, 0.55);
+  }
+
+  @supports (color: color-mix(in srgb, white, black)) {
+    :root[data-theme="dark"] {
+      --wf-slate-from: color-mix(in srgb, var(--wf-bg-card) 94%, white 6%);
+      --wf-slate-lip: color-mix(in srgb, var(--wf-bg-panel) 65%, black 35%);
+    }
+    .wf-shell {
+      background-image:
+        linear-gradient(180deg, transparent 0%, transparent 45%, color-mix(in srgb, var(--skin-shell-to) 78%, transparent) 100%),
+        var(--skin-pattern),
+        radial-gradient(circle at 12% 10%, var(--skin-halo-a), transparent 44%),
+        radial-gradient(circle at 88% 82%, var(--skin-halo-b), transparent 48%),
+        linear-gradient(180deg, var(--skin-shell-from) 0%, var(--skin-shell-to) 100%);
+    }
   }
 
   :root[data-theme="dark"] .wf-shell {
@@ -183,6 +198,7 @@
 
   .wf-card-interactive:hover {
     border-color: var(--wf-mint);
+    box-shadow: 0 2px 0 rgba(16, 185, 129, 0.35);
     box-shadow: 0 2px 0 color-mix(in srgb, var(--skin-accent) 45%, transparent);
   }
 
@@ -269,6 +285,11 @@
   .wf-btn:disabled {
     opacity: 0.48;
     cursor: not-allowed;
+  }
+  :root[data-theme="dark"] .wf-btn-slate {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 3px 6px rgba(0, 0, 0, 0.28);
   }
 
   /* 5-Tier Typography & Minimum Touch-Target Helpers */
@@ -471,6 +492,7 @@
 html,
 body,
 #root {
+  height: 100vh;
   height: 100dvh;
   width: 100%;
   margin: 0;
@@ -664,7 +686,8 @@ body,
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(52, 211, 153, 0.45);
+  background: var(--skin-accent);
+  background: color-mix(in srgb, var(--skin-accent) 45%, transparent);
 }
 
 .no-scrollbar {
@@ -1152,4 +1175,59 @@ dialog.wf-native-dialog::backdrop {
   backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+dialog.wf-release-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  background: transparent;
+  color: var(--wf-ink);
+  overflow: hidden;
+}
+
+dialog.wf-release-dialog::backdrop {
+  background: rgb(2 6 23 / 0.6);
+  backdrop-filter: blur(2px);
+  overscroll-behavior: contain;
+}
+
+dialog.wf-reset-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  background: transparent;
+  color: var(--wf-ink);
+  overflow: hidden;
+}
+
+dialog.wf-reset-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+dialog.wf-reset-dialog::backdrop {
+  background: rgb(2 6 23 / 0.6);
+  backdrop-filter: blur(2px);
+  overscroll-behavior: contain;
+}
+
+.wf-entry-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
 }

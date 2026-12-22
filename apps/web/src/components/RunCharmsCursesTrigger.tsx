@@ -249,11 +249,11 @@ export function RunCharmsCursesTrigger({
 
   const triggerClass =
     variant === 'overlay'
-      ? `inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/25 bg-slate-950/82 px-1.5 text-[10px] font-black shadow backdrop-blur-[2px] transition hover:border-white/45 active:scale-95 ${className}`
-      : `inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--wf-border-panel)] bg-[var(--wf-pill-bg)] px-2 py-0.5 text-[9.5px] font-black text-[var(--wf-ink)] shadow-[0_1px_0_var(--wf-border-panel)] transition hover:border-[color:var(--skin-accent)] active:translate-y-[1px] active:shadow-none ${className}`;
+      ? `inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/25 bg-slate-950/82 px-2 text-[10px] font-black shadow backdrop-blur-[2px] transition hover:border-white/45 active:scale-95 ${className}`
+      : `inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--wf-border-panel)] bg-[var(--wf-pill-bg)] px-2.5 py-1 text-[10px] font-black text-[var(--wf-ink)] shadow-[0_1px_0_var(--wf-border-panel)] transition hover:border-[color:var(--skin-accent)] active:translate-y-[1px] active:shadow-none ${className}`;
 
-  const charmTone = variant === 'overlay' ? 'text-emerald-400' : 'text-[#10b981]';
-  const curseTone = variant === 'overlay' ? 'text-rose-400' : 'text-[#e11d48]';
+  const charmTone = variant === 'overlay' ? 'text-emerald-400' : 'text-[#059669] dark:text-emerald-400';
+  const curseTone = variant === 'overlay' ? 'text-rose-400' : 'text-[#e11d48] dark:text-rose-400';
 
   return (
     <>
@@ -297,11 +297,11 @@ export function RunCharmsCursesTrigger({
               护符与诅咒
             </h2>
             <span className="font-pixel-num inline-flex items-center gap-1.5 rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black">
-              <span className="inline-flex items-center gap-0.5 text-[#10b981]">
+              <span className="inline-flex items-center gap-0.5 text-[#059669] dark:text-emerald-400">
                 <CharmFlatIcon className="h-2.5 w-2.5" />
                 {charmTotal}
               </span>
-              <span className="inline-flex items-center gap-0.5 text-[#e11d48]">
+              <span className="inline-flex items-center gap-0.5 text-[#e11d48] dark:text-rose-400">
                 <CurseFlatIcon className="h-2.5 w-2.5" />
                 {curseTotal}
               </span>

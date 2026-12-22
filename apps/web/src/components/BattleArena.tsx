@@ -44,6 +44,13 @@ import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
+import { LegendaryIntroCinematic } from './LegendaryIntroCinematic';
+import {
+  resolveEligibleBossIntroTier,
+  TrainerBossIntroCinematic,
+} from './TrainerBossIntroCinematic';
+import { hasSeenLegendaryIntro, markLegendaryIntroSeen } from '../utils/legendaryIntroSeen';
+import { hasSeenBossIntro, markBossIntroSeen } from '../utils/bossIntroSeen';
 import {
   BattleActionIcon,
   EffectivenessIcon,
@@ -285,14 +292,15 @@ export function BattleArena({
   }, [initialParty]);
   const preBattlePendingEvosByUid = useMemo(() => {
     const map = new Map<string, Set<string>>();
+    const isPatch = Boolean(config.patchMode);
     for (const m of initialParty) {
-      const targets = getMonPendingEvoIds(m);
+      const targets = getMonPendingEvoIds(m, isPatch);
       if (targets.length > 0) {
         map.set(m.uid, new Set(targets));
       }
     }
     return map;
-  }, [initialParty]);
+  }, [initialParty, config.patchMode]);
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const [bag, setBag] = useState<RunBag>(() => structuredClone(initialBag));
   const [selectedTargetSlot, setSelectedTargetSlot] = useState(1);
@@ -311,6 +319,12 @@ export function BattleArena({
   }, []);
   const [selectedMoveSlot, setSelectedMoveSlot] = useState<number | null>(null);
   const [armedGimmick, setArmedGimmick] = useState<BattleGimmickId | null>(null);
+  const [gimmickHint, setGimmickHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!gimmickHint) return;
+    const timer = window.setTimeout(() => setGimmickHint(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [gimmickHint]);
   const [bagSubTab, setBagSubTab] = useState<'balls' | 'heals'>(() =>
     config.kind === 'WILD' ? 'balls' : 'heals'
   );
@@ -341,8 +355,44 @@ export function BattleArena({
   const [canvasVfx, setCanvasVfx] = useState<CanvasVfxEvent | null>(null);
   const [playerDeltas, setPlayerDeltas] = useState<Record<number, FloatingDelta>>({});
   const [enemyDeltas, setEnemyDeltas] = useState<Record<number, FloatingDelta>>({});
+  const [showLegendaryCinematic, setShowLegendaryCinematic] = useState<boolean>(() => {
+    if (roomType !== 'LEGENDARY') return false;
+    const lead = enemyTeam[0];
+    if (!lead || allFainted(initialParty) || battleAudio.speedMode === 'skip') return false;
+    return !hasSeenLegendaryIntro(config.aiProfileId, lead.speciesId);
+  });
+  const legendCinematicPlayedOnMountRef = useRef(showLegendaryCinematic);
+  useEffect(() => {
+    if (!showLegendaryCinematic) return;
+    const lead = enemyTeam[0];
+    if (lead) markLegendaryIntroSeen(config.aiProfileId, lead.speciesId);
+  }, [showLegendaryCinematic]);
+  const eligibleBossIntroTier = resolveEligibleBossIntroTier(
+    config.kind,
+    roomType,
+    config.battleRole,
+    config.isTeamAdmin
+  );
+  const [showBossCinematic, setShowBossCinematic] = useState<boolean>(
+    () =>
+      Boolean(eligibleBossIntroTier) &&
+      enemyTeam.length > 0 &&
+      !allFainted(initialParty) &&
+      battleAudio.speedMode !== 'skip' &&
+      !hasSeenBossIntro(config.aiProfileId, config.trainerSprite, config.enemyName)
+  );
+  const bossCinematicPlayedOnMountRef = useRef(showBossCinematic);
+  useEffect(() => {
+    if (!showBossCinematic) return;
+    markBossIntroSeen(config.aiProfileId, config.trainerSprite, config.enemyName);
+  }, [showBossCinematic]);
   const [showVsBanner, setShowVsBanner] = useState(
-    () => !allFainted(initialParty) && battleAudio.speedMode !== 'skip' && (config.kind === 'BOSS' || roomType === 'LEGENDARY')
+    () =>
+      !allFainted(initialParty) &&
+      battleAudio.speedMode !== 'skip' &&
+      config.kind === 'BOSS' &&
+      roomType !== 'LEGENDARY' &&
+      !eligibleBossIntroTier
   );
   const [postPartyOverride, setPostPartyOverride] = useState<RogueMonInstance[] | null>(null);
   const [replaceUid, setReplaceUid] = useState<string | null>(null);
@@ -413,6 +463,8 @@ export function BattleArena({
     const unsubSpeed = battleAudio.subscribeSpeed((next) => {
       setSpeedMode(next);
       if (next === 'skip') {
+        setShowLegendaryCinematic(false);
+        setShowBossCinematic(false);
         setShowVsBanner(false);
         flushActiveAnimation();
       }
@@ -446,7 +498,13 @@ export function BattleArena({
   introDurationMsRef.current = introDurationMs;
 
   useEffect(() => {
-    if (battleAudio.speedMode === 'skip') return;
+    if (
+      battleAudio.speedMode === 'skip' ||
+      legendCinematicPlayedOnMountRef.current ||
+      bossCinematicPlayedOnMountRef.current
+    ) {
+      return;
+    }
     const leadCount = config.doubles ? 2 : 1;
     const hasLeadEnemyShiny = enemyTeam.slice(0, leadCount).some((e) => Boolean(e?.shiny));
     if (!hasLeadEnemyShiny) {
@@ -525,7 +583,7 @@ export function BattleArena({
   }, []);
 
   useEffect(() => {
-    if (isLegendaryIntro) return;
+    if (legendCinematicPlayedOnMountRef.current) return;
     const initEnemySpeciesId =
       sessionRef.current?.getSnapshot().enemyActives[0]?.speciesId ?? enemyTeam[0]?.speciesId;
     if (initEnemySpeciesId) battleAudio.playCry(initEnemySpeciesId);
@@ -569,7 +627,7 @@ export function BattleArena({
 
   // Trigger golden 4-point starburst VFX + chime whenever an unseen shiny Pokemon is active on stage
   useEffect(() => {
-    if (showVsBanner) return;
+    if (showVsBanner || showLegendaryCinematic || showBossCinematic) return;
     const queue: Array<{ side: 'enemy' | 'player'; slot: number; uid: string }> = [];
     snapshot.enemyActives.forEach((m, idx) => {
       if (m && !m.fainted && m.shiny && !seenShinyUidsRef.current.has(m.uid)) {
@@ -604,7 +662,14 @@ export function BattleArena({
     return () => {
       timers.forEach((t) => window.clearTimeout(t));
     };
-  }, [snapshot.enemyActives, snapshot.playerActives, snapshot.doubles, showVsBanner]);
+  }, [
+    snapshot.enemyActives,
+    snapshot.playerActives,
+    snapshot.doubles,
+    showVsBanner,
+    showLegendaryCinematic,
+    showBossCinematic,
+  ]);
   const postBattleSyncRef = useRef<{
     outcome: Exclude<BattleOutcome, 'ONGOING'>;
     party: RogueMonInstance[];
@@ -1211,7 +1276,7 @@ export function BattleArena({
     const effectiveOccupied = willReleaseFainted
       ? cloned.filter((m) => m.currentHp > 0).length
       : cloned.length;
-    if (mon && evolveRogueMon(mon, targetSpeciesId)) {
+    if (mon && evolveRogueMon(mon, targetSpeciesId, false, undefined, Boolean(config.patchMode))) {
       if (wasNincada && mon.speciesId === 'ninjask' && preEvoSnapshot && effectiveOccupied < maxPartySize) {
         const shedinja = createShedinjaClone(preEvoSnapshot);
         if (shedinja) cloned.push(shedinja);
@@ -1491,7 +1556,7 @@ export function BattleArena({
           <div
             key={`move-banner-${moveBanner.key}`}
             className={`animate-move-callout pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
-              snapshot.doubles ? 'top-[49px]' : 'top-1.5'
+              snapshot.doubles ? 'top-[68px]' : 'top-1.5'
             }`}
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/88 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-lg backdrop-blur-[2px]">
@@ -2410,13 +2475,13 @@ export function BattleArena({
                       aria-label={muted ? '开启战斗音效' : '静音战斗音效'}
                       aria-pressed={muted}
                       onClick={() => battleAudio.setMuted(!muted)}
-                      className={`inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border transition ${
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition ${
                         muted
                           ? 'border-rose-400/50 bg-rose-500/10 text-rose-500 dark:text-rose-400'
                           : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                       }`}
                     >
-                      {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                      {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                     </button>
                     <button
                       type="button"
@@ -2433,11 +2498,11 @@ export function BattleArena({
                           : `${speedMode}倍战斗速度，点击切换下一档`
                       }
                       onClick={cycleLocalSpeed}
-                      className={`font-pixel-num inline-flex h-[22px] min-w-[38px] items-center justify-center gap-0.5 rounded-md border px-1.5 text-[10px] font-black leading-none transition active:scale-95 ${
+                      className={`font-pixel-num inline-flex h-7 min-w-[44px] items-center justify-center gap-0.5 rounded-md border px-2 text-[10.5px] font-black leading-none transition active:scale-95 ${
                         speedMode === 'skip'
                           ? 'border-amber-500/55 bg-amber-400/20 text-[#b45309] dark:bg-amber-400/25 dark:text-amber-300'
                           : speedMode === 2
-                            ? 'border-[color:var(--skin-accent)]/55 bg-[color:var(--skin-accent)] text-white shadow-2xs'
+                            ? 'wf-keep-white border-[color:var(--skin-accent-strong)] bg-[color:var(--skin-accent-strong)] text-white shadow-2xs'
                             : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                       }`}
                     >
@@ -2901,7 +2966,7 @@ export function BattleArena({
                     .filter((m) => m.currentHp > 0 && !m.suppressEvoPrompt)
                     .map((m) => {
                       const prevSet = preBattlePendingEvosByUid.get(m.uid);
-                      const targets = getMonPendingEvoIds(m).filter((id) => !prevSet?.has(id));
+                      const targets = getMonPendingEvoIds(m, Boolean(config.patchMode)).filter((id) => !prevSet?.has(id));
                       return { mon: m, targets };
                     })
                     .filter((x) => x.targets.length > 0)
@@ -2914,7 +2979,7 @@ export function BattleArena({
                       const prevSet = preBattlePendingMovesByUid.get(m.uid);
                       const newlyUnlocked = (m.pendingLearnMoves ?? []).filter((mvId) => !prevSet?.has(mvId));
                       const moveNames = newlyUnlocked.map((mvId) => {
-                        const prev = getMoveLearnPreview(mvId);
+                        const prev = getMoveLearnPreview(mvId, Boolean(config.patchMode));
                         return getMoveZh(mvId, prev?.name ?? mvId);
                       });
                       return { mon: m, moveNames };
@@ -3433,27 +3498,39 @@ export function BattleArena({
                           );
                         }
 
-                        // Unavailable (unified grayscale for both depleted charge and ineligible active mon)
+                        // Unavailable: clickable feedback distinguishing depleted energy vs current mon ineligible
+                        const unavailableHint = !isCharged
+                          ? `${accessibleName}：本关能量已用，过关自动回满或可在整备中使用星愿充能核`
+                          : `${accessibleName}：当前出场宝可梦无法发动`;
                         return (
-                          <span
+                          <button
                             key={gId}
-                            title={
-                              isCharged
-                                ? `${accessibleName} · 当前宝可梦不可发动`
-                                : `${accessibleName} · 无能量`
-                            }
-                            aria-label={accessibleName}
-                            className={`inline-flex ${compactRow ? 'h-7 w-7' : 'h-8 w-8'} items-center justify-center rounded-full bg-[var(--wf-seg-bg)] opacity-30 grayscale transition`}
+                            type="button"
+                            title={unavailableHint}
+                            aria-label={unavailableHint}
+                            onClick={() => setGimmickHint(unavailableHint)}
+                            className={`relative inline-flex ${compactRow ? 'h-7 w-7' : 'h-8 w-8'} items-center justify-center rounded-full bg-[var(--wf-seg-bg)] opacity-45 grayscale transition active:scale-95`}
                           >
                             <GimmickIcon
                               kind={gId}
                               teraType={teraTypeToShow}
                               className={compactRow ? 'h-4 w-4' : 'h-5 w-5'}
                             />
-                          </span>
+                            {!isCharged && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[var(--wf-bg-card)] bg-rose-500"
+                              />
+                            )}
+                          </button>
                         );
                       })}
                       </div>
+                      )}
+                      {gimmickHint && (
+                        <div className="w-full rounded-lg bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          {gimmickHint}
+                        </div>
                       )}
                     </div>
                     );
@@ -3528,12 +3605,9 @@ export function BattleArena({
                           } ${isSelected ? 'shadow-md' : 'shadow-xs'}`}
                           style={{
                             borderColor: isSelected ? accent : 'var(--ui-border)',
-                            backgroundColor: isSelected
-                              ? `color-mix(in oklab, ${accent} 14%, var(--ui-move-card-mix))`
-                              : 'var(--ui-move-card)',
-                            boxShadow: isSelected
-                              ? `0 0 0 1px color-mix(in oklab, ${accent} 45%, transparent)`
-                              : undefined,
+                            backgroundColor: isSelected ? 'var(--ui-move-card-mix)' : 'var(--ui-move-card)',
+                            backgroundImage: isSelected ? `linear-gradient(${accent}22, ${accent}22)` : undefined,
+                            boxShadow: isSelected ? `0 0 0 1px ${accent}73` : undefined,
                           }}
                         >
                           {/* Left Vertical Type Accent Bar */}
@@ -4096,6 +4170,29 @@ export function BattleArena({
       }
       overlay={
         <>
+        {showLegendaryCinematic && enemyTeam[0] && (
+          <LegendaryIntroCinematic
+            speciesId={enemyTeam[0].speciesId}
+            name={enemyTeam[0].name}
+            dexNum={enemyTeam[0].dexNum}
+            level={enemyTeam[0].level}
+            shiny={enemyTeam[0].shiny}
+            types={enemyTeam[0].types}
+            bgImage={biome.bgImage}
+            onComplete={() => setShowLegendaryCinematic(false)}
+          />
+        )}
+        {!showLegendaryCinematic && showBossCinematic && eligibleBossIntroTier && enemyTeam[0] && (
+          <TrainerBossIntroCinematic
+            tier={eligibleBossIntroTier}
+            enemyName={config.enemyName}
+            trainerSprite={config.trainerSprite}
+            specialtyType={config.specialtyType}
+            enemyTeam={enemyTeam}
+            speedScale={speedMode === 2 ? 1.35 : 1}
+            onComplete={() => setShowBossCinematic(false)}
+          />
+        )}
         {confirmSurrenderOpen && (
           <div
             className="absolute inset-0 z-40 flex items-center justify-center bg-[#0f172a]/60 p-4 backdrop-blur-[2px]"

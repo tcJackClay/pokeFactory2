@@ -51,7 +51,7 @@ export function EmbarkRevealOverlay({ run, cardNameZh, onDone }: EmbarkRevealOve
       key: 'rules',
       icon: <Scroll className="h-5 w-5" />,
       label: '本局规则',
-      value: `${DIFFICULTY_ZH[run.difficulty] ?? run.difficulty} · ${format}`,
+      value: `${DIFFICULTY_ZH[run.difficulty] ?? run.difficulty} · ${format}${run.patchMode ? ' · 补丁' : ''}`,
       detail: cardNameZh ? `角色卡 · ${cardNameZh}` : '标准规则',
       accent: '#f59e0b',
       avatar: run.trainerSprite,
@@ -77,6 +77,23 @@ export function EmbarkRevealOverlay({ run, cardNameZh, onDone }: EmbarkRevealOve
     }
     onDone();
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (shown < cards.length) {
+          for (const t of timers.current) window.clearTimeout(t);
+          timers.current = [];
+          setShown(cards.length);
+        } else {
+          onDone();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shown, cards.length, onDone]);
 
   return (
     <div

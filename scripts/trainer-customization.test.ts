@@ -176,8 +176,8 @@ test('12 Legendary & Character Themes respect unlocks, verified icons, 4-char ti
   assert.equal(resolveActiveThemeId(profile), 'flowers');
 });
 
-test('28 Pixel/Geometric Avatar Frames have valid metadata, achievement links, and auto-sync unlock', () => {
-  assert.equal(CARD_FRAMES_CATALOG.length, 28);
+test('29 Pixel/Geometric Avatar Frames have valid metadata, achievement links, and auto-sync unlock', () => {
+  assert.equal(CARD_FRAMES_CATALOG.length, 29);
   const ids = new Set<string>();
   const validAchIds = new Set(ACHIEVEMENTS_CATALOG.map((a) => a.id));
   let freeCount = 0;
@@ -211,7 +211,7 @@ test('28 Pixel/Geometric Avatar Frames have valid metadata, achievement links, a
 
   assert.equal(freeCount, 2);
   assert.equal(goldCount, 8);
-  assert.equal(achCount, 18);
+  assert.equal(achCount, 19);
   assert.equal(getCardFrameById('pokeball_ring').motif, 'pokeball');
   assert.equal(getCardFrameById('ten_crowns_imperial').motif, 'ten_crowns');
   assert.equal(getCardFrameById('mirror_prism').motif, 'mirror');

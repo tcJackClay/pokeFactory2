@@ -89,7 +89,7 @@ const MAX_TOTAL_EVS = 510;
  * Awards post-trainer nature-aligned EVs to a single Pokémon and recalculates its Max HP
  * (mirrors MonGainRewardEVs in src/rogue_controller.c:6339-6415).
  */
-export function applyPostTrainerNatureEvGain(mon: RogueMonInstance): number {
+export function applyPostTrainerNatureEvGain(mon: RogueMonInstance, patchMode = false): number {
   const table = NATURE_EV_REWARD_TABLE[mon.nature] ?? NATURE_EV_REWARD_TABLE.Hardy;
   const evs: StatBlock = {
     hp: mon.evs?.hp ?? 0,
@@ -127,7 +127,8 @@ export function applyPostTrainerNatureEvGain(mon: RogueMonInstance): number {
     mon.evs = evs;
     const sp = Dex.species.get(mon.speciesId);
     if (sp.exists) {
-      const nextMaxHp = calcMaxHp(sp.baseStats.hp, mon.ivs.hp, evs.hp, mon.level);
+      const effectiveBase = getEffectiveSpeciesBaseStats(mon.speciesId, patchMode);
+      const nextMaxHp = calcMaxHp(effectiveBase.hp, mon.ivs.hp, evs.hp, mon.level);
       const hpDiff = Math.max(0, nextMaxHp - mon.maxHp);
       mon.maxHp = nextMaxHp;
       if (mon.currentHp > 0) {
@@ -546,7 +547,7 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
     shiny: Boolean(opts.shiny),
     ivs,
     evs,
-    moves: moves.length > 0 ? moves : pickDefaultMovesForSpecies('pikachu', opts.level),
+    moves: moves.length > 0 ? moves : pickDefaultMovesForSpecies('pikachu', opts.level, patchMode),
     pokeball: opts.pokeball ?? 'poke-ball',
     teraType:
       species.id === 'terapagos'
@@ -559,10 +560,10 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
               ? 'Rock'
               : species.id === 'ogerpon'
                 ? 'Grass'
-                : opts.teraType || species.types[0] || 'Normal',
+                : opts.teraType || effectiveTypes[0] || species.types[0] || 'Normal',
     ...(opts.gigantamax ? { gigantamax: true } : {}),
     ...(() => {
-      const evos = getEligibleEvolutionIds(species.id, opts.level);
+      const evos = getEligibleEvolutionIds(species.id, opts.level, undefined, patchMode);
       return evos.length > 0
         ? { pendingEvoSpeciesId: evos[0], pendingEvoSpeciesIds: evos }
         : {};
@@ -831,39 +832,44 @@ const DEX_SPECIES_MOVES_CACHE = new Map<string, DexSpeciesMoveEntry[]>();
  * Returns the full categorized learnset (Level-up, TM, Egg, Tutor) for Pokédex Moves tab,
  * sharing the exact same `@rogue/assets/learnsets` + `@pkmn/sim` truth as battle & Move Dojo.
  */
-export function getDexSpeciesMoves(speciesId: string): DexSpeciesMoveEntry[] {
+export function getDexSpeciesMoves(speciesId: string, patchMode = false): DexSpeciesMoveEntry[] {
   const key = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const cached = DEX_SPECIES_MOVES_CACHE.get(key);
+  const cacheKey = `${key}:${patchMode ? 1 : 0}`;
+  const cached = DEX_SPECIES_MOVES_CACHE.get(cacheKey);
   if (cached) return cached;
 
   const entries: DexSpeciesMoveEntry[] = [];
   const seen = new Set<string>();
+  const removed = new Set(getBalanceLearnsetRemovals(key));
 
   const toEntry = (
     moveId: string,
     source: DexSpeciesMoveSource,
     level?: number
   ): DexSpeciesMoveEntry | null => {
-    const m = Dex.moves.get(moveId);
+    const cleanId = moveId.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (removed.has(cleanId)) return null;
+    const m = Dex.moves.get(cleanId);
     if (!m.exists || m.isZ || m.isMax || m.isNonstandard === 'CAP') return null;
+    const pm = getPatchModeMove(m.id, patchMode);
     return {
       id: m.id,
       name: m.name,
-      type: m.type,
-      category: (m.category as 'Physical' | 'Special' | 'Status') || 'Status',
-      basePower: m.basePower || 0,
-      pp: Math.max(1, m.pp || 10),
-      accuracy: m.accuracy,
-      priority: m.priority || 0,
+      type: pm?.t ?? m.type,
+      category: ((pm?.cat ?? m.category) as 'Physical' | 'Special' | 'Status') || 'Status',
+      basePower: pm?.bp !== undefined ? pm.bp : (m.basePower || 0),
+      pp: pm?.pp !== undefined ? Math.max(1, pm.pp) : Math.max(1, m.pp || 10),
+      accuracy: pm?.acc !== undefined ? pm.acc : m.accuracy,
+      priority: pm?.prio !== undefined ? pm.prio : (m.priority || 0),
       source,
       ...(level !== undefined ? { level } : {}),
       shortDesc: getMoveDescZh(m.id, m.shortDesc || ''),
     };
   };
 
-  // 1. Level-up learnset (keep earliest level per move)
+  // 1. Level-up learnset (keep earliest level per move, honoring Patch Mode learnset overrides)
   const levelMap = new Map<string, number>();
-  for (const [lvl, mvId] of getEffectiveLevelUpLearnset(key)) {
+  for (const [lvl, mvId] of getEffectiveLevelUpLearnset(key, patchMode)) {
     const prev = levelMap.get(mvId);
     if (prev === undefined || lvl < prev) {
       levelMap.set(mvId, lvl);
@@ -880,7 +886,7 @@ export function getDexSpeciesMoves(speciesId: string): DexSpeciesMoveEntry[] {
   levelEntries.sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || b.basePower - a.basePower);
   entries.push(...levelEntries);
 
-  // 2. TM / Egg / Tutor from authentic @pkmn/sim learnset DB
+  // 2. TM / Egg / Tutor from authentic @pkmn/sim learnset DB + Patch Mode TM & Champions balance additions
   const rawLearnset = getLearnsetForSpeciesRaw(key);
   const tmEntries: DexSpeciesMoveEntry[] = [];
   const eggEntries: DexSpeciesMoveEntry[] = [];
@@ -900,6 +906,29 @@ export function getDexSpeciesMoves(speciesId: string): DexSpeciesMoveEntry[] {
     else tutorEntries.push(e);
   }
 
+  for (const extraMv of getBalanceLearnsetAdditions(key)) {
+    const cleanExtra = extraMv.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (seen.has(cleanExtra)) continue;
+    const e = toEntry(cleanExtra, 'tutor');
+    if (e) {
+      seen.add(e.id);
+      tutorEntries.push(e);
+    }
+  }
+
+  if (patchMode) {
+    const patchEntry = getPatchModeSpecies(key, true);
+    for (const patchTm of patchEntry?.tm ?? []) {
+      const cleanTm = patchTm.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (seen.has(cleanTm)) continue;
+      const e = toEntry(cleanTm, 'tm');
+      if (e) {
+        seen.add(e.id);
+        tmEntries.push(e);
+      }
+    }
+  }
+
   const byPower = (a: DexSpeciesMoveEntry, b: DexSpeciesMoveEntry) =>
     b.basePower - a.basePower || a.name.localeCompare(b.name);
   tmEntries.sort(byPower);
@@ -907,7 +936,7 @@ export function getDexSpeciesMoves(speciesId: string): DexSpeciesMoveEntry[] {
   tutorEntries.sort(byPower);
 
   entries.push(...tmEntries, ...eggEntries, ...tutorEntries);
-  DEX_SPECIES_MOVES_CACHE.set(key, entries);
+  DEX_SPECIES_MOVES_CACHE.set(cacheKey, entries);
   return entries;
 }
 

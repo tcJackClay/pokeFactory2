@@ -5,6 +5,7 @@ import {
   getEffectiveSpeciesAbilities,
   getEffectiveSpeciesBaseStats,
   getEffectiveSpeciesTypes,
+  getPatchModeMove,
   getPatchModeSpecies,
 } from './balancePatch.js';
 import { getEffectiveSpeciesBst } from './dexLookup.js';
@@ -444,14 +445,15 @@ export function createShedinjaClone(sourceNincada: RogueMonInstance): RogueMonIn
   };
 }
 
-export function getMoveLearnPreview(moveId: string): MoveLearnPreview | null {
-  const slot = makeMoveSlot(moveId);
+export function getMoveLearnPreview(moveId: string, patchMode = false): MoveLearnPreview | null {
+  const slot = makeMoveSlot(moveId, patchMode);
   if (!slot) return null;
   const dexMv = Dex.moves.get(slot.id);
+  const pm = patchMode ? getPatchModeMove(slot.id, true) : undefined;
   return {
     ...slot,
     shortDesc: getMoveDescZh(slot.id, dexMv.exists ? dexMv.shortDesc : ''),
-    priority: dexMv.exists ? dexMv.priority : 0,
+    priority: typeof pm?.prio === 'number' ? pm.prio : dexMv.exists ? dexMv.priority : 0,
   };
 }
 
@@ -460,9 +462,10 @@ function enqueueOrAutoLearnMove(
   moveId: string,
   autoLearned: string[],
   queued: string[],
-  prioritize = false
+  prioritize = false,
+  patchMode = false
 ) {
-  const slot = makeMoveSlot(moveId);
+  const slot = makeMoveSlot(moveId, patchMode);
   if (!slot) return;
   if (mon.moves.some((m) => m.id === slot.id)) return;
 
@@ -538,8 +541,10 @@ export function applyExpGain(
   const softCap = Math.min(hardCap, Math.max(5, Math.floor(options?.softLevelCap ?? hardCap)));
   const allowOverLevel = Boolean(options?.overLevel);
 
+  const patchMode = Boolean(options?.patchMode);
+
   if (mon.currentHp <= 0 || mon.level >= 100) {
-    const existing = getMonPendingEvoIds(mon);
+    const existing = getMonPendingEvoIds(mon, patchMode);
     return {
       expGained: 0,
       leveledUp: false,
@@ -566,7 +571,7 @@ export function applyExpGain(
     maxTargetLevel = softCap;
   } else if (mon.level < hardCap) {
     // Reached current soft cap (rogue_controller.c:849-858): pause EXP until post-battle soft cap rises.
-    const existing = refreshPendingEvolutions(mon);
+    const existing = refreshPendingEvolutions(mon, patchMode);
     return {
       expGained: 0,
       leveledUp: false,
@@ -585,7 +590,7 @@ export function applyExpGain(
     maxTargetLevel = 100;
     overLeveled = true;
   } else {
-    const existing = refreshPendingEvolutions(mon);
+    const existing = refreshPendingEvolutions(mon, patchMode);
     return {
       expGained: 0,
       leveledUp: false,
@@ -597,7 +602,7 @@ export function applyExpGain(
   }
 
   const oldLevel = mon.level;
-  const prevEligibleCount = getMonPendingEvoIds(mon).length;
+  const prevEligibleCount = getMonPendingEvoIds(mon, patchMode).length;
   mon.exp += effectiveAmount;
   let leveledUp = false;
 
@@ -627,10 +632,10 @@ export function applyExpGain(
   const queuedLearnMoves: string[] = [];
 
   if (leveledUp) {
-    const learnset = getEffectiveLevelUpLearnset(mon.speciesId, options?.patchMode);
+    const learnset = getEffectiveLevelUpLearnset(mon.speciesId, patchMode);
     for (const [reqLvl, moveId] of learnset) {
       if (reqLvl > oldLevel && reqLvl <= mon.level) {
-        enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves);
+        enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves, false, patchMode);
       }
     }
   }
@@ -698,7 +703,7 @@ export function applyRareCandyLevelUp(
   const learnset = getEffectiveLevelUpLearnset(mon.speciesId, patchMode);
   for (const [reqLvl, moveId] of learnset) {
     if (reqLvl > oldLevel && reqLvl <= mon.level) {
-      enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves);
+      enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves, false, patchMode);
     }
   }
 
@@ -966,7 +971,7 @@ export function evolveRogueMon(
   const autoDummy: string[] = [];
   const queueDummy: string[] = [];
   for (const cand of evoCandidateMoves.slice(0, 2)) {
-    enqueueOrAutoLearnMove(mon, cand.slot.id, autoDummy, queueDummy, true);
+    enqueueOrAutoLearnMove(mon, cand.slot.id, autoDummy, queueDummy, true, patchMode);
   }
 
   refreshPendingEvolutions(mon, patchMode);
@@ -982,7 +987,8 @@ export function isReachableLevelEvolution(
   targetSpeciesId: string,
   level: number,
   mon?: RogueMonInstance,
-  maxSteps = 2
+  maxSteps = 2,
+  patchMode = false
 ): boolean {
   const cleanFrom = fromSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
   const cleanTarget = targetSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -992,7 +998,7 @@ export function isReachableLevelEvolution(
   while (queue.length > 0) {
     const cur = queue.shift()!;
     if (cur.depth >= maxSteps) continue;
-    const nexts = getEligibleEvolutionIds(cur.id, level, cur.depth === 0 ? mon : undefined);
+    const nexts = getEligibleEvolutionIds(cur.id, level, cur.depth === 0 ? mon : undefined, patchMode);
     for (const nextId of nexts) {
       if (nextId === cleanTarget) return true;
       if (!visited.has(nextId)) {
@@ -1043,7 +1049,10 @@ const DEX_EVO_TREE_CACHE = new Map<string, DexEvolutionEdge[]>();
  * Builds the complete family evolution tree for any species (walking back to its root prevo,
  * then traversing all forward branches) with exact Emerald Rogue evolution conditions.
  */
-export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[] {
+export function getDexSpeciesEvolutionTree(
+  speciesId: string,
+  patchMode = false
+): DexEvolutionEdge[] {
   const inputSp = Dex.species.get(speciesId);
   if (!inputSp.exists) return [];
 
@@ -1060,7 +1069,8 @@ export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[
     root = pre;
   }
 
-  const cached = DEX_EVO_TREE_CACHE.get(root.id);
+  const cacheKey = `${root.id}:${patchMode ? 1 : 0}`;
+  const cached = DEX_EVO_TREE_CACHE.get(cacheKey);
   if (cached) return cached;
 
   const edges: DexEvolutionEdge[] = [];
@@ -1071,12 +1081,25 @@ export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[
     const curId = queue.shift()!;
     const curSp = Dex.species.get(curId);
     if (!curSp.exists) continue;
+    const patchEvos = patchMode ? getPatchModeSpecies(curSp.id, true)?.ev : undefined;
     const rawEvos = getRawEvolutionNames(curSp);
-    for (const evoName of rawEvos) {
+    const seenTargets = new Set<string>();
+    const evoCandidates: string[] = [...rawEvos];
+    if (patchEvos) {
+      for (const pe of patchEvos) {
+        if (!evoCandidates.some((n) => Dex.species.get(n).id === pe.to)) {
+          evoCandidates.push(pe.to);
+        }
+      }
+    }
+
+    for (const evoName of evoCandidates) {
       const target = Dex.species.get(evoName);
       if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
-      if (!isSimBattleSpecies(target.id)) continue;
+      if (!isSimBattleSpecies(target.id) || seenTargets.has(target.id)) continue;
+      seenTargets.add(target.id);
 
+      const patchHit = patchEvos?.find((e) => e.to === target.id);
       if (target.id === 'shedinja') {
         edges.push({
           fromId: curSp.id,
@@ -1085,6 +1108,44 @@ export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[
           reqLevel: 20,
           noteZh: 'Lv.20 进化且队伍有空位附赠',
         });
+      } else if (patchHit) {
+        if (patchHit.item) {
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'item',
+            itemId: normalizePatchEvoItemId(patchHit.item),
+          });
+        } else if (typeof patchHit.lvl === 'number' && patchHit.lvl > 0) {
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'level',
+            reqLevel: patchHit.lvl,
+          });
+        } else if (patchHit.move) {
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'move',
+            reqLevel: 38,
+            reqMoveId: patchHit.move.toLowerCase().replace(/[^a-z0-9]/g, ''),
+            earlyMoveLevel: 15,
+          });
+        } else if (patchHit.friend) {
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'level',
+            reqLevel: 20,
+            noteZh:
+              patchHit.friend === 'day'
+                ? 'Lv.20 · 白天'
+                : patchHit.friend === 'night'
+                  ? 'Lv.20 · 夜晚'
+                  : 'Lv.20 · 亲密',
+          });
+        }
       } else {
         const reqItem = getRequiredEvoItemId(target);
         if (reqItem) {
@@ -1136,7 +1197,7 @@ export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[
           });
         } else if (target.evoType === 'levelMove' && target.evoMove) {
           const reqMoveId = target.evoMove.toLowerCase().replace(/[^a-z0-9]/g, '');
-          const fallbackLvl = getEffectiveEvoLevel(curSp, target);
+          const fallbackLvl = getEffectiveEvoLevel(curSp, target, undefined, patchMode);
           const earlyLvl =
             typeof target.evoLevel === 'number' && target.evoLevel > 0 ? target.evoLevel : 20;
           edges.push({
@@ -1148,7 +1209,7 @@ export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[
             earlyMoveLevel: earlyLvl,
           });
         } else {
-          const reqLevel = getEffectiveEvoLevel(curSp, target);
+          const reqLevel = getEffectiveEvoLevel(curSp, target, undefined, patchMode);
           if (reqLevel < 999) {
             edges.push({
               fromId: curSp.id,
@@ -1167,11 +1228,15 @@ export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[
     }
   }
 
-  DEX_EVO_TREE_CACHE.set(root.id, edges);
+  DEX_EVO_TREE_CACHE.set(cacheKey, edges);
   return edges;
 }
 
-export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: string): boolean {
+export function changeRogueMonForm(
+  mon: RogueMonInstance,
+  targetSpeciesId: string,
+  patchMode = false
+): boolean {
   if (mon.currentHp <= 0) return false;
   const wantPowerConstruct = targetSpeciesId.endsWith(':pc');
   const rawTargetId = wantPowerConstruct ? targetSpeciesId.slice(0, -3) : targetSpeciesId;
@@ -1179,39 +1244,40 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
   if (!target.exists || !isSimBattleSpecies(target.id)) return false;
 
   const prevSpecies = Dex.species.get(mon.speciesId);
-  const prevAbilityCount = prevSpecies.exists
-    ? new Set(
-        (['0', '1', 'H'] as const)
-          .map((k) => prevSpecies.abilities[k])
-          .filter(Boolean)
-      ).size
+  const prevAbilities = prevSpecies.exists ? getEffectiveSpeciesAbilities(prevSpecies.id, patchMode) : null;
+  const prevAbilityCount = prevAbilities
+    ? new Set((['0', '1', 'H'] as const).map((k) => prevAbilities[k]).filter(Boolean)).size
     : 0;
   let savedSlot: '0' | '1' | 'H' | undefined = mon.abilitySlot;
-  if (prevSpecies.exists && (prevAbilityCount > 1 || !savedSlot)) {
+  if (prevAbilities && (prevAbilityCount > 1 || !savedSlot)) {
     const matched = (['0', '1', 'H'] as const).find(
-      (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
+      (k) => prevAbilities[k] && prevAbilities[k] === mon.ability
     );
     if (matched) savedSlot = matched;
   }
 
+  const targetBaseStats = getEffectiveSpeciesBaseStats(target.id, patchMode);
+  const targetTypes = getEffectiveSpeciesTypes(target.id, patchMode);
+  const targetAbilities = getEffectiveSpeciesAbilities(target.id, patchMode);
+
   const oldMaxHp = mon.maxHp;
-  const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+  const newMaxHp = calcMaxHp(targetBaseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
   mon.speciesId = target.id;
   mon.dexNum = target.num;
   mon.name = target.name;
-  mon.types = [...target.types];
+  mon.types = [...targetTypes];
   if (mon.uniqueMeta?.exoticAbility) {
     mon.ability = mon.uniqueMeta.exoticAbility;
   } else if (target.id === 'zygarde' || target.id === 'zygarde10') {
-    mon.ability = wantPowerConstruct ? 'Power Construct' : (target.abilities[0] || 'Aura Break');
+    mon.ability = wantPowerConstruct ? 'Power Construct' : (targetAbilities[0] || 'Aura Break');
     mon.abilitySlot = wantPowerConstruct ? undefined : '0';
   } else {
     if (savedSlot) mon.abilitySlot = savedSlot;
     mon.ability =
-      (savedSlot && target.abilities[savedSlot]) || target.abilities[0] || mon.ability;
+      (savedSlot && targetAbilities[savedSlot]) || targetAbilities[0] || mon.ability;
   }
   mon.maxHp = newMaxHp;
-  mon.bst = getEffectiveSpeciesBst(mon.speciesId, mon.item, mon.ability);
+  mon.bst = getEffectiveSpeciesBst(mon.speciesId, mon.item, mon.ability, patchMode);
   if (mon.currentHp > 0) {
     const ratio = oldMaxHp > 0 ? mon.currentHp / oldMaxHp : 1;
     mon.currentHp = Math.max(1, Math.min(newMaxHp, Math.round(newMaxHp * ratio)));
@@ -1261,7 +1327,7 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
     const sigMove = grp.moveByForm[target.id];
     const existingSigIdx = mon.moves.findIndex((m) => allSigMoves.has(m.id));
     if (sigMove) {
-      const slot = makeMoveSlot(sigMove);
+      const slot = makeMoveSlot(sigMove, patchMode);
       if (slot && !mon.moves.some((m) => m.id === sigMove)) {
         if (existingSigIdx >= 0) {
           mon.moves[existingSigIdx] = slot;

@@ -20,6 +20,7 @@ import {
   getTrainerLookById,
   getCharmCurseMeta,
   getGimmickRequirementForHeldItem,
+  getHeldItemMeta,
   getHeldItemZh,
   getMaxPartySize,
   getProgressSyncTargetLevel,
@@ -33,6 +34,7 @@ import {
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
+  isPermanentRareHeldItem,
   isTownDistrictUnlocked,
   resolveEquippedTrainerSprite,
   resolveGenerationByVariantKey,
@@ -83,34 +85,43 @@ import {
   Trophy,
   Volume2,
 } from 'lucide-react';
+import { AdventureDepartureGate } from '../components/AdventureDepartureGate';
 import { AdventurePathMap } from '../components/AdventurePathMap';
 import { getShortWeatherZh, useLiveBattleField } from '../utils/battleField';
 import { uiPrefs } from '../utils/uiPrefs';
 import { EmbarkRevealOverlay } from '../components/EmbarkRevealOverlay';
 import { AdventureRecovery, AdventureRecoveryPanel, lazyAdventure as lazy } from '../components/AdventureRecovery';
 import type { BattleFinishPayload } from '../components/BattleArena';
-import { GimmickIcon } from '../components/BattleIcons';
-import { resolveBattleBiome } from '../components/battleStageThemes';
+import { GimmickIcon, PatchModeIcon } from '../components/BattleIcons';
+import { resolveBattleBiome, triggerHaptic } from '../components/battleStageThemes';
+import {
+  TacticalActionConsole,
+  TacticalInfoCard,
+  TacticalSceneShell,
+  TacticalStageFrame,
+} from '../components/TacticalSceneShell';
+import { DarkDealGraveyardStageArt, ShrineAltarStageArt } from '../components/SpecialRoomStageArt';
 import { ItemSprite } from '../components/ItemSprite';
 import { RunCharmsCursesTrigger } from '../components/RunCharmsCursesTrigger';
 import { RunHudHeader } from '../components/RunHudHeader';
+import { RunSettlementView } from '../components/RunSettlementView';
 import { ReststopShopView, type ShopBuyOptions } from '../components/ReststopShopView';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
 import { PartyMonCard } from '../components/PartyMonCard';
 import type { PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { PrepTriggerButton } from '../components/PrepTriggerButton';
-import type { PartyReadyEvoEntry } from '../utils/partyEvolution';
+import { getPartyReadyEvoEntries } from '../utils/partyEvolution';
 import { FramedTrainerAvatar } from '../components/FramedTrainerAvatar';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { TypeBadge } from '../components/TypeBadge';
 import { UniqueBadge, UniqueIcon } from '../components/UniqueBadge';
-import { NoticeBar, WfBanner, WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
 import { getCachedAiConfig, refreshAiConfig } from '../utils/aiConfigClient';
-import { resolveMapNodeBattleRole } from '@rogue/battle-adapter/battle';
+import { createRogueMon, resolveMapNodeBattleRole } from '@rogue/battle-adapter/battle';
 import { apiFetch, checkpointFetch } from '../utils/basePath';
 import { actions, type RecoveredCheckpoint } from '../utils/actionClient';
 import { progressUi } from '../data/uiStrings';
@@ -135,12 +146,6 @@ const HideoutRaidView = lazy(() =>
 );
 const HoneyTreeView = lazy(() =>
   import('../components/HoneyTreeView').then((m) => ({ default: m.HoneyTreeView }))
-);
-const InitialStarterModal = lazy(() =>
-  import('../components/InitialStarterModal').then((m) => ({ default: m.InitialStarterModal }))
-);
-const PartnerCultivationSheet = lazy(() =>
-  import('../components/PartnerCultivationSheet').then((m) => ({ default: m.PartnerCultivationSheet }))
 );
 const PartyPrepDrawer = lazy(() =>
   import('../components/PartyPrepDrawer').then((m) => ({ default: m.PartyPrepDrawer }))
@@ -173,12 +178,6 @@ function formatSubTypeZh(subType?: string): string {
   if (eliteMatch) return `四天王 ${eliteMatch[1]}`;
   return subType;
 }
-
-const DIFFICULTIES: Array<{ id: DifficultyPreset; label: string }> = [
-  { id: 'EASY', label: '简单' },
-  { id: 'AVERAGE', label: '普通' },
-  { id: 'BRUTAL', label: '残酷' },
-];
 
 interface AdventureMapPageProps {
   profile: PlayerProfile | null;
@@ -236,28 +235,19 @@ function AdventureScreen({
   }
   const [selectableNodeIds, setSelectableNodeIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
-  const [genModalOpen, setGenModalOpen] = useState(false);
-  const [rulesFocusTip, setRulesFocusTip] = useState<string | null>(null);
-  const [cultivatingMon, setCultivatingMon] = useState<{ uid: string; tab?: CultivationTab } | null>(null);
 
-  // Departure Gate local picker state
+  // Departure Gate selection & launch state
   const [starterId, setStarterId] = useState('');
   const [starterUid, setStarterUid] = useState<string>('');
   const [daycarePartnerId, setDaycarePartnerId] = useState<string>('');
   const [daycarePartnerUid, setDaycarePartnerUid] = useState<string>('');
-  const [pickerTargetSlot, setPickerTargetSlot] = useState<'starter' | 'partner'>('starter');
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const [starterQuery, setStarterQuery] = useState('');
-  const [starterType, setStarterType] = useState('ALL');
-  const [confirmContractEmbark, setConfirmContractEmbark] = useState(false);
-  const [starterPickerOpen, setStarterPickerOpen] = useState(false);
-  const [safariZoneTab, setSafariZoneTab] = useState<'regular' | 'legends'>('regular');
   const [firstAdoptOpen, setFirstAdoptOpen] = useState(false);
   const [embarkStep, setEmbarkStep] = useState<'pick_random' | null>(null);
   const [reststopRandomanOpen, setReststopRandomanOpen] = useState(false);
   const [reststopRandomanBusy, setReststopRandomanBusy] = useState(false);
   const [reststopRivalBattle, setReststopRivalBattle] = useState(false);
+  const [reststopRivalRetryCount, setReststopRivalRetryCount] = useState(0);
   const [encounterConfirmed, setEncounterConfirmed] = useState(false);
   const [battleSimWager, setBattleSimWager] = useState<'money' | 'held_item' | 'iv_boost'>('held_item');
   const [battleSimTargetMonUid, setBattleSimTargetMonUid] = useState<string>('');
@@ -271,6 +261,9 @@ function AdventureScreen({
   const [gameshowSubmitting, setGameshowSubmitting] = useState(false);
   const [gameshowSelectedOptId, setGameshowSelectedOptId] = useState<string | null>(null);
   const [darkDealSelectedId, setDarkDealSelectedId] = useState<string | null>(null);
+  const [darkDealStriking, setDarkDealStriking] = useState(false);
+  const darkDealStrikeTimerRef = useRef<number | null>(null);
+  const [confirmBypass, setConfirmBypass] = useState(false);
   const [busyNodeAction, setBusyNodeAction] = useState(false);
   const [fallenNotice, setFallenNotice] = useState<FallenMonRecord[]>([]);
 
@@ -292,12 +285,37 @@ function AdventureScreen({
     return () => window.clearTimeout(timer);
   }, [battleSimToast]);
 
+  // Auto-reset WILD_DEN / LEGENDARY bypass confirmation after 4s
+  useEffect(() => {
+    if (!confirmBypass) return;
+    const timer = window.setTimeout(() => setConfirmBypass(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmBypass]);
+
+  // Cleanup Dark Deal thunderstrike timer on unmount
+  useEffect(() => {
+    return () => {
+      if (darkDealStrikeTimerRef.current !== null) {
+        window.clearTimeout(darkDealStrikeTimerRef.current);
+        darkDealStrikeTimerRef.current = null;
+      }
+    };
+  }, []);
+
   // Reset cry notice on node switch & default Battle Sim IV target to first living non-6V teammate
   useEffect(() => {
     battleAudio.stopCry();
     setCryPlayNotice(null);
     setCryPlaying(false);
     setReststopRivalBattle(false);
+    setReststopRivalRetryCount(0);
+    setConfirmBypass(false);
+    setDarkDealSelectedId(null);
+    setDarkDealStriking(false);
+    if (darkDealStrikeTimerRef.current !== null) {
+      window.clearTimeout(darkDealStrikeTimerRef.current);
+      darkDealStrikeTimerRef.current = null;
+    }
     if (run && activeNodeData?.node.roomType === 'BATTLE_SIM') {
       const locked = run.battleSimStateByNode?.[activeNodeData.node.id];
       if (locked?.lockedWager) {
@@ -416,24 +434,9 @@ function AdventureScreen({
   const isBossPrepActive = Boolean(
     activeNodeData?.encounter && activeNodeData.node.roomType === 'BOSS' && !encounterConfirmed
   );
-  const [readyEvoFn, setReadyEvoFn] = useState<
-    ((r: RunState, includeSuppressed?: boolean) => PartyReadyEvoEntry[]) | null
-  >(null);
-  useEffect(() => {
-    if (!run || readyEvoFn) return;
-    let cancelled = false;
-    import('../utils/partyEvolution')
-      .then((mod) => {
-        if (!cancelled) setReadyEvoFn(() => mod.getPartyReadyEvoEntries);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [run, readyEvoFn]);
   const readyEvoEntries = useMemo(
-    () => (run && readyEvoFn ? readyEvoFn(run, false) : []),
-    [run, readyEvoFn]
+    () => (run ? getPartyReadyEvoEntries(run, false) : []),
+    [run]
   );
   const readyEvoUids = useMemo(() => readyEvoEntries.map((e) => e.mon.uid), [readyEvoEntries]);
   const todoMonUids = useMemo(() => {
@@ -698,7 +701,7 @@ function AdventureScreen({
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
     const pcMons = profile?.safariMons ?? [];
-    const hubPatchMode = Boolean(profile?.patchMode);
+    const hubPatchMode = Boolean(profile?.patchMode ?? launchConfig.patchMode);
 
     const resolveEffectiveTypes = (id: string, fallback?: readonly string[]) => {
       if (hubPatchMode) {
@@ -773,6 +776,7 @@ function AdventureScreen({
     profile?.safariMons,
     profile?.shinySafariSpeciesIds,
     profile?.patchMode,
+    launchConfig.patchMode,
   ]);
 
   useEffect(() => {
@@ -882,28 +886,6 @@ function AdventureScreen({
     }
   };
 
-  const starterTypes = useMemo(() => {
-    const set = new Set<string>();
-    for (const sp of starterPool) {
-      for (const t of sp.types) set.add(t);
-    }
-    return Array.from(set);
-  }, [starterPool]);
-
-  const filteredStarters = useMemo(() => {
-    const kw = starterQuery.trim().toLowerCase();
-    return starterPool.filter((sp) => {
-      if (starterType !== 'ALL' && !sp.types.includes(starterType)) return false;
-      if (!kw) return true;
-      return (
-        sp.zhName.toLowerCase().includes(kw) ||
-        sp.id.includes(kw) ||
-        (sp.dexNum > 0 && String(sp.dexNum) === kw) ||
-        sp.types.some((t) => t.toLowerCase().includes(kw) || getTypeZh(t).includes(kw))
-      );
-    });
-  }, [starterPool, starterQuery, starterType]);
-
   const executeStartRun = async (randomOpt?: {
     choice: StarterBlindBoxOption;
     unchosenIds: string[];
@@ -960,6 +942,7 @@ function AdventureScreen({
           evGain: launchConfig.evGain ?? true,
           releaseOnFaint: launchConfig.releaseOnFaint,
           bagWipe: Boolean(launchConfig.bagWipe),
+          rainbowMode: Boolean(launchConfig.rainbowMode),
         },
         campaignId: launchConfig.campaignId,
         activeCharms: [],
@@ -1480,8 +1463,13 @@ function AdventureScreen({
     }
 
     if (opt.grantSpeciesId && nextParty.length < maxParty) {
-      const { createRogueMon } = await import('@rogue/battle-adapter/battle');
-      nextParty.push(createRogueMon({ speciesId: opt.grantSpeciesId, level: Math.max(8, run.levelCap - 3) }));
+      nextParty.push(
+        createRogueMon({
+          speciesId: opt.grantSpeciesId,
+          level: Math.max(8, run.levelCap - 3),
+          patchMode: Boolean(run.patchMode),
+        })
+      );
     } else if (opt.grantBall) {
       nextBag.balls[opt.grantBall.id] = (nextBag.balls[opt.grantBall.id] ?? 0) + opt.grantBall.count;
     }
@@ -1813,7 +1801,7 @@ function AdventureScreen({
                       <ItemSprite itemKey={enc.trainerPokeballSlug} alt="球" className="h-5 w-5 shrink-0" />
                     )}
                     {enc.weatherLabelZh && (
-                      <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                      <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">
                         {enc.weatherLabelZh}
                       </span>
                     )}
@@ -1826,7 +1814,7 @@ function AdventureScreen({
                 </div>
                 <div className="mt-1 flex items-baseline justify-between gap-2">
                   <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{foyerBossTitle}</h2>
-                  <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
+                  <span className="font-pixel-num shrink-0 text-xs font-black text-[#c2410c] dark:text-[#fdba74]">
                     {enc.enemyTeam.length} 只
                   </span>
                 </div>
@@ -1889,7 +1877,7 @@ function AdventureScreen({
                 <TrendingUp className="h-4 w-4 shrink-0" />
                 <span className="text-center">
                   {laggingBossCount > 0
-                    ? `同步至 Lv.${run.levelCap}（${laggingBossCount}只）`
+                    ? `同步 Lv.${run.levelCap} (${laggingBossCount})`
                     : `已满 Lv.${run.levelCap}`}
                 </span>
               </button>
@@ -2039,7 +2027,7 @@ function AdventureScreen({
                   <span className="wf-keep-white rounded-full bg-[#ff9421] px-2 py-0.5 text-[10px] font-black text-white">
                     公平 3v3 租借战
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#e11d48]">禁背包道具 · 真赌注</span>
+                  <span className="text-[10.5px] font-bold text-[#be123c] dark:text-[#fda4af]">禁背包道具 · 真赌注</span>
                 </div>
                 <h2 className="mt-1 truncate text-base font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
               </div>
@@ -2211,7 +2199,7 @@ function AdventureScreen({
           {(() => {
             const simLocked = Boolean(run.battleSimStateByNode?.[activeNodeData.node.id]?.lockedWager);
             return (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid shrink-0 grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={busyNodeAction || simLocked}
@@ -2243,120 +2231,213 @@ function AdventureScreen({
       );
     }
 
-    // 1c. WILD_DEN / LEGENDARY Encounter Preview Card
-    if ((rType === 'WILD_DEN' || rType === 'LEGENDARY') && !encounterConfirmed) {
+    // 1c. WILD_DEN Encounter Preview Stage (TacticalSceneShell + 2-Step Bypass Confirmation; LEGENDARY enters BattleArena directly with fullscreen intro cinematic)
+    if (rType === 'WILD_DEN' && !encounterConfirmed) {
       const leadEnemy = enc.enemyTeam[0];
       const leadDex = leadEnemy ? getDexSpeciesById(leadEnemy.speciesId) : undefined;
-      const isLegend = rType === 'LEGENDARY';
+      const stageBiome = resolveBattleBiome(rType, 'WILD', leadDex?.types?.[0], run.stage, run.seed);
       return renderWithPrepHost(
-        <div key="view-legend-foyer" className="relative flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
-          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
-            <div
-              className={`wf-panel relative p-4 text-center ${
-                isLegend ? '!border-[#f59e0b]' : '!border-[color:var(--skin-accent)]'
-              }`}
+        <TacticalSceneShell
+          key="view-wild-den-foyer"
+          stage={
+            <TacticalStageFrame
+              bgImage={stageBiome.bgImage}
+              bgAlt={stageBiome.labelZh}
+              biomeId={stageBiome.id}
+              bgFilter={stageBiome.bgFilter}
+              atmosphereGradient={stageBiome.atmosphereGradient}
+              horizonGlow={stageBiome.horizonGlow}
+              stageClassName="h-[clamp(204px,31dvh,248px)]"
             >
-              <div className="absolute right-3 top-3">
-                <RunCharmsCursesTrigger
-                  activeCharms={run.activeCharms}
-                  activeCurses={run.activeCurses}
-                  variant="bar"
-                />
-              </div>
-              <span
-                className={`wf-keep-white rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
-                  isLegend ? 'bg-[#f59e0b]' : 'bg-[color:var(--skin-accent)]'
-                }`}
-              >
-                {isLegend ? '传说遭遇' : '野生巢穴'}
-              </span>
-              {leadEnemy && (
-                <div className="mt-2 flex flex-col items-center">
-                  <PokemonSprite
-                    speciesId={leadEnemy.speciesId}
-                    dexNum={leadEnemy.dexNum}
-                    shiny={leadEnemy.shiny}
-                    variant="sky-gen9"
-                    className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-lg"
+              <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex h-6 items-center gap-1 rounded-md border border-emerald-300/45 bg-slate-950/75 px-2 text-[10.5px] font-black text-emerald-200 shadow">
+                    野生巢穴
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <RunCharmsCursesTrigger
+                    activeCharms={run.activeCharms}
+                    activeCurses={run.activeCurses}
+                    variant="overlay"
                   />
-                  <h2 className="mt-1 inline-flex flex-wrap items-center justify-center gap-1 text-lg font-black text-[var(--wf-ink)]">
-                    {leadEnemy.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
-                    {leadEnemy.uniqueMeta && <UniqueBadge rarity={leadEnemy.uniqueMeta.rarity} iconOnly />}
-                    <span>{getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)}</span>
-                    <span className="font-pixel-num ml-1 text-sm text-[#e0760c]">Lv.{leadEnemy.level}</span>
-                  </h2>
-                  <div className="mt-1.5 flex flex-wrap justify-center gap-1">
-                    {(leadDex?.types ?? []).map((t) => (
-                      <TypeBadge key={t} type={t} size="xs" />
-                    ))}
-                  </div>
+                  <PrepTriggerButton
+                    variant="overlay"
+                    badgeCount={prepBadgeCount}
+                    onClick={() => openPrep()}
+                  />
+                </div>
+              </div>
+
+              {leadEnemy && (
+                <div className="relative z-10 flex flex-1 flex-col items-center justify-center pb-2">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute h-28 w-28 rounded-full blur-xl"
+                    style={{
+                      background: 'radial-gradient(circle, rgba(56,189,248,0.28) 0%, transparent 72%)',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      setConfirmBypass(false);
+                      battleEntry.request(() => setEncounterConfirmed(true));
+                    }}
+                    className="group relative flex flex-col items-center transition-transform hover:scale-105 active:scale-95 disabled:opacity-60"
+                  >
+                    <PokemonSprite
+                      speciesId={leadEnemy.speciesId}
+                      dexNum={leadEnemy.dexNum}
+                      shiny={leadEnemy.shiny}
+                      variant="sky-gen9"
+                      className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.68)]"
+                    />
+                    <span className="font-pixel-num -mt-1 flex items-center gap-1 rounded-full border border-cyan-300/55 bg-[#0d121d]/85 px-3 py-1 text-[11px] font-extrabold text-cyan-100 shadow-lg">
+                      {leadEnemy.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                      {leadEnemy.uniqueMeta && (
+                        <UniqueBadge rarity={leadEnemy.uniqueMeta.rarity} iconOnly compact />
+                      )}
+                      <span>
+                        {getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)} Lv.{leadEnemy.level}
+                      </span>
+                    </span>
+                  </button>
                 </div>
               )}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {run.healingFlaskEnabled && (
-                <button
-                  type="button"
-                  disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
-                  onClick={handleUseFlaskGlobal}
-                  className="wf-btn wf-btn-cyan h-10 flex-1 gap-1.5 text-xs"
-                >
-                  <Droplets className="h-4 w-4" />
-                  <span>水壶 {flaskCharges}/{flaskMax}</span>
-                </button>
-              )}
-              <PrepTriggerButton
-                variant="bar"
-                badgeCount={prepBadgeCount}
-                onClick={() => openPrep()}
-                className="h-10 flex-1 text-xs"
-              />
-            </div>
-            {launchError && (
-              <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
-                {launchError}
-              </NoticeBar>
-            )}
-            {syncNotice && (
-              <NoticeBar
-                tone="success"
-                variant="inline"
-                action={renderSyncNoticeAction()}
-                onDismiss={() => setSyncNotice(null)}
-              >
-                {syncNotice.text}
-              </NoticeBar>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={busyNodeAction}
-              onClick={() =>
-                submitNodeCompletion({
-                  nodeId: activeNodeData.node.id,
-                  outcome: 'EVENT_DONE',
-                  party: run.party,
-                  bag: run.bag,
-                  moneyDelta: 0,
-                })
+            </TacticalStageFrame>
+          }
+          infoPanel={
+            <TacticalInfoCard
+              header={
+                <div className="flex items-center justify-between gap-2 bg-[var(--ui-surface-inset)] px-3 py-2 text-[11px] font-bold">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-xs font-black text-[var(--ui-text)]">
+                      {leadEnemy ? getSpeciesZh(leadEnemy.speciesId, leadEnemy.name) : '野生宝可梦'}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {(leadDex?.types ?? []).map((t) => (
+                        <TypeBadge key={t} type={t} size="xs" />
+                      ))}
+                    </div>
+                  </div>
+                  {run.healingFlaskEnabled && (
+                    <button
+                      type="button"
+                      disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
+                      onClick={handleUseFlaskGlobal}
+                      className="wf-btn wf-btn-cyan h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10.5px]"
+                    >
+                      <Droplets className="h-3.5 w-3.5" />
+                      <span>水壶 {flaskCharges}/{flaskMax}</span>
+                    </button>
+                  )}
+                </div>
               }
-              className="wf-btn wf-btn-slate h-11 text-xs disabled:opacity-50"
             >
-              绕行
-            </button>
-            <button
-              type="button"
-              disabled={busyNodeAction}
-              onClick={() => battleEntry.request(() => setEncounterConfirmed(true))}
-              className={`wf-btn h-11 text-xs disabled:opacity-50 ${isLegend ? 'wf-btn-gold' : 'wf-btn-cyan'}`}
-            >
-              发起遭遇
-            </button>
-          </div>
-        </div>
+              {null}
+            </TacticalInfoCard>
+          }
+          console={
+            <TacticalActionConsole>
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="space-y-2">
+                  {launchError && (
+                    <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+                      {launchError}
+                    </NoticeBar>
+                  )}
+                  {syncNotice && (
+                    <NoticeBar
+                      tone="success"
+                      variant="inline"
+                      action={renderSyncNoticeAction()}
+                      onDismiss={() => setSyncNotice(null)}
+                    >
+                      {syncNotice.text}
+                    </NoticeBar>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    {run.party.map((m, idx) => {
+                      const isLead = idx === 0;
+                      const fainted = m.currentHp <= 0;
+                      return (
+                        <PartyMonCard
+                          key={m.uid}
+                          speciesId={m.speciesId}
+                          name={m.name}
+                          dexNum={m.dexNum}
+                          shiny={m.shiny}
+                          level={m.level}
+                          hp={m.currentHp}
+                          maxHp={m.maxHp}
+                          item={m.item}
+                          status={m.status}
+                          highlighted={isLead}
+                          fainted={fainted}
+                          disabled={busyNodeAction}
+                          onClick={() => {
+                            if (isLead) openPrep(m.uid, 'moves');
+                            else if (fainted) openPrep(m.uid, 'heals');
+                            else void handleQuickSetLead(idx);
+                          }}
+                          badge={
+                            isLead ? (
+                              <span className="font-sans font-bold text-emerald-600 dark:text-emerald-400">首发·整备</span>
+                            ) : fainted ? (
+                              <span className="font-sans font-bold text-rose-500 dark:text-rose-400">濒死·复活</span>
+                            ) : (
+                              <span className="font-sans text-[10px] text-[color:var(--skin-accent-strong)]">点换首发</span>
+                            )
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      if (!confirmBypass) {
+                        setConfirmBypass(true);
+                        triggerHaptic(14);
+                        return;
+                      }
+                      setConfirmBypass(false);
+                      submitNodeCompletion({
+                        nodeId: activeNodeData.node.id,
+                        outcome: 'EVENT_DONE',
+                        party: run.party,
+                        bag: run.bag,
+                        moneyDelta: 0,
+                      });
+                    }}
+                    className={`wf-btn h-11 text-xs disabled:opacity-50 ${
+                      confirmBypass ? 'wf-btn-danger' : 'wf-btn-slate'
+                    }`}
+                  >
+                    {confirmBypass ? '确认绕行' : '绕行'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      setConfirmBypass(false);
+                      battleEntry.request(() => setEncounterConfirmed(true));
+                    }}
+                    className="wf-btn wf-btn-cyan h-11 text-xs disabled:opacity-50"
+                  >
+                    发起遭遇
+                  </button>
+                </div>
+              </div>
+            </TacticalActionConsole>
+          }
+        />
       );
     }
 
@@ -2401,7 +2482,7 @@ function AdventureScreen({
         initialBag={isRentalBattleSim ? emptySimBag : run.bag}
         config={{
           kind: enc.kind,
-          enemyName: enc.enemyName,
+          enemyName: enc.battleEnemyName ?? enc.enemyName,
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
           stage: run.stage,
@@ -2476,7 +2557,10 @@ function AdventureScreen({
             caughtSpeciesIds: profile?.safariSpeciesIds,
             overLevel: Boolean(run.configLab?.overLevel),
             evGain: run.configLab?.evGain ?? true,
-            doubles: reststopRival.doubles,
+            doubles:
+              run.battleFormat === 'DOUBLES' &&
+              run.party.filter((m) => m.currentHp > 0).length >= 2 &&
+              reststopRival.enemyTeam.length >= 2,
             releaseFainted: Boolean(run.configLab?.releaseOnFaint),
             maxPartySize: getMaxPartySize(run.activeCurses),
             trainerSprite: reststopRival.trainerSprite,
@@ -2495,7 +2579,7 @@ function AdventureScreen({
             wildCaptureBonusMult: run.wildCaptureBonusMult,
             cardExpMult: run.cardExpMult,
             trainerBountyMult: run.cardBountyMult,
-            battleSeed: `${run.seed}-${activeNodeData.node.id}-${reststopRival.id}`,
+            battleSeed: `${run.seed}-${activeNodeData.node.id}-${reststopRival.id}-a${reststopRivalRetryCount}`,
             expAll: run.configLab?.expAll ?? true,
             patchMode: Boolean(run.patchMode),
           }}
@@ -2522,6 +2606,9 @@ function AdventureScreen({
               setFallenNotice(syncRes.releasedMons);
             }
             setReststopRivalBattle(false);
+            if (result.outcome === 'LOSE') {
+              setReststopRivalRetryCount((n) => n + 1);
+            }
             if (result.outcome === 'WIN') {
               setActiveNodeData((prev) => (prev ? { ...prev, reststopRival: undefined } : prev));
               battleAudio.playHeal();
@@ -2545,6 +2632,7 @@ function AdventureScreen({
       <div key="view-reststop" className="relative flex h-full flex-col overflow-hidden bg-[var(--wf-bg-canvas)]">
         <RunHudHeader
           run={run}
+          compact
           busyNodeAction={busyNodeAction}
           onUseFlask={handleUseFlaskGlobal}
           onOpenPrep={() => profile && openPrep()}
@@ -2561,16 +2649,11 @@ function AdventureScreen({
             run={run}
             activeNodeData={activeNodeData}
             daycareTargetUid={selectedRestMonUid}
-            onSelectDaycareTarget={setDaycareTargetUid}
             busyNodeAction={busyNodeAction}
             launchError={launchError}
             onDismissLaunchError={() => setLaunchError(null)}
             shopToast={shopToast}
             onDismissShopToast={() => setShopToast(null)}
-            readyEvoCount={readyEvoCount}
-            pendingMoveCount={pendingMoveCount}
-            onOpenPrep={openPrep}
-            onOpenEvoModal={() => openPrep(readyEvoUids[0], 'stats')}
             onRunUpdated={updateParty}
             reststopRandomanOpen={reststopRandomanOpen}
             onSetReststopRandomanOpen={setReststopRandomanOpen}
@@ -2753,7 +2836,7 @@ function AdventureScreen({
                         <span>{cryPlaying ? '播放中…' : '播放叫声'}</span>
                       </button>
                       {cryPlayNotice === 'muted' && (
-                        <div className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-[#d97706]">
+                        <div className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-[#b45309] dark:text-[#fbbf24]">
                           <span>已静音</span>
                           <button
                             type="button"
@@ -3012,16 +3095,361 @@ function AdventureScreen({
     const hasSpeciesClauseCurse = Boolean(run.activeCurses?.includes('curse_species_clause'));
     const livingPartyCount = run.party.filter((m) => m.currentHp > 0).length;
 
+    // 3b. SHRINE: Sanctum Atmospheric Stage (gameplay unchanged)
+    if (shrineContract) {
+      const sanctumBiome = resolveBattleBiome('SHRINE');
+      return renderWithPrepHost(
+        <TacticalSceneShell
+          key="view-shrine"
+          stage={
+            <TacticalStageFrame
+              bgImage={sanctumBiome.bgImage}
+              bgAlt={sanctumBiome.labelZh}
+              biomeId={sanctumBiome.id}
+              bgFilter={sanctumBiome.bgFilter}
+              atmosphereGradient={sanctumBiome.atmosphereGradient}
+              horizonGlow={sanctumBiome.horizonGlow}
+            >
+              <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
+                <span className="inline-flex h-6 items-center gap-1 rounded-md border border-purple-300/45 bg-slate-950/75 px-2 text-[10.5px] font-black text-purple-200 shadow">
+                  古老神殿
+                </span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <RunCharmsCursesTrigger
+                    activeCharms={run.activeCharms}
+                    activeCurses={run.activeCurses}
+                    variant="overlay"
+                  />
+                  <PrepTriggerButton
+                    variant="overlay"
+                    badgeCount={prepBadgeCount}
+                    onClick={() => openPrep()}
+                  />
+                </div>
+              </div>
+              <ShrineAltarStageArt
+                variantId={shrineContract.variantId}
+                titleZh={shrineContract.titleZh ?? '圣灰祭坛'}
+              />
+            </TacticalStageFrame>
+          }
+          infoPanel={null}
+          console={
+            <TacticalActionConsole>
+              <div className="flex h-full flex-col justify-between gap-2.5">
+                <div className="flex flex-col gap-2">
+                  {launchError && (
+                    <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+                      {launchError}
+                    </NoticeBar>
+                  )}
+                  <div className="wf-panel flex flex-col gap-2.5 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-sm font-black text-[color:var(--skin-accent-strong)]">
+                        <Sparkles className="h-4 w-4 shrink-0" />
+                        {shrineContract.grantCharmNameZh}
+                      </span>
+                      <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
+                        ↔ {shrineContract.costCurseNameZh}
+                      </span>
+                    </div>
+                    {(shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {shrineContract.ivBonusAll && (
+                          <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
+                            存活全队 6 项个体 +{shrineContract.ivBonusAll}
+                          </span>
+                        )}
+                        {shrineContract.healsParty && (
+                          <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
+                            存活全队满血满PP{run.healingFlaskEnabled ? ' + 补满水壶' : ''}
+                          </span>
+                        )}
+                        {shrineContract.bonusItemsZh && (
+                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
+                            附赠：{shrineContract.bonusItemsZh}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-1 text-[11px]">
+                      <div className="font-bold text-[var(--wf-ink)]">
+                        {shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh
+                          ? (getCharmCurseMeta(shrineContract.grantCharmId)?.descZh ?? shrineContract.grantCharmDescZh)
+                          : shrineContract.grantCharmDescZh}
+                      </div>
+                      <div className="font-bold text-[#e11d48] dark:text-[#fda4af]">代价：{shrineContract.costCurseDescZh}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyNodeAction}
+                      onClick={() => {
+                        const nextCap =
+                          shrineContract.costCurseId === 'curse_party_limit'
+                            ? Math.max(1, maxParty - 1)
+                            : maxParty;
+                        if (run.party.length > nextCap) {
+                          setShrineDropOpen(true);
+                          return;
+                        }
+                        battleAudio.playCaptureSuccess();
+                        triggerHaptic(18);
+                        submitNodeCompletion({
+                          nodeId: activeNodeData.node.id,
+                          outcome: 'EVENT_DONE',
+                          party: run.party,
+                          bag: run.bag,
+                          moneyDelta: 0,
+                          grantCharmId: shrineContract.grantCharmId,
+                          grantCurseId: shrineContract.costCurseId,
+                        });
+                      }}
+                      className="wf-btn wf-btn-cyan h-10 w-full text-xs disabled:opacity-50"
+                    >
+                      {busyNodeAction
+                        ? '缔结契约中…'
+                        : shrineContract.costCurseId === 'curse_party_limit' && run.party.length > Math.max(1, maxParty - 1)
+                          ? '选择 1 只放生并接受契约'
+                          : `接受${shrineContract.titleZh ?? '神殿'}契约`}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {(activeNodeData.eventOptions ?? []).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={busyNodeAction}
+                      onClick={() => handleEventOption(opt)}
+                      className={`wf-btn wf-btn-slate h-11 w-full px-3.5 text-xs ${
+                        opt.desc ? 'justify-between' : 'justify-center'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {opt.desc && <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">{opt.desc}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </TacticalActionConsole>
+          }
+          overlay={
+            shrineDropOpen ? (
+              <WfModal
+                variant="sheet"
+                title={<span className="text-[#be123c] dark:text-[#fda4af]">选择 1 只放生队友</span>}
+                onClose={() => setShrineDropOpen(false)}
+                panelClassName="max-w-[410px] md:!rounded-2xl"
+              >
+                <p className="mb-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">携带物退还背包</p>
+                <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
+                  {run.party.map((m) => {
+                    const isSoleLiving = m.currentHp > 0 && livingPartyCount <= 1;
+                    return (
+                      <PartyMonCard
+                        key={m.uid}
+                        speciesId={m.speciesId}
+                        name={m.name}
+                        dexNum={m.dexNum}
+                        shiny={m.shiny}
+                        level={m.level}
+                        hp={m.currentHp}
+                        maxHp={m.maxHp}
+                        item={m.item}
+                        status={m.status}
+                        fainted={m.currentHp <= 0}
+                        disabled={busyNodeAction || isSoleLiving}
+                        onClick={() => {
+                          if (isSoleLiving) return;
+                          setShrineDropOpen(false);
+                          battleAudio.playCaptureSuccess();
+                          triggerHaptic(18);
+                          submitNodeCompletion({
+                            nodeId: activeNodeData.node.id,
+                            outcome: 'EVENT_DONE',
+                            party: run.party,
+                            bag: run.bag,
+                            moneyDelta: 0,
+                            grantCharmId: shrineContract.grantCharmId,
+                            grantCurseId: shrineContract.costCurseId,
+                            shrineDropMonUid: m.uid,
+                          });
+                        }}
+                        badge={
+                          isSoleLiving ? (
+                            <span className="font-sans text-[10px] font-bold text-[var(--wf-ink-muted)]">仅存存活</span>
+                          ) : (
+                            <span className="font-sans text-[10px] font-bold text-[#be123c] dark:text-[#fda4af]">放生</span>
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </WfModal>
+            ) : undefined
+          }
+        />
+      );
+    }
+
+    // 3c. DARK_DEAL: Graveyard Shadow Stage + Thunder & Shake Pact Seal FX (gameplay unchanged)
+    if (darkDealOffers && darkDealOffers.length > 0) {
+      const graveyardBiome = resolveBattleBiome('DARK_DEAL');
+      const pickedOffer = darkDealOffers.find((o) => o.id === darkDealSelectedId) ?? null;
+      return renderWithPrepHost(
+        <div
+          key="view-dark-deal"
+          className={`relative h-full ${darkDealStriking ? 'animate-screen-shake-heavy' : ''}`}
+        >
+          <TacticalSceneShell
+            stage={
+              <TacticalStageFrame
+                bgImage={graveyardBiome.bgImage}
+                bgAlt={graveyardBiome.labelZh}
+                biomeId={graveyardBiome.id}
+                bgFilter={graveyardBiome.bgFilter}
+                atmosphereGradient={graveyardBiome.atmosphereGradient}
+                horizonGlow={graveyardBiome.horizonGlow}
+              >
+                <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex h-6 items-center rounded-md border border-purple-400/45 bg-slate-950/80 px-2 text-[10.5px] font-black text-purple-200 shadow">
+                      暗黑交易
+                    </span>
+                    <span className="rounded-md bg-slate-950/70 px-1.5 py-0.5 text-[10px] font-black text-rose-300">
+                      护符 ↔ 诅咒
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <RunCharmsCursesTrigger
+                      activeCharms={run.activeCharms}
+                      activeCurses={run.activeCurses}
+                      variant="overlay"
+                    />
+                    <PrepTriggerButton
+                      variant="overlay"
+                      badgeCount={prepBadgeCount}
+                      onClick={() => openPrep()}
+                    />
+                  </div>
+                </div>
+                <DarkDealGraveyardStageArt striking={darkDealStriking} />
+              </TacticalStageFrame>
+            }
+            infoPanel={null}
+            console={
+              <TacticalActionConsole>
+                <div className="flex h-full flex-col justify-between gap-2.5">
+                  <div className="flex flex-col gap-2">
+                    {launchError && (
+                      <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+                        {launchError}
+                      </NoticeBar>
+                    )}
+                    <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+                      {darkDealOffers.map((offer) => {
+                        const isPicked = darkDealSelectedId === offer.id;
+                        return (
+                          <button
+                            key={offer.id}
+                            type="button"
+                            aria-pressed={isPicked}
+                            disabled={busyNodeAction || darkDealStriking}
+                            onClick={() => setDarkDealSelectedId(isPicked ? null : offer.id)}
+                            className={`flex w-full flex-col gap-1.5 rounded-lg px-1.5 py-2.5 text-left transition active:opacity-80 disabled:opacity-50 ${
+                              isPicked ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]' : ''
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
+                                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                                {offer.charmNameZh}
+                              </span>
+                              <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
+                                ↔ {offer.curseNameZh}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
+                              <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
+                              <span className="font-bold text-[#e11d48] dark:text-[#fda4af]">{offer.curseDescZh}</span>
+                            </div>
+                            {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
+                              <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
+                                仅限后续捕获与领养，不移除现有重复队友
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    {pickedOffer && (
+                      <button
+                        type="button"
+                        disabled={busyNodeAction || darkDealStriking}
+                        onClick={() => {
+                          if (darkDealStriking || busyNodeAction) return;
+                          const sealed = pickedOffer;
+                          setDarkDealStriking(true);
+                          battleAudio.playThunder();
+                          triggerHaptic([40, 35, 65]);
+                          darkDealStrikeTimerRef.current = window.setTimeout(() => {
+                            darkDealStrikeTimerRef.current = null;
+                            setDarkDealSelectedId(null);
+                            setDarkDealStriking(false);
+                            submitNodeCompletion({
+                              nodeId: activeNodeData.node.id,
+                              outcome: 'EVENT_DONE',
+                              party: run.party,
+                              bag: run.bag,
+                              moneyDelta: 0,
+                              grantCharmId: sealed.charmId,
+                              grantCurseId: sealed.curseId,
+                            });
+                          }, 460);
+                        }}
+                        className="wf-btn wf-btn-gold h-11 w-full text-xs disabled:opacity-60"
+                      >
+                        {darkDealStriking ? '缔结契约中…' : `确认缔结「${pickedOffer.charmNameZh}」`}
+                      </button>
+                    )}
+                    {(activeNodeData.eventOptions ?? []).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={busyNodeAction || darkDealStriking}
+                        onClick={() => handleEventOption(opt)}
+                        className={`wf-btn wf-btn-slate h-11 w-full px-3.5 text-xs ${
+                          opt.desc ? 'justify-between' : 'justify-center'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.desc && <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">{opt.desc}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </TacticalActionConsole>
+            }
+          />
+        </div>
+      );
+    }
+
     return renderWithPrepHost(
-      <div key="view-event" className="relative flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
-        <div className="flex flex-col gap-2.5">
+      <div key="view-event" className="relative flex h-full flex-col justify-between gap-2.5 overflow-hidden p-3 text-[var(--wf-ink)]">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain">
           {/* Compact Single-Line Event Header (Zero duplicate eyebrow+title, zero prose) */}
-          <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
+          <div className="wf-panel flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5">
             <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{headerTitle}</h2>
             <div className="flex shrink-0 items-center gap-1.5">
-              {(labOffers || darkDealOffers) && (
-                <span className="font-pixel-num text-xs font-black text-[#e0760c]">
-                  {labOffers ? '3 选 1' : '护符 ↔ 诅咒'}
+              {labOffers && (
+                <span className="font-pixel-num text-xs font-black text-[#c2410c] dark:text-[#fdba74]">
+                  3 选 1
                 </span>
               )}
               <RunCharmsCursesTrigger
@@ -3043,145 +3471,6 @@ function AdventureScreen({
             </NoticeBar>
           )}
 
-          {/* DARK_DEAL: Icon-First Charm ↔ Curse Comparison Panel (2-step select + confirm) */}
-          {darkDealOffers && darkDealOffers.length > 0 && (() => {
-            const pickedOffer = darkDealOffers.find((o) => o.id === darkDealSelectedId) ?? null;
-            return (
-              <>
-                <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-                  {darkDealOffers.map((offer) => {
-                    const isPicked = darkDealSelectedId === offer.id;
-                    return (
-                      <button
-                        key={offer.id}
-                        type="button"
-                        aria-pressed={isPicked}
-                        disabled={busyNodeAction}
-                        onClick={() => setDarkDealSelectedId(isPicked ? null : offer.id)}
-                        className={`flex w-full flex-col gap-1.5 rounded-lg px-1.5 py-3 text-left transition active:opacity-80 disabled:opacity-50 ${
-                          isPicked ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]' : ''
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
-                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                            {offer.charmNameZh}
-                          </span>
-                          <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
-                            ↔ {offer.curseNameZh}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
-                          <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
-                          <span className="font-bold text-[#e11d48] dark:text-[#fda4af]">{offer.curseDescZh}</span>
-                        </div>
-                        {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
-                          <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
-                            仅限后续捕获与领养，不移除现有重复队友
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {pickedOffer && (
-                  <button
-                    type="button"
-                    disabled={busyNodeAction}
-                    onClick={() => {
-                      setDarkDealSelectedId(null);
-                      submitNodeCompletion({
-                        nodeId: activeNodeData.node.id,
-                        outcome: 'EVENT_DONE',
-                        party: run.party,
-                        bag: run.bag,
-                        moneyDelta: 0,
-                        grantCharmId: pickedOffer.charmId,
-                        grantCurseId: pickedOffer.curseId,
-                      });
-                    }}
-                    className="wf-btn wf-btn-gold h-11 w-full text-xs"
-                  >
-                    确认缔结「{pickedOffer.charmNameZh}」
-                  </button>
-                )}
-              </>
-            );
-          })()}
-
-          {/* SHRINE: 4-Variant Random Altar Contract (Sacred Ash / War Altar / Vitality Spring / Relic Altar) */}
-          {shrineContract && (
-            <div className="wf-panel flex flex-col gap-2.5 p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-sm font-black text-[color:var(--skin-accent-strong)]">
-                  <Sparkles className="h-4 w-4 shrink-0" />
-                  {shrineContract.grantCharmNameZh}
-                </span>
-                <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
-                  ↔ {shrineContract.costCurseNameZh}
-                </span>
-              </div>
-              {(shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh) && (
-                <div className="flex flex-wrap gap-1.5">
-                  {shrineContract.ivBonusAll && (
-                    <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
-                      存活全队 6 项个体 +{shrineContract.ivBonusAll}
-                    </span>
-                  )}
-                  {shrineContract.healsParty && (
-                    <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
-                      存活全队满血满PP{run.healingFlaskEnabled ? ' + 补满水壶' : ''}
-                    </span>
-                  )}
-                  {shrineContract.bonusItemsZh && (
-                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
-                      附赠：{shrineContract.bonusItemsZh}
-                    </span>
-                  )}
-                </div>
-              )}
-              <div className="flex flex-col gap-1 text-[11px]">
-                <div className="font-bold text-[var(--wf-ink)]">
-                  {shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh
-                    ? (getCharmCurseMeta(shrineContract.grantCharmId)?.descZh ?? shrineContract.grantCharmDescZh)
-                    : shrineContract.grantCharmDescZh}
-                </div>
-                <div className="font-bold text-[#e11d48] dark:text-[#fda4af]">代价：{shrineContract.costCurseDescZh}</div>
-              </div>
-              <button
-                type="button"
-                disabled={busyNodeAction}
-                onClick={() => {
-                  const nextCap =
-                    shrineContract.costCurseId === 'curse_party_limit'
-                      ? Math.max(1, maxParty - 1)
-                      : maxParty;
-                  if (run.party.length > nextCap) {
-                    setShrineDropOpen(true);
-                    return;
-                  }
-                  battleAudio.playCaptureSuccess();
-                  submitNodeCompletion({
-                    nodeId: activeNodeData.node.id,
-                    outcome: 'EVENT_DONE',
-                    party: run.party,
-                    bag: run.bag,
-                    moneyDelta: 0,
-                    grantCharmId: shrineContract.grantCharmId,
-                    grantCurseId: shrineContract.costCurseId,
-                  });
-                }}
-                className="wf-btn wf-btn-cyan h-10 w-full text-xs disabled:opacity-50"
-              >
-                {busyNodeAction
-                  ? '缔结契约中…'
-                  : shrineContract.costCurseId === 'curse_party_limit' && run.party.length > Math.max(1, maxParty - 1)
-                    ? '选择 1 只放生并接受契约'
-                    : `接受${shrineContract.titleZh ?? '神殿'}契约`}
-              </button>
-            </div>
-          )}
-
           {/* SIGN: Flat Single-Panel Progressive Boss Intel */}
           {scout && (
             <div className="wf-panel divide-y divide-[var(--wf-border-card)] p-3.5">
@@ -3200,7 +3489,7 @@ function AdventureScreen({
                     </span>
                     {scout.specialtyType && <TypeBadge type={scout.specialtyType} size="xs" />}
                     {scout.weatherLabelZh && (
-                      <span className="rounded-full bg-[#ff9421]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e0760c]">
+                      <span className="rounded-full bg-[#ff9421]/15 px-1.5 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">
                         {scout.weatherLabelZh}
                       </span>
                     )}
@@ -3209,7 +3498,7 @@ function AdventureScreen({
                     <span className="truncate text-sm font-black text-[var(--wf-ink)]">
                       {scout.bossName.replace(/[（(][^）)]*系[）)]/g, '').trim()}
                     </span>
-                    <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
+                    <span className="font-pixel-num shrink-0 text-xs font-black text-[#c2410c] dark:text-[#fdba74]">
                       {scout.teamSize} 只
                     </span>
                   </div>
@@ -3228,11 +3517,11 @@ function AdventureScreen({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[color:var(--skin-accent-ink)]">首发</span>
+                        <span className="rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">首发</span>
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                           {getSpeciesZh(scout.leadMon.speciesId, scout.leadMon.name)}
                         </span>
-                        <span className="font-pixel-num text-[11px] font-black text-[#e0760c]">
+                        <span className="font-pixel-num text-[11px] font-black text-[#c2410c] dark:text-[#fdba74]">
                           Lv.{scout.leadMon.level}
                         </span>
                       </div>
@@ -3358,7 +3647,7 @@ function AdventureScreen({
           )}
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex shrink-0 flex-col gap-2">
           {(activeNodeData.eventOptions ?? []).map((opt) => (
             <button
               key={opt.id}
@@ -3374,61 +3663,6 @@ function AdventureScreen({
             </button>
           ))}
         </div>
-
-        {/* Full-Party Shrine Sacrifice Picker Modal (NEVER silently deletes slot #6 or sole living mon!) */}
-        {shrineDropOpen && shrineContract && (
-          <WfModal
-            variant="sheet"
-            title={<span className="text-[#be123c] dark:text-[#fda4af]">选择 1 只放生队友</span>}
-            onClose={() => setShrineDropOpen(false)}
-            panelClassName="max-w-[410px] md:!rounded-2xl"
-          >
-              <p className="mb-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">携带物退还背包</p>
-              <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
-                {run.party.map((m) => {
-                  const isSoleLiving = m.currentHp > 0 && livingPartyCount <= 1;
-                  return (
-                    <PartyMonCard
-                      key={m.uid}
-                      speciesId={m.speciesId}
-                      name={m.name}
-                      dexNum={m.dexNum}
-                      shiny={m.shiny}
-                      level={m.level}
-                      hp={m.currentHp}
-                      maxHp={m.maxHp}
-                      item={m.item}
-                      status={m.status}
-                      fainted={m.currentHp <= 0}
-                      disabled={busyNodeAction || isSoleLiving}
-                      onClick={() => {
-                        if (isSoleLiving) return;
-                        setShrineDropOpen(false);
-                        battleAudio.playCaptureSuccess();
-                        submitNodeCompletion({
-                          nodeId: activeNodeData.node.id,
-                          outcome: 'EVENT_DONE',
-                          party: run.party,
-                          bag: run.bag,
-                          moneyDelta: 0,
-                          grantCharmId: shrineContract.grantCharmId,
-                          grantCurseId: shrineContract.costCurseId,
-                          shrineDropMonUid: m.uid,
-                        });
-                      }}
-                      badge={
-                        isSoleLiving ? (
-                          <span className="font-sans text-[10px] font-bold text-[var(--wf-ink-muted)]">仅存存活</span>
-                        ) : (
-                          <span className="font-sans text-[10px] font-bold text-[#be123c] dark:text-[#fda4af]">放生</span>
-                        )
-                      }
-                    />
-                  );
-                })}
-              </div>
-          </WfModal>
-        )}
 
         {/* On-Demand Full-Party Swap Modal for Lab Adoption */}
         {pendingLabAdopt && (
@@ -3476,2138 +3710,59 @@ function AdventureScreen({
     );
   }
 
-  // 4. Victory / Defeat Summary View (Single flat .wf-panel, zero nested boxes)
+  // 4. Victory / Defeat Summary View (Extracted to RunSettlementView.tsx)
   if (run && run.status !== 'ACTIVE') {
-    const isWin = run.status === 'VICTORY';
-    const settlement = run.settlement;
-    const vlSettlement = run.victoryLap?.settlement;
-    const isDefaultGuestName = Boolean(profile?.nickname && /^训练家-[A-F0-9]{4}$/i.test(profile.nickname));
-    const diffZhMap: Record<string, string> = {
-      EASY: '简单',
-      AVERAGE: '普通',
-      BRUTAL: '残酷',
-    };
     return (
-      <div key="view-summary" className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
-        {launchError && <NoticeBar tone="error" variant="inline">{launchError}</NoticeBar>}
-        <div className="wf-panel flex flex-col gap-3 p-4 text-center">
-          <div className="flex flex-col items-center">
-            {isWin ? (
-              <Crown className="h-9 w-9 text-[#d97706]" />
-            ) : (
-              <Shield className="h-9 w-9 text-[#e11d48]" />
-            )}
-            <h2 className="mt-1.5 text-lg font-black text-[var(--wf-ink)]">
-              {vlSettlement
-                ? '冠军连战终局'
-                : isWin
-                  ? '荣登名人堂！'
-                  : '冒险结算'}
-            </h2>
-            {isWin && !vlSettlement && (
-              run.difficulty === 'EASY' ? (
-                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[var(--wf-seg-bg)] px-2.5 py-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  简单难度 · 不计入榜单与名人堂
-                </span>
-              ) : (
-                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#d97706]">
-                  <Sparkles className="h-3 w-3" />
-                  {diffZhMap[run.difficulty] ?? '普通'}难度 · 已入榜
-                </span>
-              )
-            )}
-            {((run.activeCharms?.length ?? 0) > 0 || (run.activeCurses?.length ?? 0) > 0) && (
-              <div className="mt-1.5 flex justify-center">
-                <RunCharmsCursesTrigger
-                  activeCharms={run.activeCharms}
-                  activeCurses={run.activeCurses}
-                  variant="bar"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Inline Hall of Fame Signature / Rename Bar on Ranked Stage 12 Victory */}
-          {isWin && run.difficulty !== 'EASY' && profile && (
-            <div
-              className={`flex flex-col gap-1.5 border-t pt-2.5 text-left ${
-                isDefaultGuestName ? 'border-[#f59e0b]/60' : 'border-[var(--wf-border-card)]'
-              }`}
-            >
-              <div className="flex items-center justify-between text-[10.5px] font-black">
-                <span className="inline-flex items-center gap-1 text-[#b45309] dark:text-[#fbbf24]">
-                  <Pencil className="h-3 w-3" />
-                  名人堂署名
-                </span>
-                {hofNameSaved ? (
-                  <span className="inline-flex items-center gap-0.5 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                    <Check className="h-3 w-3" />
-                    已同步榜单
-                  </span>
-                ) : hofNameError ? (
-                  <span className="text-[#e11d48] dark:text-[#fda4af]">{hofNameError}</span>
-                ) : null}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  maxLength={16}
-                  value={hofNicknameInput}
-                  onChange={(e) => setHofNicknameInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSaveHofNickname();
-                  }}
-                  placeholder="输入你的训练家姓名"
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-2 text-xs font-bold text-[var(--wf-ink)]"
-                />
-                <button
-                  type="button"
-                  disabled={
-                    hofNameSaving ||
-                    !hofNicknameInput.trim() ||
-                    hofNicknameInput.trim() === profile.nickname
-                  }
-                  onClick={() => void handleSaveHofNickname()}
-                  className="wf-btn wf-btn-emerald h-8 shrink-0 px-3 text-[11px] disabled:opacity-45"
-                >
-                  {hofNameSaving ? '保存中…' : '确认署名'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Victory Lap Final Report (Shown after Victory Lap concludes) */}
-          {vlSettlement && (
-            <div className="flex flex-col gap-2.5 border-t border-[var(--wf-border-card)] pt-3 text-left">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-xs font-black text-[#d97706]">
-                  <Flame className="h-3.5 w-3.5" />
-                  {diffZhMap[vlSettlement.difficulty] ?? '普通'}榜战果
-                </span>
-                {vlSettlement.isNewPersonalBest && vlSettlement.totalWins > 0 && (
-                  <span className="wf-keep-white rounded-full bg-[#f59e0b] px-2 py-0.5 text-[10px] font-black text-white">
-                    新纪录！
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] text-center">
-                <div className="px-1">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">本次连胜</div>
-                  <div className="font-pixel-num text-sm font-black text-[#d97706]">
-                    {vlSettlement.totalWins} 胜
-                  </div>
-                </div>
-                <div className="px-1">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">连战金币</div>
-                  <div className="font-pixel-num text-sm font-black text-[#0f9d8e]">
-                    +₽{vlSettlement.hubMoneyAwarded.toLocaleString()}
-                  </div>
-                </div>
-                <div className="px-1">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">连战建材</div>
-                  <div className="font-pixel-num text-sm font-black text-[#0284c7]">
-                    +{vlSettlement.buildingSuppliesAwarded + vlSettlement.milestoneSuppliesAwarded}
-                  </div>
-                </div>
-              </div>
-              {vlSettlement.newlyClaimedMilestones.length > 0 && (
-                <div className="flex items-center justify-center gap-1 rounded-lg bg-[#f59e0b]/15 px-2.5 py-1.5 text-center text-[10.5px] font-black text-[#d97706]">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    首次达成 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑，额外 +
-                    {vlSettlement.milestoneSuppliesAwarded} 建材
-                  </span>
-                </div>
-              )}
-              {vlSettlement.defeatedOpponents.length > 0 && (
-                <div className="flex flex-col gap-1.5">
-                  <div className="text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                    本次击败冠军 · {vlSettlement.defeatedOpponents.length} 位
-                  </div>
-                  <div className="max-h-40 space-y-1.5 overflow-y-auto pr-0.5">
-                    {vlSettlement.defeatedOpponents.map((opp) => {
-                      const card = getCharacterCardById(opp.equippedCardId);
-                      return (
-                        <div
-                          key={`${opp.matchNumber}-${opp.championId}`}
-                          className="flex items-center justify-between gap-2 rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="font-pixel-num text-[10px] font-black text-[#d97706]">
-                              #{opp.matchNumber}
-                            </span>
-                            <TrainerAvatar
-                              sprite={card.trainerSprite}
-                              alt={opp.nickname}
-                              variant="trainer"
-                              className="h-7 w-7 shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate text-[11px] font-black text-[var(--wf-ink)]">
-                                {opp.nickname}
-                                {opp.isSelfMirror && (
-                                  <span className="ml-1 rounded bg-[#7c3aed]/15 px-1 text-[9px] text-[#7c3aed]">
-                                    镜像
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                                {diffZhMap[opp.sourceDifficulty] ?? '普通'}冠军
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            {opp.partySpeciesIds.slice(0, 6).map((spId, sIdx) => (
-                              <PokemonSprite
-                                key={`${opp.matchNumber}-${spId}-${sIdx}`}
-                                speciesId={spId}
-                                dexNum={getDexSpeciesById(spId)?.num || undefined}
-                                variant="gen5"
-                                className="h-5 w-5 object-contain"
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          <dl className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-3">
-            <div>
-              <dt className="text-[10px] font-bold text-[var(--wf-ink-muted)]">徽章</dt>
-              <dd className="font-pixel-num mt-0.5 text-base font-black text-[#d97706]">{run.badges}</dd>
-            </div>
-            <div>
-              <dt className="text-[10px] font-bold text-[var(--wf-ink-muted)]">胜场</dt>
-              <dd className="font-pixel-num mt-0.5 text-base font-black text-[#0f9d8e]">{run.stats.battlesWon}</dd>
-            </div>
-            <div>
-              <dt className="text-[10px] font-bold text-[var(--wf-ink-muted)]">收服</dt>
-              <dd className="font-pixel-num mt-0.5 text-base font-black text-[#0284c7]">{run.stats.monsCaught}</dd>
-            </div>
-          </dl>
-
-          {settlement && (() => {
-            const rewardBreakdown = explainPostRunHubRewards(settlement, run.equippedCardId, run.party);
-            return (
-            <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-3 text-left">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-black text-[#0f766e] dark:text-[color:var(--skin-accent-light)]">城镇奖励</span>
-                  {settlement.enemyGimmickBonus && (
-                    <span className="rounded-full bg-[#e11d48]/15 px-1.5 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
-                      敌方机制 +30%
-                    </span>
-                  )}
-                </div>
-                <span className="font-pixel-num text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  倍率 ×₽{settlement.difficultyRate}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] text-center">
-                <div className="px-1">
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">资金</div>
-                  <div className="font-pixel-num text-sm font-black text-[#d97706] dark:text-[#fbbf24]">
-                    +₽{settlement.hubMoneyAwarded.toLocaleString()}
-                  </div>
-                </div>
-                <div className="px-1">
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">建材</div>
-                  <div className="font-pixel-num text-sm font-black text-[#0f9d8e] dark:text-[color:var(--skin-accent-light)]">
-                    +{settlement.buildingSuppliesAwarded}
-                  </div>
-                </div>
-                <div className="px-1">
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">评分</div>
-                  <div className="font-pixel-num text-sm font-black text-[#0284c7] dark:text-[#7dd3fc]">
-                    {settlement.score.toLocaleString()}
-                  </div>
-                </div>
-              </div>
-              <details className="border-t border-[var(--wf-border-card)] pt-2">
-                <summary className="flex cursor-pointer list-none items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                  <span>奖励明细拆解</span>
-                  <span className="font-pixel-num text-[10px] text-[#0f9d8e] dark:text-[color:var(--skin-accent-light)]">
-                    展开 ▾
-                  </span>
-                </summary>
-                <div className="mt-1.5 space-y-1 text-[10.5px]">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-[var(--wf-ink-muted)]">基础资金</span>
-                    <span className="font-pixel-num text-right font-bold text-[var(--wf-ink)]">
-                      {rewardBreakdown.moneyFormulaZh}
-                    </span>
-                  </div>
-                  {rewardBreakdown.moneySteps.map((st) => (
-                    <div key={`m-${st.labelZh}`} className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--wf-ink-muted)]">{st.labelZh}</span>
-                      <span className="font-pixel-num font-black text-[#d97706] dark:text-[#fbbf24]">
-                        ×{st.mult.toFixed(2)} → ₽{st.result.toLocaleString()}
-                      </span>
-                    </div>
-                  ))}
-                  <div className="flex items-start justify-between gap-2 border-t border-[var(--wf-border-card)] pt-1">
-                    <span className="text-[var(--wf-ink-muted)]">基础建材</span>
-                    <span className="font-pixel-num text-right font-bold text-[var(--wf-ink)]">
-                      {rewardBreakdown.suppliesFormulaZh}
-                    </span>
-                  </div>
-                  {rewardBreakdown.suppliesSteps.map((st) => (
-                    <div key={`s-${st.labelZh}`} className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--wf-ink-muted)]">{st.labelZh}</span>
-                      <span className="font-pixel-num font-black text-[#0f9d8e] dark:text-[color:var(--skin-accent-light)]">
-                        ×{st.mult.toFixed(2)} → +{st.result} ◈
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </details>
-              {settlement.scoreBreakdown && (
-                <details className="border-t border-[var(--wf-border-card)] pt-2">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                    <span>积分明细拆解</span>
-                    <span className="font-pixel-num text-[10px] text-[#0284c7]">
-                      基础 {settlement.scoreBreakdown.baseTotal.toLocaleString()} × {settlement.scoreBreakdown.totalMult.toFixed(2)} ▾
-                    </span>
-                  </summary>
-                  <div className="mt-2 space-y-1.5 text-[10.5px]">
-                    <div className="space-y-0.5">
-                      {settlement.scoreBreakdown.baseItems.map((item) => (
-                        <div key={item.labelZh} className="flex items-center justify-between gap-2">
-                          <span className="text-[var(--wf-ink-muted)]">
-                            {item.labelZh}
-                            {item.detailZh ? <span className="ml-1 text-[9.5px] opacity-80">({item.detailZh})</span> : null}
-                          </span>
-                          <span
-                            className={`font-pixel-num shrink-0 font-black ${
-                              item.points < 0 ? 'text-[#e11d48]' : 'text-[var(--wf-ink)]'
-                            }`}
-                          >
-                            {item.points > 0 ? `+${item.points.toLocaleString()}` : item.points.toLocaleString()}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1 border-t border-[var(--wf-border-card)] pt-1.5">
-                      <span className="rounded bg-[#0284c7]/12 px-1.5 py-0.5 text-[10px] font-black text-[#0369a1] dark:text-[#7dd3fc]">
-                        {settlement.scoreBreakdown.difficultyLabelZh} ×{settlement.scoreBreakdown.difficultyMult.toFixed(2)}
-                      </span>
-                      {settlement.scoreBreakdown.additiveModifiers.map((mod) => (
-                        <span
-                          key={mod.labelZh}
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
-                            mod.deltaPct >= 0
-                              ? 'bg-[#10b981]/12 text-[#0f766e] dark:text-[#6ee7b7]'
-                              : 'bg-[#e11d48]/12 text-[#e11d48] dark:text-[#fda4af]'
-                          }`}
-                        >
-                          {mod.labelZh} {mod.deltaPct >= 0 ? `+${Math.round(mod.deltaPct * 100)}%` : `${Math.round(mod.deltaPct * 100)}%`}
-                        </span>
-                      ))}
-                    </div>
-                    {settlement.scoreBreakdown.contractStatus?.hasContract && (
-                      <div
-                        className={`text-[10px] font-bold ${
-                          settlement.scoreBreakdown.contractStatus.intact
-                            ? 'text-[#b45309] dark:text-[#fbbf24]'
-                            : 'text-[#e11d48] dark:text-[#fda4af]'
-                        }`}
-                      >
-                        {settlement.scoreBreakdown.contractStatus.labelZh}：{settlement.scoreBreakdown.contractStatus.statusZh}
-                      </div>
-                    )}
-                  </div>
-                </details>
-              )}
-              {((settlement.berriesMatured ?? 0) > 0 ||
-                (settlement.safariBallsAwarded ?? 0) > 0 ||
-                Boolean(settlement.daycareGrowthAwarded)) && (
-                <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                  {(settlement.berriesMatured ?? 0) > 0 && (
-                    <span className="text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                      树果田待收 +{settlement.berriesMatured} 颗 · {settlement.berryRoundsMatured} 轮
-                    </span>
-                  )}
-                  {(settlement.safariBallsAwarded ?? 0) > 0 && (
-                    <span className="text-[#0369a1] dark:text-[#7dd3fc]">
-                      原野球 +{settlement.safariBallsAwarded}
-                    </span>
-                  )}
-                  {settlement.daycareGrowthAwarded && (
-                    <span className="text-[#b45309] dark:text-[#fbbf24]">
-                      培育屋免费特训 +1 次
-                    </span>
-                  )}
-                </div>
-              )}
-              {settlement.hubLevelsGained && settlement.hubLevelsGained.length > 0 && (
-                <div className="flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
-                  <div className="font-black text-[var(--wf-ink-muted)]">局外成长</div>
-                  <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    {settlement.hubLevelsGained.map((g) => (
-                      <span
-                        key={`${g.monUid}-${g.source}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--wf-seg-bg)] px-2 py-0.5 font-black text-[var(--wf-ink)]"
-                      >
-                        <PokemonSprite
-                          speciesId={g.speciesId}
-                          dexNum={getDexSpeciesById(g.speciesId)?.num || undefined}
-                          variant="gen5"
-                          className="h-4 w-4 shrink-0"
-                        />
-                        <span>{g.nameZh || getSpeciesZh(g.speciesId, g.speciesId)}</span>
-                        <span className="font-pixel-num text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                          Lv.{g.fromLevel}→{g.toLevel}
-                        </span>
-                        {g.source === 'daycare' && (
-                          <span className="rounded bg-[#0284c7]/15 px-1 text-[10px] text-[#0369a1] dark:text-[#7dd3fc]">寄放</span>
-                        )}
-                        {g.canEvolveNow && (
-                          <span className="rounded bg-emerald-500/15 px-1 text-[10px] text-emerald-700 dark:text-emerald-300">
-                            可进化
-                          </span>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-            );
-          })()}
-
-          {run.party.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-3 border-t border-[var(--wf-border-card)] pt-3">
-              {run.party.map((m) => (
-                <div key={m.uid} className="flex flex-col items-center">
-                  <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="sky-gen9" className="h-11 w-11" />
-                  <span className="text-[10px] font-extrabold text-[var(--wf-ink)]">{getSpeciesZh(m.speciesId, m.name)}</span>
-                  <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">Lv.{m.level}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {run.partySnapshots && run.partySnapshots.length > 0 && (
-            <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-3 text-left">
-              <div className="text-[11px] font-black text-[var(--wf-ink-muted)]">战史快照</div>
-              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-                {run.partySnapshots.map((snap, snapIdx) => (
-                  <div
-                    key={`${snapIdx}-${snap.stage}-${snap.labelZh}`}
-                    className="flex shrink-0 flex-col gap-1 overflow-hidden rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
-                  >
-                    <span className="text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">{snap.labelZh}</span>
-                    <div className="flex items-center gap-1">
-                      {snap.speciesIds.map((spId, idx) => (
-                        <PokemonSprite
-                          key={`${snapIdx}-${spId}-${idx}`}
-                          speciesId={spId}
-                          dexNum={getDexSpeciesById(spId)?.num || undefined}
-                          variant="gen5"
-                          className="h-6 w-6 shrink-0 object-contain"
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {isWin && run.difficulty !== 'EASY' && !vlSettlement && (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleStartVictoryLap}
-              className="wf-btn wf-btn-gold h-11 w-full gap-1.5 text-sm disabled:opacity-50"
-            >
-              <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>开启冠军连战</span>
-            </button>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={busyNodeAction || loading}
-              onClick={() => void handleAbandonRun()}
-              className="wf-btn wf-btn-gold h-11 text-sm"
-            >
-              再来一局
-            </button>
-            <button
-              type="button"
-              disabled={busyNodeAction || loading}
-              onClick={async () => {
-                if (await handleAbandonRun()) onGoTown();
-              }}
-              className="wf-btn wf-btn-emerald h-11 text-sm"
-            >
-              返回城镇
-            </button>
-          </div>
-        </div>
-      </div>
+      <RunSettlementView
+        run={run}
+        profile={profile}
+        launchError={launchError}
+        loading={loading}
+        busyNodeAction={busyNodeAction}
+        hofNicknameInput={hofNicknameInput}
+        hofNameSaving={hofNameSaving}
+        hofNameSaved={hofNameSaved}
+        hofNameError={hofNameError}
+        onHofNicknameChange={setHofNicknameInput}
+        onSaveHofNickname={handleSaveHofNickname}
+        onStartVictoryLap={handleStartVictoryLap}
+        onAbandonRun={handleAbandonRun}
+        onGoTown={onGoTown}
+      />
     );
   }
 
-  // 5. No Active Run -> Clean Game-First Adventure Departure Gate (Zero stacked boxes, icon + short labels)
+  // 5. No Active Run -> Clean Game-First Adventure Departure Gate (Extracted to AdventureDepartureGate.tsx)
   if (!run) {
-    const selectedStarterMeta =
-      (starterUid ? starterPool.find((s) => s.uid === starterUid) : undefined) ??
-      starterPool.find((s) => s.id === starterId) ??
-      starterPool[0];
-    const hardDiffUnlocked = isHardDifficultyUnlocked(profile?.hubUpgrades);
-    const doublesUnlocked = isDoublesUnlocked(profile?.hubUpgrades);
-    const campaignsUnlocked = isCampaignsUnlocked(profile?.hubUpgrades);
-    const labDexRulesUnlocked = isLabDexRulesUnlocked(profile?.hubUpgrades);
-    const flaskUnlocked = isHealingFlaskUnlocked(profile?.hubUpgrades);
-    const unlockedGimmicks = getUnlockedGimmicks(profile?.hubUpgrades);
-    const frontierBuilt = isTownDistrictUnlocked(
-      profile?.townDistricts,
-      profile?.hubUpgrades,
-      'challenge_frontier'
-    );
-    const normalizedLaunchDiff: DifficultyPreset =
-      launchConfig.difficulty === 'EASY' || launchConfig.difficulty === 'AVERAGE' || launchConfig.difficulty === 'BRUTAL'
-        ? launchConfig.difficulty
-        : 'AVERAGE';
-    const effectiveDifficulty: DifficultyPreset =
-      normalizedLaunchDiff === 'BRUTAL' && !hardDiffUnlocked
-        ? 'AVERAGE'
-        : normalizedLaunchDiff;
-    const effectiveBattleFormat =
-      launchConfig.battleFormat === 'DOUBLES' && !doublesUnlocked
-        ? 'SINGLES'
-        : launchConfig.battleFormat;
-    const effectiveCampaign = getCampaignById(campaignsUnlocked ? launchConfig.campaignId : 'standard');
-    const generationsUnlocked = isGenerationsUnlocked(profile);
-    const effectiveGen = generationsUnlocked
-      ? resolveGenerationByVariantKey(launchConfig.pokedexVariant)
-      : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
-    const clearedGenSet = new Set(profile?.clearedGenerations ?? []);
-    const clearedGenCount = countClearedOrthodoxGenerations(profile?.clearedGenerations);
-    const effectiveBagWipe = labDexRulesUnlocked && Boolean(launchConfig.bagWipe);
-    const effectiveEvGain = !labDexRulesUnlocked || (launchConfig.evGain ?? true);
-    const effectiveReleaseOnFaint = Boolean(
-      launchConfig.releaseOnFaint || effectiveCampaign.forcedCurses.includes('curse_release_fainted')
-    );
-    const hasActiveEnemyGimmickBonus =
-      frontierBuilt &&
-      Boolean(launchConfig.enemyGimmicksEnabled) &&
-      (launchConfig.enabledGimmicks ?? []).some((g) => unlockedGimmicks.includes(g));
-    const bountyMult = hasActiveEnemyGimmickBonus ? 1.3 : 1.0;
-    const diffLabelZh =
-      DIFFICULTIES.find((d) => d.id === effectiveDifficulty)?.label ?? effectiveDifficulty;
-    const needsFirstAdopt = profileHydrated && starterPool.length === 0;
-    const allowSecondPartner = effectiveBattleFormat === 'DOUBLES';
-    const selectedPartnerMeta =
-      allowSecondPartner && (daycarePartnerUid || daycarePartnerId)
-        ? (daycarePartnerUid
-            ? starterPool.find((s) => s.uid === daycarePartnerUid && s.uid !== selectedStarterMeta?.uid)
-            : undefined) ??
-          (daycarePartnerId
-            ? starterPool.find(
-                (s) =>
-                  s.id === daycarePartnerId &&
-                  (s.uid ? s.uid !== selectedStarterMeta?.uid : s.id !== selectedStarterMeta?.id)
-              )
-            : undefined)
-        : undefined;
-    const entryStartLevel =
-      (effectiveCampaign.starterLevelOverride ?? 10) +
-      (hasHubUpgrade(profile?.hubUpgrades, 'town_square_school') ? 1 : 0);
-
-    const equippedCard = getCharacterCardById(profile?.equippedCardId ?? 'brendan');
-    const embarkSquad = [selectedStarterMeta, ...(allowSecondPartner && selectedPartnerMeta ? [selectedPartnerMeta] : [])].filter(
-      (m): m is NonNullable<typeof m> => Boolean(m)
-    );
-    const contractPreflight = (() => {
-      const c = equippedCard.leaderboardContract;
-      if (!c) return null;
-      if (c === 'kanto_origin') {
-        if (effectiveGen.id === 'gen1') {
-          return { ok: false, text: '冲突：赤红须在非 Gen 1 世代挑战' };
-        }
-        const legendMon = embarkSquad.find((m) => isLegendaryOrMythicalSpecies(m.id));
-        if (legendMon) {
-          return { ok: false, text: `冲突：${legendMon.zhName} 为传说宝可梦` };
-        }
-        const nonKanto = embarkSquad.find((m) => !canReachKantoOriginSpecies(m.id));
-        if (nonKanto) {
-          return { ok: false, text: `冲突：${nonKanto.zhName} 非关都初代血脉` };
-        }
-        return { ok: true, text: '试炼就绪 · 关都初代非传说 · 通关 +35%' };
-      }
-      if (c === 'dragon_flight') {
-        const bad = embarkSquad.find((m) => {
-          const lt = new Set([...m.types, ...getSpeciesForwardLineageTypes(m.id)]);
-          return !lt.has('Dragon') && !lt.has('Flying');
-        });
-        if (bad) {
-          return { ok: false, text: `冲突：${bad.zhName} 非龙/飞血脉` };
-        }
-        return { ok: true, text: '试炼就绪 · 龙/飞血脉 · 存活每只 +5%' };
-      }
-      if (c === 'mineral_guard') {
-        const bad = embarkSquad.find((m) => {
-          const lt = new Set([...m.types, ...getSpeciesForwardLineageTypes(m.id)]);
-          return !lt.has('Steel') && !lt.has('Rock');
-        });
-        if (bad) {
-          return { ok: false, text: `冲突：${bad.zhName} 非钢/岩血脉` };
-        }
-        return { ok: true, text: '试炼就绪 · 钢/岩血脉 · 携宝每只 +5%' };
-      }
-      if (c === 'rainbow_pure') {
-        const seen = new Set<string>();
-        const dups: string[] = [];
-        for (const m of embarkSquad) {
-          for (const t of m.types) {
-            if (seen.has(t)) dups.push(getTypeZh(t));
-            else seen.add(t);
-          }
-        }
-        if (dups.length > 0) {
-          return { ok: false, text: `冲突：双首发重复 ${Array.from(new Set(dups)).join('/')} 系` };
-        }
-        return { ok: true, text: '试炼就绪 · 属性零重样 · 每种 +3%' };
-      }
-      if (c === 'low_bst') {
-        const over = embarkSquad.find(
-          (m) => getEffectiveSpeciesBst(m.id, m.item ?? undefined, m.ability ?? undefined) > 450
-        );
-        if (over) {
-          const effBst = getEffectiveSpeciesBst(over.id, over.item ?? undefined, over.ability ?? undefined);
-          return { ok: false, text: `冲突：${over.zhName} 种族 ${effBst} 超 450 上限` };
-        }
-        return { ok: true, text: '试炼就绪 · 种族值 ≤450 · 通关 +45%' };
-      }
-      if (c === 'small_squad') {
-        return { ok: true, text: '试炼就绪 · 同行 ≤3 只 · 通关 +40%' };
-      }
-      return null;
-    })();
-    const campaignConstraintLabels = (() => {
-      if (effectiveCampaign.id === 'standard') return [];
-      const chips: string[] = [];
-      if (effectiveCampaign.starterLevelOverride) {
-        chips.push(`Lv.${effectiveCampaign.starterLevelOverride}起步`);
-      }
-      if (effectiveCampaign.maxPokeballsOverride !== undefined) {
-        chips.push(`${effectiveCampaign.maxPokeballsOverride}球上限`);
-      }
-      const partyLimitStacks = effectiveCampaign.forcedCurses.filter((id) => id === 'curse_party_limit').length;
-      if (partyLimitStacks > 0) {
-        chips.push(`最多${Math.max(1, 6 - partyLimitStacks)}人队`);
-      }
-      const seenCurse = new Set<string>();
-      for (const cid of effectiveCampaign.forcedCurses) {
-        if (cid === 'curse_party_limit' || seenCurse.has(cid)) continue;
-        seenCurse.add(cid);
-        const meta = getCharmCurseMeta(cid);
-        chips.push(meta ? meta.nameZh : cid);
-      }
-      return chips;
-    })();
-    const activeGimmickNames =
-      frontierBuilt && unlockedGimmicks.length > 0
-        ? FRONTIER_PEDESTALS_CATALOG.filter(
-            (p) =>
-              unlockedGimmicks.includes(p.id) &&
-              (launchConfig.enabledGimmicks ?? []).includes(p.id)
-          ).map((p) => p.nameZh)
-        : [];
-    const lockedUniqueOffers = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_unique_mon')
-      ? (profile?.uniqueLabOffers ?? [])
-          .filter((o) => o.locked)
-          .slice(0, getUniqueLabMaxLocked(profile?.hubUpgrades))
-      : [];
-    const hasExoticLocked = lockedUniqueOffers.some((o) => o.rarity === 'EXOTIC');
-    const lockedUniqueNames = lockedUniqueOffers
-      .map((o) => `${o.isShiny ? '★' : ''}${o.titleZh || getSpeciesZh(o.speciesId, o.name)}`)
-      .join('、');
-    const effectivePatchMode = Boolean(profile?.patchMode ?? launchConfig.patchMode);
-    const hasActiveRuleDeviations =
-      effectivePatchMode ||
-      hasActiveEnemyGimmickBonus ||
-      effectiveBagWipe ||
-      !effectiveEvGain ||
-      (labDexRulesUnlocked && effectiveDifficulty !== 'BRUTAL' && Boolean(launchConfig.overLevel)) ||
-      (hardDiffUnlocked && Boolean(launchConfig.seed.trim())) ||
-      lockedUniqueOffers.length > 0;
-
     return (
-      <div key="view-departure" className="relative flex h-full flex-col text-[var(--wf-ink)]">
-        {/* Scrollable Departure Gate Content */}
-        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-4 pt-2.5">
-          {/* Show Top Banner ONLY when a Special Challenge is active (standard mode reuses top bar title) */}
-          {effectiveCampaign.id !== 'standard' && (
-            <WfBanner
-              tone="gold"
-              title={effectiveCampaign.nameZh}
-              subtitle={campaignConstraintLabels.length > 0 ? campaignConstraintLabels.join(' · ') : undefined}
-            />
-          )}
-
-          {/* Hero Partner Stage (Single .wf-panel, internal dividers only — zero nested bordered boxes) */}
-          <div className="wf-panel skin-stage-surface relative overflow-hidden p-3.5">
-            {!profileHydrated ? (
-              <div className="py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                读取档案中…
-              </div>
-            ) : needsFirstAdopt ? (
-              <div className="flex flex-col gap-3 py-1">
-                <Suspense
-                  fallback={
-                    <div className="py-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                      正在准备首位搭档…
-                    </div>
-                  }
-                >
-                  <InitialStarterModal
-                    inline
-                    pokedexVariant={effectiveGen.pokedexVariantKey}
-                    profileId={profile?.id}
-                    mode="initial_adopt"
-                    onClaim={async (choice: StarterBlindBoxOption) => {
-                      const activeProfile = profile ?? (await ensureProfile());
-                      if (!activeProfile) return;
-                      const res = await apiFetch(`/api/profile/${activeProfile.id}/claim-starter`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ speciesId: choice.speciesId, shiny: choice.shiny }),
-                      });
-                      if (res.ok) {
-                        const data = (await res.json()) as { profile: PlayerProfile };
-                        onProfileUpdated(data.profile);
-                        setStarterId(choice.speciesId);
-                      } else {
-                        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-                        setLaunchError(err?.error ?? '领养首位搭档失败');
-                      }
-                      setFirstAdoptOpen(false);
-                    }}
-                  />
-                </Suspense>
-
-                {/* 3-Step Onboarding Progress Strip */}
-                <div className="grid grid-cols-3 gap-1.5 border-t border-[var(--wf-border-card)] pt-2.5 text-center text-[10.5px] font-black">
-                  <div className="rounded-lg bg-[color:var(--skin-accent)]/15 px-1.5 py-1.5 text-[#0f766e] ring-1 ring-[color:var(--skin-accent)]/45 dark:text-[color:var(--skin-accent-light)]">
-                    1. 领养搭档
-                  </div>
-                  <div className="rounded-lg bg-[var(--wf-seg-bg)] px-1.5 py-1.5 text-[var(--wf-ink-muted)]">
-                    2. 出发冒险
-                  </div>
-                  <div className="rounded-lg bg-[var(--wf-seg-bg)] px-1.5 py-1.5 text-[var(--wf-ink-muted)]">
-                    3. 回城建设
-                  </div>
-                </div>
-              </div>
-            ) : allowSecondPartner ? (
-              <>
-                {/* Doubles 2v2: Equal-size side-by-side Co-Lead Slots (zero nested boxes, compact mobile height) */}
-                <div className="relative z-10 flex items-center justify-between gap-2 pb-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="wf-keep-white rounded-full bg-[#0284c7] px-2.5 py-0.5 text-[10px] font-black text-white">
-                      双打搭档 ×2
-                    </span>
-                    <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
-                      Lv.{entryStartLevel}
-                    </span>
-                  </div>
-                  {selectedStarterMeta && selectedPartnerMeta && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void handleSwapDoublesLeads(
-                          { id: selectedStarterMeta.id, uid: selectedStarterMeta.uid },
-                          { id: selectedPartnerMeta.id, uid: selectedPartnerMeta.uid }
-                        )
-                      }
-                      className="wf-btn wf-btn-slate h-6 gap-1 !rounded-lg px-2 text-[10px]"
-                      title="互换首发 1 与首发 2 位置"
-                    >
-                      <ArrowLeftRight className="h-3 w-3" />
-                      <span>互换</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="relative z-10 grid grid-cols-2 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-2.5">
-                  {([
-                    { slot: 'starter' as const, badge: '首发 1', badgeCls: 'bg-[color:var(--skin-accent)]', ringCls: 'bg-[color:var(--skin-accent)]/20 ring-[color:var(--skin-accent)]/35', meta: selectedStarterMeta },
-                    { slot: 'partner' as const, badge: '首发 2', badgeCls: 'bg-[#ff9421]', ringCls: 'bg-[#ff9421]/20 ring-[#ff9421]/35', meta: selectedPartnerMeta },
-                  ]).map(({ slot, badge, badgeCls, ringCls, meta }, idx) => (
-                    <div
-                      key={slot}
-                      className={`flex min-w-0 flex-col justify-between gap-2 ${idx === 0 ? 'pr-2.5' : 'pl-2.5'}`}
-                    >
-                      {meta ? (
-                        <>
-                          <div
-                            onClick={() => {
-                              setPickerTargetSlot(slot);
-                              setStarterPickerOpen(true);
-                            }}
-                            className="flex cursor-pointer flex-col items-center text-center"
-                          >
-                            <div className="flex w-full items-center justify-between gap-1">
-                              <span className={`wf-keep-white rounded-full px-2 py-0.5 text-[9px] font-black text-white ${badgeCls}`}>
-                                {badge}
-                              </span>
-                              {meta.ivTotal !== null && (
-                                <span className="font-pixel-num text-[9.5px] font-black text-[#e0760c]">
-                                  IV {meta.ivTotal}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="relative mt-1 flex h-18 w-18 items-end justify-center">
-                              <div className={`pointer-events-none absolute bottom-0.5 h-4.5 w-15 rounded-[100%] ring-2 ${ringCls}`} />
-                              {(meta.shiny || meta.isUniqueVariant) && (
-                                <div className="absolute right-0 top-0 z-20 flex items-center gap-0.5">
-                                  {meta.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
-                                  {meta.isUniqueVariant && (
-                                    <UniqueBadge rarity={meta.uniqueMeta?.rarity} iconOnly compact />
-                                  )}
-                                </div>
-                              )}
-                              <PokemonSprite
-                                speciesId={meta.id}
-                                dexNum={meta.dexNum || undefined}
-                                shiny={meta.shiny}
-                                variant="sky-gen9"
-                                className="wf-town-unit relative z-10 mb-1 max-h-16 max-w-16 object-contain drop-shadow-[0_4px_6px_rgba(36,52,71,0.28)]"
-                              />
-                            </div>
-
-                            <div className="mt-1 flex max-w-full items-baseline justify-center gap-1">
-                              <h3 className="truncate text-[13px] font-black text-[var(--wf-ink)]">
-                                {meta.zhName}
-                              </h3>
-                              {meta.nature && (
-                                <span className="shrink-0 text-[9.5px] font-bold text-[color:var(--skin-accent-ink)]">
-                                  {getNatureZh(meta.nature)}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
-                              {meta.types.map((t) => (
-                                <TypeBadge key={t} type={t} size="xs" iconOnly />
-                              ))}
-                            </div>
-
-                            <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                              {meta.ability && (
-                                <span className="max-w-full truncate">
-                                  {getAbilityZh(meta.ability, meta.ability)}
-                                </span>
-                              )}
-                              {meta.item && (
-                                <span className="inline-flex max-w-full items-center gap-0.5 font-black text-[#e0760c] dark:text-[#fbbf24]">
-                                  <ItemSprite itemKey={meta.item} className="h-3.5 w-3.5 shrink-0" />
-                                  <span className="truncate">{getHeldItemZh(meta.item)}</span>
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1 pt-0.5">
-                            {meta.uid && (
-                              <button
-                                type="button"
-                                onClick={() => setCultivatingMon({ uid: meta.uid!, tab: 'iv' })}
-                                className="wf-btn wf-btn-cyan h-7 flex-1 gap-0.5 !rounded-lg px-1.5 text-[10px]"
-                              >
-                                <Sparkles className="h-3 w-3 shrink-0" />
-                                <span>培养</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPickerTargetSlot(slot);
-                                setStarterPickerOpen(true);
-                              }}
-                              className="wf-btn wf-btn-slate h-7 flex-1 !rounded-lg px-1.5 text-[10px]"
-                            >
-                              更换
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex h-full flex-col items-center justify-between gap-2 py-1 text-center">
-                          <div className="flex w-full items-center justify-between">
-                            <span className={`wf-keep-white rounded-full px-2 py-0.5 text-[9px] font-black text-white ${badgeCls}`}>
-                              {badge}
-                            </span>
-                            {starterPool.length > 1 && (
-                              <span className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">未配置</span>
-                            )}
-                          </div>
-                          <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3">
-                            <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-[#ff9421]/45 bg-[#ff9421]/8 text-lg font-black text-[#e0760c]">
-                              +
-                            </div>
-                            {starterPool.length <= 1 && (
-                              <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                                出发随机补位
-                              </span>
-                            )}
-                          </div>
-                          {starterPool.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPickerTargetSlot('partner');
-                                setStarterPickerOpen(true);
-                              }}
-                              className="wf-btn wf-btn-gold h-7 w-full !rounded-lg px-2 text-[10px]"
-                            >
-                              选择副搭档
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="relative z-10 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="wf-keep-white rounded-full bg-[color:var(--skin-accent)] px-2.5 py-0.5 text-[10px] font-black text-white">
-                      搭档
-                    </span>
-                    <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
-                      Lv.{entryStartLevel}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {selectedStarterMeta?.uid && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCultivatingMon({ uid: selectedStarterMeta.uid!, tab: 'iv' })
-                        }
-                        className="wf-btn wf-btn-cyan !rounded-lg gap-1 px-2.5 py-1 text-[10.5px]"
-                      >
-                        <Sparkles className="h-3 w-3" />
-                        <span>培养</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPickerTargetSlot('starter');
-                        setStarterPickerOpen(true);
-                      }}
-                      className="wf-btn wf-btn-slate !rounded-lg gap-0.5 px-2.5 py-1 text-[10.5px]"
-                    >
-                      <span>更换</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {selectedStarterMeta && (
-                  <div
-                    onClick={() => {
-                      setPickerTargetSlot('starter');
-                      setStarterPickerOpen(true);
-                    }}
-                    className="relative z-10 mt-2 flex cursor-pointer items-center gap-3.5 py-1"
-                  >
-                    <div className="relative flex h-24 w-24 shrink-0 items-end justify-center">
-                      <div className="skin-partner-stage pointer-events-none absolute bottom-1 h-6 w-20 rounded-[100%]" />
-                      <PokemonSprite
-                        speciesId={selectedStarterMeta.id}
-                        dexNum={selectedStarterMeta.dexNum || undefined}
-                        shiny={selectedStarterMeta.shiny}
-                        variant="sky-gen9"
-                        className="wf-town-unit relative z-10 mb-1.5 max-h-22 max-w-22 object-contain drop-shadow-[0_6px_8px_rgba(36,52,71,0.3)]"
-                      />
-                    </div>
-
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {selectedStarterMeta.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
-                        <h2 className="truncate text-lg font-black tracking-tight text-[var(--wf-ink)]">
-                          {selectedStarterMeta.zhName}
-                        </h2>
-                        {selectedStarterMeta.isUniqueVariant && (
-                          <UniqueBadge rarity={selectedStarterMeta.uniqueMeta?.rarity} iconOnly />
-                        )}
-                        {selectedStarterMeta.dexNum > 0 && (
-                          <span className="font-pixel-num text-xs font-bold text-[var(--wf-ink-muted)]">
-                            #{String(selectedStarterMeta.dexNum).padStart(3, '0')}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {selectedStarterMeta.types.map((t) => (
-                          <TypeBadge key={t} type={t} size="xs" iconOnly />
-                        ))}
-                        {selectedStarterMeta.nature && (
-                          <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
-                            {getNatureZh(selectedStarterMeta.nature)}
-                          </span>
-                        )}
-                        {selectedStarterMeta.ivTotal !== null && (
-                          <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
-                            IV {selectedStarterMeta.ivTotal}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                        {selectedStarterMeta.ability && (
-                          <span>特性：{getAbilityZh(selectedStarterMeta.ability, selectedStarterMeta.ability)}</span>
-                        )}
-                        {selectedStarterMeta.item && (
-                          <span className="inline-flex items-center gap-1 font-black text-[#e0760c] dark:text-[#fbbf24]">
-                            <ItemSprite itemKey={selectedStarterMeta.item} className="h-4 w-4 shrink-0" />
-                            <span>{getHeldItemZh(selectedStarterMeta.item)}</span>
-                          </span>
-                        )}
-                        {selectedStarterMeta.customMoveIds && selectedStarterMeta.customMoveIds.length > 0 && (
-                          <span className="rounded bg-[#0284c7]/12 px-1.5 py-0.5 text-[10px] font-black text-[#0284c7] dark:text-[#7dd3fc]">
-                            已配招
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {launchError && (
-            <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
-              {launchError}
-            </NoticeBar>
-          )}
-
-          {!needsFirstAdopt && !effectiveBagWipe && (() => {
-            const activeEnabledSet = new Set<BattleGimmickId>(
-              frontierBuilt
-                ? (launchConfig.enabledGimmicks ?? []).filter((g) => unlockedGimmicks.includes(g))
-                : []
-            );
-            const checkedMons = [
-              selectedStarterMeta,
-              effectiveBattleFormat === 'DOUBLES' ? selectedPartnerMeta : null,
-            ].filter((m): m is NonNullable<typeof m> => Boolean(m && m.item));
-            const warnings: string[] = [];
-            for (const m of checkedMons) {
-              const req = getGimmickRequirementForHeldItem(m.item);
-              if (req === 'mega' && !activeEnabledSet.has('mega')) {
-                warnings.push(`${m.zhName}携带「${getHeldItemZh(m.item)}」，但本局未启用「超级进化」台座`);
-              } else if (req === 'zmove' && !activeEnabledSet.has('zmove')) {
-                warnings.push(`${m.zhName}携带「${getHeldItemZh(m.item)}」，但本局未启用「Z 招式」台座`);
-              }
-            }
-            if (warnings.length === 0) return null;
-            return (
-              <NoticeBar tone="warning" variant="inline">
-                {warnings.join('；')}，进局后该道具将无法触发机制（可在下方「冒险规则」勾选）。
-              </NoticeBar>
-            );
-          })()}
-
-          {/* Unified Pre-Run Configuration Card: Generation (when unlocked) + Character Card + Rules */}
-          {!needsFirstAdopt && (
-            <div className="wf-panel divide-y divide-[var(--wf-border-card)] overflow-hidden">
-              {/* Row 1: Generation Selector (shown once unlocked after first Hall of Fame clear) */}
-              {generationsUnlocked && (
-                <div
-                  role={onLaunchConfigChange ? 'button' : undefined}
-                  tabIndex={onLaunchConfigChange ? 0 : undefined}
-                  onClick={onLaunchConfigChange ? () => setGenModalOpen(true) : undefined}
-                  onKeyDown={
-                    onLaunchConfigChange
-                      ? (e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setGenModalOpen(true);
-                          }
-                        }
-                      : undefined
-                  }
-                  className={`flex items-center justify-between gap-2.5 px-3 py-2.5 transition ${
-                    onLaunchConfigChange ? 'cursor-pointer hover:bg-[var(--wf-bg-card)]' : ''
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <TrainerAvatar
-                      sprite={effectiveGen.representativeSprite}
-                      alt={effectiveGen.nameZh}
-                      variant="trainer"
-                      className="h-9 w-9 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={
-                            effectiveGen.id === 'modern'
-                              ? 'shrink-0 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]'
-                              : 'wf-keep-white shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black text-white'
-                          }
-                          style={effectiveGen.id === 'modern' ? undefined : { backgroundColor: effectiveGen.accentHex }}
-                        >
-                          {effectiveGen.badgeZh}
-                        </span>
-                        <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                          {effectiveGen.nameZh}
-                        </span>
-                        {effectiveGen.id !== 'modern' && clearedGenSet.has(effectiveGen.id) && (
-                          <Crown className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
-                        )}
-                      </div>
-                      <p className="mt-0.5 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                        已制霸 {clearedGenCount}/9 世代
-                      </p>
-                    </div>
-                  </div>
-                  {onLaunchConfigChange && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setGenModalOpen(true);
-                      }}
-                      className="wf-btn wf-btn-slate h-8 shrink-0 !rounded-lg gap-0.5 px-2.5 text-[11px]"
-                    >
-                      <span>切换</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Row 2: Active Character Card & Trial Status (1-tap jump to Profile -> Character Cards) */}
-              {profile && (
-                <div
-                  role={onGoCharacterCards ? 'button' : undefined}
-                  tabIndex={onGoCharacterCards ? 0 : undefined}
-                  onClick={onGoCharacterCards}
-                  onKeyDown={
-                    onGoCharacterCards
-                      ? (e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            onGoCharacterCards();
-                          }
-                        }
-                      : undefined
-                  }
-                  className={`flex items-center justify-between gap-2.5 px-3 py-2.5 transition ${
-                    onGoCharacterCards ? 'cursor-pointer hover:bg-[var(--wf-bg-card)]' : ''
-                  } ${
-                    contractPreflight && !contractPreflight.ok ? 'bg-rose-500/8' : ''
-                  }`}
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <FramedTrainerAvatar
-                      sprite={resolveEquippedTrainerSprite(profile, equippedCard.id, getSpeciesLineageIds)}
-                      alt={getTrainerLookById(profile.equippedLookId)?.nameZh ?? equippedCard.nameZh}
-                      frameId={profile.equippedFrameId}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                          {equippedCard.nameZh}
-                        </span>
-                        <span className="shrink-0 rounded-md bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                          {equippedCard.passiveTagZh}
-                        </span>
-                        {profile.equippedLookId && getTrainerLookById(profile.equippedLookId) && (
-                          <span className="shrink-0 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
-                            形象 · {getTrainerLookById(profile.equippedLookId)!.nameZh}
-                          </span>
-                        )}
-                      </div>
-                      {contractPreflight && (
-                        <div
-                          className={`mt-0.5 flex items-start gap-1 text-[10.5px] font-bold leading-snug ${
-                            contractPreflight.ok
-                              ? 'text-[#0f766e] dark:text-[color:var(--skin-accent-bright)]'
-                              : 'text-[#e11d48] dark:text-[#fda4af]'
-                          }`}
-                        >
-                          {!contractPreflight.ok && <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />}
-                          <span>{contractPreflight.text}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  {onGoCharacterCards && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onGoCharacterCards();
-                      }}
-                      className="wf-btn wf-btn-slate h-8 shrink-0 !rounded-lg gap-0.5 px-2.5 text-[11px]"
-                    >
-                      <span>角色</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Row 3: Concise Rules Summary (Core 1-line tuple + active non-default deviations only) */}
-              <div
-                role={onLaunchConfigChange ? 'button' : undefined}
-                tabIndex={onLaunchConfigChange ? 0 : undefined}
-                onClick={onLaunchConfigChange ? () => setRulesDrawerOpen(true) : undefined}
-                onKeyDown={
-                  onLaunchConfigChange
-                    ? (e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setRulesDrawerOpen(true);
-                        }
-                      }
-                    : undefined
-                }
-                className={`px-3 py-2.5 transition ${
-                  onLaunchConfigChange ? 'cursor-pointer hover:bg-[var(--wf-bg-card)]' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <SlidersHorizontal className="h-4 w-4 shrink-0 text-[color:var(--skin-accent-strong)]" />
-                    <div className="min-w-0">
-                      <div className="truncate font-black text-[var(--wf-ink)]">
-                        {diffLabelZh} · {effectiveBattleFormat === 'DOUBLES' ? '双打' : '单打'} ·{' '}
-                        {effectiveReleaseOnFaint ? '濒死放生' : '休闲模式'}
-                      </div>
-                      {activeGimmickNames.length > 0 && (
-                        <div className="mt-0.5 truncate text-[10px] font-black text-[#ec4899] dark:text-[#f472b6]">
-                          机制：{activeGimmickNames.join(' · ')}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  {onLaunchConfigChange && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRulesDrawerOpen(true);
-                      }}
-                      className="wf-btn wf-btn-slate h-8 shrink-0 !rounded-lg gap-0.5 px-2.5 text-[11px]"
-                    >
-                      <span>配置</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {hasActiveRuleDeviations && (
-                  <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
-                    {effectivePatchMode && (
-                      <span className="rounded-full bg-[#7c3aed]/15 px-2 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
-                        补丁模式
-                      </span>
-                    )}
-                    {hasActiveEnemyGimmickBonus && (
-                      <span className="rounded-full bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
-                        敌方机制 +30%
-                      </span>
-                    )}
-                    {effectiveBagWipe && (
-                      <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
-                        裸包开局
-                      </span>
-                    )}
-                    {!effectiveEvGain && (
-                      <span className="rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[10px] font-black text-[#0284c7] dark:text-[#7dd3fc]">
-                        关 EV
-                      </span>
-                    )}
-                    {labDexRulesUnlocked && effectiveDifficulty !== 'BRUTAL' && launchConfig.overLevel && (
-                      <span className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10px] font-black text-[#d97706] dark:text-[#fbbf24]">
-                        允许超限
-                      </span>
-                    )}
-                    {hardDiffUnlocked && launchConfig.seed.trim() && (
-                      <span className="font-pixel-num rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[#0f766e] dark:text-[color:var(--skin-accent-light)]">
-                        种子 {launchConfig.seed.trim()}
-                      </span>
-                    )}
-                    {lockedUniqueOffers.length > 0 && (
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
-                          hasExoticLocked
-                            ? 'bg-rose-500/18 text-rose-700 dark:text-rose-300'
-                            : 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                        }`}
-                      >
-                        <UniqueIcon
-                          rarity={hasExoticLocked ? 'EXOTIC' : 'EPIC'}
-                          className="h-3 w-3"
-                        />
-                        <span>独特追踪：{lockedUniqueNames}</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Sticky Bottom Launch Bar (Only shown once starter is adopted — zero duplicate adopt button!) */}
-        {!needsFirstAdopt && (
-          <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
-            {confirmContractEmbark && contractPreflight && !contractPreflight.ok && (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-rose-500/12 px-2.5 py-1.5 text-[10.5px] font-black text-[#be123c] dark:text-[#fda4af]">
-                <span>当前阵容将使角色试炼失效，仍要出发？</span>
-                <button
-                  type="button"
-                  onClick={() => setConfirmContractEmbark(false)}
-                  className="shrink-0 underline"
-                >
-                  取消
-                </button>
-              </div>
-            )}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={loading || !profileHydrated}
-                onClick={() => {
-                  if (contractPreflight && !contractPreflight.ok && !confirmContractEmbark) {
-                    setConfirmContractEmbark(true);
-                    return;
-                  }
-                  setConfirmContractEmbark(false);
-                  handleClickEmbark();
-                }}
-                className={`wf-btn h-12 flex-1 gap-2 text-sm ${
-                  confirmContractEmbark && contractPreflight && !contractPreflight.ok
-                    ? 'wf-btn-danger'
-                    : 'wf-btn-gold'
-                }`}
-              >
-                <Play className="h-4 w-4 fill-current" />
-                {loading
-                  ? '生成路径中…'
-                  : confirmContractEmbark && contractPreflight && !contractPreflight.ok
-                    ? '确认破约出发'
-                    : '出发冒险！'}
-              </button>
-              <button
-                type="button"
-                disabled={loading || !profileHydrated}
-                onClick={() => setEmbarkStep('pick_random')}
-                title="本局临时 3 选 1，不影响原搭档"
-                className="wf-btn wf-btn-cyan h-12 shrink-0 gap-1 px-3 text-xs"
-              >
-                <Dices className="h-4 w-4" />
-                <span>随机搭档</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 1-Tap Out-of-Run Partner Cultivation Sheet */}
-        {cultivatingMon && profile && (
-          <Suspense fallback={null}>
-            <PartnerCultivationSheet
-              profile={profile}
-              monUid={cultivatingMon.uid}
-              initialTab={cultivatingMon.tab ?? 'iv'}
-              onProfileUpdated={onProfileUpdated}
-              onClose={() => setCultivatingMon(null)}
-              onGoTown={onGoTown}
-            />
-          </Suspense>
-        )}
-
-        {/* Clean 2-Column 10-Generation Selector Modal */}
-        {genModalOpen && onLaunchConfigChange && (
-          <WfModal
-            variant="sheet"
-            onClose={() => setGenModalOpen(false)}
-            panelClassName="max-h-[84dvh] max-w-md p-3.5 sm:!rounded-2xl"
-            title={
-              <>
-                <Sparkles className="h-4 w-4 text-[#0284c7] dark:text-[#7dd3fc]" />
-                <span>选择冒险世代</span>
-                <span className="font-pixel-num rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
-                  {generationsUnlocked ? `${clearedGenCount}/9` : '首通解锁'}
-                </span>
-              </>
-            }
-          >
-              <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-0.5">
-                {GENERATIONS_CATALOG.map((gen) => {
-                  const locked = gen.id !== 'modern' && !generationsUnlocked;
-                  const active = effectiveGen.id === gen.id;
-                  const cleared = gen.id !== 'modern' && clearedGenSet.has(gen.id);
-                  const rewardCard = gen.unlockCardId ? getCharacterCardById(gen.unlockCardId) : null;
-
-                  return (
-                    <button
-                      key={gen.id}
-                      type="button"
-                      disabled={locked}
-                      onClick={() => {
-                        onLaunchConfigChange({
-                          ...launchConfig,
-                          pokedexVariant: gen.pokedexVariantKey,
-                        });
-                        setGenModalOpen(false);
-                      }}
-                      className={`flex flex-col justify-between rounded-xl p-2.5 text-left transition ${
-                        active
-                          ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]'
-                          : locked
-                            ? 'bg-[var(--wf-seg-bg)] opacity-60'
-                            : 'bg-[var(--wf-bg-card)] active:scale-[0.98]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <TrainerAvatar
-                          sprite={gen.representativeSprite}
-                          alt={gen.nameZh}
-                          variant="trainer"
-                          className={`h-11 w-11 shrink-0 ${locked ? 'grayscale' : ''}`}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1">
-                            <span
-                              className="wf-keep-white rounded px-1.5 py-[1px] text-[10px] font-black text-white"
-                              style={{ backgroundColor: gen.accentHex }}
-                            >
-                              {gen.badgeZh}
-                            </span>
-                            {locked && <Lock className="h-3 w-3 shrink-0 text-[var(--wf-ink-muted)]" />}
-                          </div>
-                          <div className="mt-0.5 truncate text-xs font-black text-[var(--wf-ink)]">
-                            {gen.nameZh}
-                          </div>
-                          <div className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {gen.speciesCount} 种
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-between gap-1 text-[10px] font-black">
-                        {cleared ? (
-                          <span className="inline-flex items-center gap-0.5 text-[#b45309] dark:text-[#fbbf24]">
-                            <Crown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>已制霸</span>
-                          </span>
-                        ) : rewardCard ? (
-                          <span className="inline-flex min-w-0 items-center gap-0.5 text-[#0369a1] dark:text-[#7dd3fc]">
-                            <IdCard className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{rewardCard.nameZh}</span>
-                          </span>
-                        ) : (
-                          <span className="text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">全世代</span>
-                        )}
-                        {active && (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                            <Check className="h-3 w-3" />
-                            当前
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-          </WfModal>
-        )}
-
-        {/* Quick In-Adventure Rules Drawer */}
-        {rulesDrawerOpen && onLaunchConfigChange && (() => {
-          const activeGimmicks = launchConfig.enabledGimmicks ?? [];
-
-          const toggleGimmick = (id: BattleGimmickId) => {
-            const meta = FRONTIER_PEDESTALS_CATALOG.find((p) => p.id === id);
-            if (meta) setRulesFocusTip(`${meta.itemNameZh}：${meta.descZh}`);
-            const next = activeGimmicks.includes(id)
-              ? activeGimmicks.filter((g) => g !== id)
-              : [...activeGimmicks, id];
-            onLaunchConfigChange({ ...launchConfig, enabledGimmicks: next });
-          };
-
-          return (
-            <WfModal
-              variant="sheet"
-              onClose={() => setRulesDrawerOpen(false)}
-              panelClassName="max-h-[84dvh] pb-3.5 pt-2.5"
-              title={
-                <>
-                  <SlidersHorizontal className="h-4 w-4 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]" />
-                  <span>冒险规则</span>
-                  {bountyMult > 1 && (
-                    <span className="font-pixel-num rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">
-                      赏金 {bountyMult.toFixed(2)}×
-                    </span>
-                  )}
-                </>
-              }
-            >
-                {rulesFocusTip && (
-                  <div className="mb-2 rounded-xl bg-[color:var(--skin-accent)]/12 px-2.5 py-1.5 text-[10.5px] font-bold text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                    {rulesFocusTip}
-                  </div>
-                )}
-
-                <div className="flex flex-col gap-3 overflow-y-auto pr-0.5 text-xs">
-                  {/* 1. Difficulty — Segmented Track */}
-                  <div>
-                    <div className="mb-1 flex items-center justify-between text-[11px] font-black text-[var(--wf-ink-muted)]">
-                      <span>难度</span>
-                      {effectiveDifficulty === 'EASY' && (
-                        <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
-                          不计榜
-                        </span>
-                      )}
-                    </div>
-                    <WfSegment
-                      size="sm"
-                      value={effectiveDifficulty}
-                      onChange={(nextDiff) => {
-                        const locked = nextDiff === 'BRUTAL' && !hardDiffUnlocked;
-                        if (locked) {
-                          setRulesFocusTip('残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
-                          return;
-                        }
-                        setRulesFocusTip(
-                          nextDiff === 'EASY' ? '休闲模式：不计入榜单、名人堂与冠军连战' : null
-                        );
-                        onLaunchConfigChange({
-                          ...launchConfig,
-                          difficulty: nextDiff,
-                          ...(nextDiff === 'BRUTAL' ? { overLevel: false } : {}),
-                        });
-                      }}
-                      options={DIFFICULTIES.map((d) => ({
-                        id: d.id,
-                        label: d.label,
-                        activeTone: 'gold',
-                        locked: d.id === 'BRUTAL' && !hardDiffUnlocked,
-                      }))}
-                    />
-                  </div>
-
-                  {/* 2. Format — Segmented Track */}
-                  <div>
-                    <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">赛制</div>
-                    <WfSegment
-                      size="sm"
-                      value={effectiveBattleFormat}
-                      onChange={(fmt) => {
-                        const locked = fmt === 'DOUBLES' && !doublesUnlocked;
-                        if (locked) {
-                          setRulesFocusTip('双打 2v2：需在城镇「城镇广场」升级「对战学院」解锁');
-                          return;
-                        }
-                        setRulesFocusTip(null);
-                        onLaunchConfigChange({ ...launchConfig, battleFormat: fmt });
-                      }}
-                      options={[
-                        { id: 'SINGLES', label: '单打 1v1', activeTone: 'cyan' },
-                        {
-                          id: 'DOUBLES',
-                          label: '双打 2v2',
-                          activeTone: 'cyan',
-                          locked: !doublesUnlocked,
-                        },
-                      ]}
-                    />
-                  </div>
-
-                  {/* 3. Rule Toggles (Unified Name + Switch rows & 2-Segment Faint Mode) */}
-                  <div className="space-y-2 border-t border-[var(--wf-border-card)] pt-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-black text-[var(--wf-ink-muted)]">濒死处理</span>
-                      <WfSegment
-                        size="sm"
-                        value={launchConfig.releaseOnFaint ? 'classic' : 'casual'}
-                        onChange={(v) => {
-                          const nextVal = v === 'classic';
-                          setRulesFocusTip(
-                            nextVal
-                              ? '经典放生：战斗中濒死的宝可梦战后永久离队'
-                              : '休闲保留：濒死宝可梦保留在队伍中，不放生'
-                          );
-                          onLaunchConfigChange({ ...launchConfig, releaseOnFaint: nextVal });
-                        }}
-                        options={[
-                          { id: 'casual', label: '休闲 · 保留', activeTone: 'cyan' },
-                          { id: 'classic', label: '经典 · 放生', activeTone: 'rose' },
-                        ]}
-                        className="w-52"
-                      />
-                    </div>
-
-                    <div className="flex min-h-10 items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
-                      <span className="text-[11px] font-black text-[var(--wf-ink)]">补丁模式</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={effectivePatchMode}
-                        aria-label="补丁模式"
-                        onClick={() => {
-                          const nextVal = !effectivePatchMode;
-                          setRulesFocusTip(
-                            nextVal
-                              ? '补丁模式：启用原版 825 只物种改版与 95 个招式调整（含冻伤与进化简化）'
-                              : '标准模式：恢复官方默认物种属性、种族值、特性与招式'
-                          );
-                          onLaunchConfigChange({ ...launchConfig, patchMode: nextVal });
-                          if (onTogglePatchMode) {
-                            void onTogglePatchMode(nextVal);
-                          }
-                        }}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
-                          effectivePatchMode ? 'bg-[#7c3aed]' : 'bg-slate-400/50 dark:bg-slate-600'
-                        }`}
-                      >
-                        <span
-                          className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                            effectivePatchMode ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {!labDexRulesUnlocked ? (
-                      <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
-                        <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="h-3 w-3 shrink-0" />
-                          <span className="truncate">高阶规则 · 博士实验室解锁</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRulesDrawerOpen(false);
-                            onGoTown('prof_lab');
-                          }}
-                          className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
-                        >
-                          前往 →
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)]">
-                        {([
-                          {
-                            id: 'overLevel',
-                            label: '突破等级上限',
-                            on: effectiveDifficulty !== 'BRUTAL' && Boolean(launchConfig.overLevel),
-                            disabled: effectiveDifficulty === 'BRUTAL',
-                            disabledBadge: effectiveDifficulty === 'BRUTAL' ? '残酷禁用' : undefined,
-                            onToggle: () => {
-                              if (effectiveDifficulty === 'BRUTAL') return;
-                              setRulesFocusTip(null);
-                              onLaunchConfigChange({ ...launchConfig, overLevel: !launchConfig.overLevel });
-                            },
-                          },
-                          {
-                            id: 'evGain',
-                            label: '性格与努力值',
-                            on: Boolean(launchConfig.evGain ?? true),
-                            disabled: false,
-                            disabledBadge: undefined,
-                            onToggle: () => {
-                              setRulesFocusTip(null);
-                              onLaunchConfigChange({ ...launchConfig, evGain: !(launchConfig.evGain ?? true) });
-                            },
-                          },
-                          {
-                            id: 'bagWipe',
-                            label: '裸包开局',
-                            on: Boolean(launchConfig.bagWipe),
-                            disabled: false,
-                            disabledBadge: undefined,
-                            onToggle: () => {
-                              const next = !launchConfig.bagWipe;
-                              setRulesFocusTip(
-                                next
-                                  ? '裸包开局：不带入局外背包与硬币盒，以 5 球 + 1 伤药起步'
-                                  : '快照带入：带入局外背包、硬币盒与搭档携带物，局后无损恢复'
-                              );
-                              onLaunchConfigChange({ ...launchConfig, bagWipe: next });
-                            },
-                          },
-                        ]).map((rule) => (
-                          <div key={rule.id} className="flex min-h-10 items-center justify-between gap-2 py-1.5">
-                            <span className="truncate text-[11px] font-black text-[var(--wf-ink)]">
-                              {rule.label}
-                            </span>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              {rule.disabledBadge && (
-                                <span className="rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-rose-600 dark:text-rose-300">
-                                  {rule.disabledBadge}
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                role="switch"
-                                disabled={rule.disabled}
-                                aria-checked={rule.on}
-                                aria-label={rule.label}
-                                onClick={rule.onToggle}
-                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition disabled:opacity-45 ${
-                                  rule.on ? 'bg-[color:var(--skin-accent)]' : 'bg-slate-400/50 dark:bg-slate-600'
-                                }`}
-                              >
-                                <span
-                                  className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                                    rule.on ? 'translate-x-5' : 'translate-x-0'
-                                  }`}
-                                />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 4. Custom Seed & Special Challenges (Explicit unlock conditions + deep link to district upgrade tab) */}
-                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-                    {hardDiffUnlocked ? (
-                      <div className="flex items-center gap-2">
-                        <span className="shrink-0 text-[11px] font-black text-[var(--wf-ink-muted)]">种子</span>
-                        <input
-                          type="text"
-                          value={launchConfig.seed}
-                          onChange={(e) => onLaunchConfigChange({ ...launchConfig, seed: e.target.value })}
-                          placeholder="留空随机生成"
-                          className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[color:var(--skin-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/40"
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="h-3 w-3 shrink-0" />
-                          <span className="truncate">自定义种子 · 城镇广场升「对战学院」</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRulesDrawerOpen(false);
-                            onGoTown('town_square');
-                          }}
-                          className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
-                        >
-                          前往 →
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 5. Special Challenges */}
-                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-                    {campaignsUnlocked ? (
-                      <>
-                        <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">特殊挑战</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {CAMPAIGNS_CATALOG.map((camp) => {
-                            const active = effectiveCampaign.id === camp.id;
-                            return (
-                              <button
-                                key={camp.id}
-                                type="button"
-                                onClick={() => {
-                                  setRulesFocusTip(`${camp.nameZh}：${camp.descZh}`);
-                                  onLaunchConfigChange({ ...launchConfig, campaignId: camp.id });
-                                }}
-                                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-black transition ${
-                                  active
-                                    ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
-                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                                }`}
-                              >
-                                {camp.nameZh}
-                                {camp.scoreBonusPct > 0 && (
-                                  <span className={`font-pixel-num text-[9.5px] ${active ? 'opacity-90' : 'text-[#d97706]'}`}>
-                                    +{Math.round(camp.scoreBonusPct * 100)}%
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="h-3 w-3 shrink-0 text-[#e0760c]" />
-                          <span className="truncate">特殊挑战 · 城镇广场升「挑战沙盘」</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRulesDrawerOpen(false);
-                            onGoTown('town_square');
-                          }}
-                          className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
-                        >
-                          前往 →
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 6. Battle Gimmicks */}
-                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-                    {frontierBuilt ? (
-                      <div className="flex flex-col gap-2">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-black text-[#ec4899]">对战机制</span>
-                          {unlockedGimmicks.length < FRONTIER_PEDESTALS_CATALOG.length && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRulesDrawerOpen(false);
-                                onGoTown('challenge_frontier');
-                              }}
-                              className="text-[10px] font-black text-[#0f766e] dark:text-[color:var(--skin-accent-light)]"
-                            >
-                              建造台座 →
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {FRONTIER_PEDESTALS_CATALOG.map((p) => {
-                            const unlocked = unlockedGimmicks.includes(p.id);
-                            const active = unlocked && activeGimmicks.includes(p.id);
-                            return (
-                              <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => {
-                                  if (!unlocked) {
-                                    setRulesFocusTip(`挑战前沿 · 建造「${p.nameZh}台座」后解锁`);
-                                    return;
-                                  }
-                                  toggleGimmick(p.id);
-                                }}
-                                className={`inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[10.5px] font-black transition ${
-                                  !unlocked
-                                    ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-65'
-                                    : active
-                                      ? 'wf-keep-white text-white shadow-xs'
-                                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                                }`}
-                                style={active ? { backgroundColor: p.accentHex } : undefined}
-                              >
-                                {!unlocked ? <Lock className="h-2.5 w-2.5" /> : <GimmickIcon kind={p.id} className="h-3.5 w-3.5" />}
-                                {p.nameZh}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {unlockedGimmicks.length > 0 && (
-                          <div className="flex min-h-9 items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[11px] font-black text-[var(--wf-ink)]">敌方机制解放</span>
-                              <span className="font-pixel-num rounded-full bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
-                                赏金/建材 +30%
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={Boolean(launchConfig.enemyGimmicksEnabled)}
-                              aria-label="敌方机制解放"
-                              onClick={() => {
-                                const nextOn = !launchConfig.enemyGimmicksEnabled;
-                                setRulesFocusTip(
-                                  nextOn
-                                    ? '敌方机制解放：强敌与馆主启用特殊机制，赏金与建材 +30%'
-                                    : null
-                                );
-                                onLaunchConfigChange({
-                                  ...launchConfig,
-                                  enemyGimmicksEnabled: nextOn,
-                                });
-                              }}
-                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
-                                launchConfig.enemyGimmicksEnabled ? 'bg-[#e11d48]' : 'bg-slate-400/50 dark:bg-slate-600'
-                              }`}
-                            >
-                              <span
-                                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                                  launchConfig.enemyGimmicksEnabled ? 'translate-x-5' : 'translate-x-0'
-                                }`}
-                              />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="h-3 w-3 shrink-0 text-[#ec4899]" />
-                          <span className="truncate">对战机制 · 首通名人堂后建「挑战前沿」</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRulesDrawerOpen(false);
-                            onGoTown('challenge_frontier');
-                          }}
-                          className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
-                        >
-                          前往 →
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-3 border-t border-[var(--wf-border-card)] pt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setRulesDrawerOpen(false)}
-                    className="wf-btn wf-btn-emerald h-10 w-full text-xs"
-                  >
-                    完成配置
-                  </button>
-                </div>
-            </WfModal>
-          );
-        })()}
-
-        {/* Starter / Partner Picker Bottom Sheet Drawer */}
-        {starterPickerOpen && (
-          <WfModal
-            variant="sheet"
-            onClose={() => setStarterPickerOpen(false)}
-            panelClassName="max-h-[82dvh]"
-            title={
-              <>
-                <span>{pickerTargetSlot === 'partner' ? '选择双打副搭档' : '选择搭档'}</span>
-                <span className="font-pixel-num rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
-                  Lv.{entryStartLevel}
-                </span>
-              </>
-            }
-          >
-              {/* Safari Zone Tabs: Regular vs Legends Cave */}
-              <WfSegment
-                size="sm"
-                value={safariZoneTab}
-                onChange={setSafariZoneTab}
-                options={[
-                  {
-                    id: 'regular',
-                    label: '常规原野区',
-                    badge: starterPool.filter((s) => !s.isLegendary).length,
-                    activeTone: 'cyan',
-                  },
-                  {
-                    id: 'legends',
-                    label: '传说洞窟',
-                    badge: starterPool.filter((s) => s.isLegendary).length,
-                    activeTone: 'gold',
-                  },
-                ]}
-              />
-
-              {safariZoneTab === 'legends' && !hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends') && (
-                <div className="mt-2 text-[11px] font-bold text-[#e0760c]">
-                  城镇建造传说洞窟或捕获传说后解锁
-                </div>
-              )}
-
-              <div className="mt-2.5 flex flex-col gap-2">
-                <WfSearchInput
-                  value={starterQuery}
-                  onChange={setStarterQuery}
-                  placeholder="搜索名称 / 属性 / 编号"
-                  inputClassName="h-9 rounded-xl"
-                />
-                {starterTypes.length > 1 && (
-                  <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setStarterType('ALL')}
-                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
-                        starterType === 'ALL'
-                          ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                          : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                      }`}
-                    >
-                      全部
-                    </button>
-                    {starterTypes.map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setStarterType(t)}
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
-                          starterType === t
-                            ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                            : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                        }`}
-                      >
-                        {getTypeZh(t)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-3 grid flex-1 grid-cols-3 gap-2 overflow-y-auto pb-2">
-                {(() => {
-                  const zoneList = filteredStarters.filter((s) =>
-                    safariZoneTab === 'legends' ? s.isLegendary : !s.isLegendary
-                  );
-                  if (zoneList.length === 0) {
-                    return (
-                      <div className="col-span-3 py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                        {safariZoneTab === 'legends' ? '暂无传说宝可梦' : '无匹配搭档'}
-                      </div>
-                    );
-                  }
-                  const speciesTotals = new Map<string, number>();
-                  for (const item of zoneList) {
-                    speciesTotals.set(item.id, (speciesTotals.get(item.id) ?? 0) + 1);
-                  }
-                  const speciesSeen = new Map<string, number>();
-                  return zoneList.map((sp) => {
-                    const dupTotal = speciesTotals.get(sp.id) ?? 1;
-                    const dupIndex = (speciesSeen.get(sp.id) ?? 0) + 1;
-                    speciesSeen.set(sp.id, dupIndex);
-                    const sameAsStarter = sp.uid && selectedStarterMeta?.uid
-                      ? sp.uid === selectedStarterMeta.uid
-                      : sp.id === selectedStarterMeta?.id;
-                    const sameAsPartner = sp.uid && selectedPartnerMeta?.uid
-                      ? sp.uid === selectedPartnerMeta.uid
-                      : sp.id === daycarePartnerId;
-                    const active = pickerTargetSlot === 'partner' ? sameAsPartner : sameAsStarter;
-                    const occupiedByOther = pickerTargetSlot === 'partner' && sameAsStarter;
-                    return (
-                      <button
-                        key={sp.uid ?? sp.id}
-                        type="button"
-                        disabled={occupiedByOther}
-                        onClick={() => {
-                          void handleSelectOwnedSlot(pickerTargetSlot, sp.id, sp.uid);
-                          setStarterPickerOpen(false);
-                        }}
-                        className={`relative flex flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 transition active:scale-95 disabled:opacity-45 ${
-                          active ? 'ring-2 ring-[color:var(--skin-accent)]' : ''
-                        }`}
-                      >
-                        <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5">
-                          <ItemSprite itemKey={sp.pokeball} className="h-3.5 w-3.5" />
-                          {sp.item && <ItemSprite itemKey={sp.item} className="h-3.5 w-3.5" />}
-                        </div>
-                        {occupiedByOther ? (
-                          <span className="wf-keep-white absolute right-1 top-1 rounded bg-[color:var(--skin-accent)] px-1 text-[10px] font-black text-white">
-                            搭档
-                          </span>
-                        ) : (
-                          <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
-                            {sp.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
-                            {sp.isUniqueVariant && <UniqueBadge rarity={sp.uniqueMeta?.rarity} iconOnly compact />}
-                          </div>
-                        )}
-                        <PokemonSprite
-                          speciesId={sp.id}
-                          dexNum={sp.dexNum || undefined}
-                          shiny={sp.shiny}
-                          variant="sky-gen9"
-                          className="h-14 w-14"
-                        />
-                        <span className="mt-1 max-w-full truncate text-xs font-black text-[var(--wf-ink)]">
-                          {sp.uniqueMeta?.titleZh || sp.zhName}
-                          {dupTotal > 1 ? ` #${dupIndex}` : ''}
-                        </span>
-                        <span className="mt-0.5 max-w-full truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          {sp.nature ? getNatureZh(sp.nature) : sp.types.map((t) => getTypeZh(t)).join('/')}
-                          {sp.ivTotal !== null ? ` · ${sp.ivTotal}` : ''}
-                        </span>
-                        {dupTotal > 1 && sp.ability && (
-                          <span className="max-w-full truncate text-[10px] font-bold text-[color:var(--skin-accent-strong)] dark:text-[color:var(--skin-accent-light)]">
-                            {getAbilityZh(sp.ability, sp.ability)}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  });
-                })()}
-              </div>
-          </WfModal>
-        )}
-
-        {/* First-time Prof Lab Initial Partner Adoption (empty PC Box only) */}
-        {firstAdoptOpen && needsFirstAdopt && (
-          <Suspense fallback={null}>
-            <InitialStarterModal
-              pokedexVariant={effectiveGen.pokedexVariantKey}
-              profileId={profile?.id}
-              mode="initial_adopt"
-              onClose={() => setFirstAdoptOpen(false)}
-              onClaim={async (choice: StarterBlindBoxOption) => {
-                const activeProfile = profile ?? (await ensureProfile());
-                if (!activeProfile) return;
-                const res = await apiFetch(`/api/profile/${activeProfile.id}/claim-starter`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ speciesId: choice.speciesId, shiny: choice.shiny }),
-                });
-                if (res.ok) {
-                  const data = (await res.json()) as { profile: PlayerProfile };
-                  onProfileUpdated(data.profile);
-                  setStarterId(choice.speciesId);
-                } else {
-                  const err = (await res.json().catch(() => null)) as { error?: string } | null;
-                  setLaunchError(err?.error ?? '领养首位搭档失败');
-                }
-                setFirstAdoptOpen(false);
-              }}
-            />
-          </Suspense>
-        )}
-
-        {/* One-Shot 3-Ball Random Starter Preview: closing/Esc cancels cleanly without starting a run */}
-        {embarkStep === 'pick_random' && selectedStarterMeta && (
-          <Suspense fallback={null}>
-            <InitialStarterModal
-              pokedexVariant={effectiveGen.pokedexVariantKey}
-              profileId={profile?.id}
-              mode="embark_random"
-              cancelLabel="返回"
-              fallbackEmbarkLabel={`带「${selectedStarterMeta.zhName}」出发`}
-              onClose={() => {
-                setEmbarkStep(null);
-              }}
-              onFallbackEmbark={async () => {
-                await executeStartRun();
-              }}
-              onClaim={async (choice: StarterBlindBoxOption, unchosenIds: string[]) => {
-                await executeStartRun({ choice, unchosenIds });
-              }}
-            />
-          </Suspense>
-        )}
-      </div>
+      <AdventureDepartureGate
+        profile={profile}
+        profileHydrated={profileHydrated}
+        loading={loading}
+        launchError={launchError}
+        setLaunchError={setLaunchError}
+        launchConfig={launchConfig}
+        onLaunchConfigChange={onLaunchConfigChange}
+        onTogglePatchMode={onTogglePatchMode}
+        starterPool={starterPool}
+        starterId={starterId}
+        setStarterId={setStarterId}
+        starterUid={starterUid}
+        daycarePartnerId={daycarePartnerId}
+        daycarePartnerUid={daycarePartnerUid}
+        firstAdoptOpen={firstAdoptOpen}
+        setFirstAdoptOpen={setFirstAdoptOpen}
+        embarkStep={embarkStep}
+        setEmbarkStep={setEmbarkStep}
+        ensureProfile={ensureProfile}
+        onProfileUpdated={onProfileUpdated}
+        onGoTown={onGoTown}
+        onGoCharacterCards={onGoCharacterCards}
+        handleSelectOwnedSlot={handleSelectOwnedSlot}
+        handleSwapDoublesLeads={handleSwapDoublesLeads}
+        executeStartRun={executeStartRun}
+        handleClickEmbark={handleClickEmbark}
+      />
     );
   }
 
@@ -5628,7 +3783,7 @@ function AdventureScreen({
       {embarkRevealRunId === run.id && (
         <EmbarkRevealOverlay
           run={run}
-          cardNameZh={getCharacterCardById(profile?.equippedCardId || 'brendan')?.nameZh}
+          cardNameZh={getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan')?.nameZh}
           onDone={() => setEmbarkRevealRunId(null)}
         />
       )}
@@ -5684,9 +3839,11 @@ function AdventureScreen({
         selectableNodeIds={selectableNodeIds}
         selectedNode={selectedNode}
         onSelectNode={setSelectedNode}
-        onEnterNode={node => node.roomType === 'MINIBOSS'
-          ? battleEntry.request(() => handleEnterNode(node))
-          : handleEnterNode(node)}
+        onEnterNode={node =>
+          node.roomType === 'MINIBOSS' || node.roomType === 'LEGENDARY'
+            ? battleEntry.request(() => handleEnterNode(node))
+            : handleEnterNode(node)
+        }
         loading={loading}
         busyNodeAction={busyNodeAction}
         onUseFlask={pendingContest ? () => setPrizeGuard(true) : handleUseFlaskGlobal}

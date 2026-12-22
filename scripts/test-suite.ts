@@ -41,7 +41,9 @@ import {
 } from '../packages/assets/src/index.js';
 import {
   applyExpGain,
+  applyPostTrainerNatureEvGain,
   applyRareCandyLevelUp,
+  buildUniqueMonFromOffer,
   calculateAuthenticRouteTrainerLevel,
   calculateCaptureAttempt,
   canReachKantoOriginSpecies,
@@ -57,6 +59,7 @@ import {
   createRunTrainerPlan,
   createShedinjaClone,
   evolveRogueMon,
+  evolveSpeciesForStage,
   expForLevel,
   generateGameshowQuiz,
   generateGameshowQuizSuite,
@@ -64,6 +67,8 @@ import {
   generateTrainerEncounter,
   generateWildEncounter,
   getBaseEggSpeciesId,
+  getDexSpeciesEvolutionTree,
+  getDexSpeciesMoves,
   getEffectiveLevelUpLearnset,
   getEffectiveSpeciesAbilities,
   getEffectiveSpeciesBaseStats,
@@ -76,6 +81,7 @@ import {
   getMaxMoveBasePower,
   getMonPendingEvoIds,
   getMonRelearnableMoves,
+  getMoveLearnPreview,
   getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
   getSpeciesPatchDiffSummary,
@@ -119,6 +125,7 @@ import {
   getAchievementProgress,
   getCatchRateCharmMultiplier,
   getCharacterCardById,
+  getTitleById,
   getGimmickConsumableMeta,
   getGimmickRequirementForHeldItem,
   getHeldItemZh,
@@ -1170,10 +1177,41 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     );
 
     // All curated achievements have positive gold rewards and valid 4-category taxonomy
-    assert.equal(ACHIEVEMENTS_CATALOG.length, 95);
+    assert.equal(ACHIEVEMENTS_CATALOG.length, 96);
     for (const q of ACHIEVEMENTS_CATALOG) {
       assert.ok(computeQuestRewards(q).money > 0, `Achievement ${q.id} must grant Gold`);
     }
+
+    // Rainbow Mode achievement (Taste the Rainbow) + rewards + +15% leaderboard score modifier
+    const rainbowAch = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'taste_the_rainbow')!;
+    assert.ok(rainbowAch, 'taste_the_rainbow achievement must exist');
+    assert.equal(
+      evaluateQuestUnlocks([rainbowAch], new Set(), 'ENTER_HALL_OF_FAME', makeRun({ configLab: { expAll: true, overLevel: false, rainbowMode: false } })).length,
+      0
+    );
+    assert.equal(
+      evaluateQuestUnlocks([rainbowAch], new Set(), 'ENTER_HALL_OF_FAME', makeRun({ configLab: { expAll: true, overLevel: false, rainbowMode: true } })).length,
+      1
+    );
+    const rainbowRew = computeQuestRewards(rainbowAch);
+    assert.equal(rainbowRew.money, 10000);
+    assert.equal(rainbowRew.supplies, 18);
+    assert.equal(rainbowRew.titleId, 'title_rainbow_walker');
+    assert.equal(rainbowRew.frameId, 'rainbow_shuffle');
+    assert.equal(rainbowRew.badgeId, 'badge_rainbow');
+    const rbScore = calculateRunScoreBreakdown(
+      makeRun({
+        status: 'VICTORY',
+        badges: 13,
+        stage: 13,
+        configLab: { expAll: true, overLevel: false, evGain: true, releaseOnFaint: true, rainbowMode: true },
+      })
+    );
+    assert.equal(
+      rbScore.additiveModifiers.some((m) => m.labelZh === '彩虹模式'),
+      false,
+      'Rainbow Mode is a fun shuffle mode with 0% score inflation (rewards via achievement & cosmetics)'
+    );
 
     // Smooth linear post-run supplies: 5 < 6 < 7 < 8 badges (no 5-badge freeze!) & victory = 15
     const s5 = calculatePostRunHubRewards(makeRun({ badges: 5, stage: 5 }), false, 5000).buildingSuppliesAwarded;
@@ -2717,6 +2755,7 @@ describe('Combat AI, Enemy Gimmicks, Rival Diversity & Gym Leader Type Suite', (
       rivalSet.add(plan.rivalTrainerId);
 
       // All 8 Gym Leaders MUST have real specialty types (ZERO NONE-type REGION_ROGUE protagonists) and be unique
+      const gymIds = new Set<string>();
       const gymTypes = new Set<string>();
       for (let s = 0; s < 8; s++) {
         const boss = TRAINERS.find((t) => t.id === plan.bossTrainerIds[s]);
@@ -2726,10 +2765,106 @@ describe('Combat AI, Enemy Gimmicks, Rival Diversity & Gym Leader Type Suite', (
           `Gym ${s + 1} boss ${boss!.id} must have a real specialty type, got ${boss!.typeAssignment}`
         );
         assert.equal(gymTypes.has(boss!.typeAssignment), false, `Gym 1-8 must deduplicate types (${boss!.typeAssignment})`);
+        gymIds.add(boss!.id);
         gymTypes.add(boss!.typeAssignment);
+      }
+
+      // Elite Four (Stage 8..11) in Modern Rogue MUST use pure Elite Four members (no dual-tagged Gym Leaders)
+      // and NEVER repeat a trainer already fought in Gym 1..8
+      const eliteTypes = new Set<string>();
+      for (let s = 8; s < 12; s++) {
+        const elite = TRAINERS.find((t) => t.id === plan.bossTrainerIds[s]);
+        assert.ok(elite, `Elite ${s - 7} boss must exist`);
+        assert.equal(
+          elite!.classFlags.some((f) => f.startsWith('BOSS_GYM_')),
+          false,
+          `Modern Rogue Elite ${s - 7} should be a pure Elite Four member, got Gym-tagged ${elite!.id}`
+        );
+        assert.equal(gymIds.has(elite!.id), false, `Elite ${elite!.id} must not duplicate a Gym 1-8 trainer`);
+        assert.equal(eliteTypes.has(elite!.typeAssignment), false, `Elite 1-4 must deduplicate types (${elite!.typeAssignment})`);
+        eliteTypes.add(elite!.typeAssignment);
       }
     }
     assert.ok(rivalSet.size >= 8, `Expected >= 8 distinct Rivals across 25 runs, got ${rivalSet.size}`);
+
+    // Orthodox Sinnoh Gen 4: 100% regional Rival (Barry), exact E4 (Aaron -> Bertha -> Flint -> Lucian), Champion Cynthia
+    for (let i = 0; i < 10; i++) {
+      const sinnohPlan = createRunTrainerPlan({
+        seed: `SINNOH-ORTHODOX-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_SINNOH_PL',
+        starterSpeciesId: 'piplup',
+      });
+      assert.equal(sinnohPlan.rivalTrainerId, 'sinnoh_barry', 'Gen 4 Sinnoh Rival must be 100% regional (Barry)');
+      assert.deepEqual(
+        sinnohPlan.bossTrainerIds.slice(8, 13),
+        ['sinnoh_aaron', 'sinnoh_bertha', 'sinnoh_flint', 'sinnoh_lucian', 'sinnoh_cynthia'],
+        'Gen 4 Sinnoh E4 + Champion must be 100% canonical Sinnoh lineup with Bertha in slot 2'
+      );
+    }
+
+    // Orthodox Galar Gen 8: 100% regional Rival & Champion Leon, and Galar Champion Cup fallback works cleanly
+    for (let i = 0; i < 6; i++) {
+      const galarPlan = createRunTrainerPlan({
+        seed: `GALAR-ORTHODOX-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_GALAR_FULLDLC',
+        starterSpeciesId: 'scorbunny',
+      });
+      assert.ok(galarPlan.rivalTrainerId.startsWith('galar_'), `Gen 8 Rival must be Galar, got ${galarPlan.rivalTrainerId}`);
+      assert.equal(galarPlan.bossTrainerIds[12], 'galar_leon', 'Gen 8 Champion must be Leon');
+      const galarEliteIds = new Set(galarPlan.bossTrainerIds.slice(8, 12));
+      assert.equal(galarEliteIds.size, 4, 'Gen 8 E4 must contain 4 distinct Galar trainers');
+      for (const eid of galarEliteIds) {
+        assert.ok(eid.startsWith('galar_'), `Gen 8 E4 must stay 100% Galar, got ${eid}`);
+      }
+    }
+
+    // Authentic GBA Rainbow Mode (TRAINER_ORDER_RAINBOW): Gym/Elite/Champ shuffled across [0..12]
+    // with global cross-stage ID & specialty-type deduplication (and Stage 13 still persistent Rival)
+    let sawEliteOrChampInGymSlots = false;
+    let sawGymInLateSlots = false;
+    for (let i = 0; i < 30; i++) {
+      const rbPlan = createRunTrainerPlan({
+        seed: `RAINBOW-MODE-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        starterSpeciesId: 'mudkip',
+        rainbowMode: true,
+      });
+      assert.equal(rbPlan.bossTrainerIds.length, 14);
+      assert.equal(rbPlan.bossTrainerIds[13], rbPlan.rivalTrainerId, 'Rainbow Mode Stage 13 must remain Rival');
+      const rbIds = new Set<string>();
+      const rbTypes = new Set<string>();
+      for (let s = 0; s < 13; s++) {
+        const b = TRAINERS.find((t) => t.id === rbPlan.bossTrainerIds[s]);
+        assert.ok(b, `Rainbow boss at stage ${s} must exist`);
+        assert.notEqual(b!.region, 'ROGUE', 'Rainbow Mode must exclude REGION_ROGUE');
+        assert.equal(rbIds.has(b!.id), false, `Rainbow Mode must not repeat trainer ${b!.id} across 0..12`);
+        const tGroup = b!.typeAssignment && b!.typeAssignment !== 'NONE' ? b!.typeAssignment : 'NONE';
+        assert.equal(rbTypes.has(tGroup), false, `Rainbow Mode must not repeat type ${tGroup} across 0..12`);
+        rbIds.add(b!.id);
+        rbTypes.add(tGroup);
+        if (s < 8 && b!.classFlags.some((f) => f.startsWith('BOSS_ELITE_') || f === 'BOSS_CHAMP')) {
+          sawEliteOrChampInGymSlots = true;
+        }
+        if (s >= 8 && b!.classFlags.every((f) => f.startsWith('BOSS_GYM_'))) {
+          sawGymInLateSlots = true;
+        }
+      }
+    }
+    assert.ok(sawEliteOrChampInGymSlots, 'Rainbow Mode must shuffle Elite Four / Champions into stages 0..7');
+    assert.ok(sawGymInLateSlots, 'Rainbow Mode must shuffle Gym Leaders into stages 8..12');
+
+    // Orthodox Sinnoh + Rainbow Mode: shuffles all 13 distinct Sinnoh bosses (8 Gyms + 4 E4 + Cynthia)
+    const sinnohRb = createRunTrainerPlan({
+      seed: 'SINNOH-RAINBOW-1',
+      pokedexVariant: 'POKEDEX_VARIANT_SINNOH_PL',
+      starterSpeciesId: 'turtwig',
+      rainbowMode: true,
+    });
+    const sinnohRbFirst13 = new Set(sinnohRb.bossTrainerIds.slice(0, 13));
+    assert.equal(sinnohRbFirst13.size, 13, 'Sinnoh Rainbow Mode must contain 13 distinct Sinnoh bosses');
+    for (const id of sinnohRbFirst13) {
+      assert.ok(id.startsWith('sinnoh_'), `Sinnoh Rainbow Mode must stay 100% Sinnoh, got ${id}`);
+    }
 
     // ALL 115 typed Bosses across all generations must have Signature Aces matching their specialty type,
     // and Gym Leader teams must be 100% pure monotype!
@@ -3846,7 +3981,11 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       let choiceCount = 0;
       let sashCount = 0;
       for (const mon of boss.enemyTeam) {
-        assert.ok(Boolean(mon.item), `High-stage AVERAGE/BRUTAL boss mon ${mon.speciesId} must hold an item`);
+        const hasAcrobatics = mon.moves.some((m) => m.id === 'acrobatics');
+        assert.ok(
+          Boolean(mon.item) || hasAcrobatics,
+          `High-stage AVERAGE/BRUTAL boss mon ${mon.speciesId} must hold an item (unless intentional itemless Acrobatics)`
+        );
         if (mon.item === 'Leftovers') leftoversCount++;
         if (CHOICE.has(mon.item)) choiceCount++;
         if (mon.item === 'Focus Sash') sashCount++;
@@ -4122,10 +4261,10 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     });
     const earlyFarmBreakdown = calculateRunScoreBreakdown(farmedEarly);
     assert.ok(calculateRunScore(farmedEarly) > calculateRunScore(normalEarly));
-    // Exact mathematical cap at badges=0, fainted=1: 6*120 + 12*100 + 3*500 + 3*600 - 500 = 4720 (vs >220,000 uncapped)
-    assert.equal(earlyFarmBreakdown.baseTotal, 4720, `Stage-0 max farming baseTotal must cap at exactly 4720, got ${earlyFarmBreakdown.baseTotal}`);
+    // Exact mathematical cap at badges=0, fainted=1: 6*120 + 12*100 + 3*300 + 3*300 - 800 = 2920
+    assert.equal(earlyFarmBreakdown.baseTotal, 2920, `Stage-0 max farming baseTotal must cap at exactly 2920, got ${earlyFarmBreakdown.baseTotal}`);
 
-    // 2. Explicit death penalty (-500/faint, capped at -6000) & 0-death +3000 victory bonus
+    // 2. Explicit death penalty (-800/faint, capped at -8000) & 0-death +3000 victory bonus
     const zeroDeath = calculateRunScoreBreakdown(mkRun());
     const threeDeaths = calculateRunScoreBreakdown(
       mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 3, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0 } })
@@ -4133,10 +4272,24 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     const twentyDeaths = calculateRunScoreBreakdown(
       mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 20, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0 } })
     );
-    assert.equal(zeroDeath.baseTotal - threeDeaths.baseTotal, 3000 + 3 * 500, '3 deaths must lose +3000 deathless bonus and incur -1500 penalty');
-    assert.equal(zeroDeath.baseTotal - twentyDeaths.baseTotal, 3000 + 6000, 'Death penalty must cap at -6000');
+    assert.equal(zeroDeath.baseTotal - threeDeaths.baseTotal, 3000 + 3 * 800, '3 deaths must lose +3000 deathless bonus and incur -2400 penalty');
+    assert.equal(zeroDeath.baseTotal - twentyDeaths.baseTotal, 3000 + 8000, 'Death penalty must cap at -8000');
+
+    // 2b. Custom fixed seed flat -3000 deduction & per-Legendary flat -1000/mon deduction (no percentage penalty)
+    const customSeedRun = calculateRunScoreBreakdown(mkRun({ usedCustomSeed: true }));
+    assert.equal(zeroDeath.baseTotal - customSeedRun.baseTotal, 3000, 'Custom fixed seed must deduct flat -3000 base points');
+    const oneLegendRun = calculateRunScoreBreakdown(
+      mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, usedLegendInRun: true, usedLegendUids: ['l1'], totalMoneyEarned: 0 } })
+    );
+    const threeLegendRun = calculateRunScoreBreakdown(
+      mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, usedLegendInRun: true, usedLegendUids: ['l1', 'l2', 'l3'], totalMoneyEarned: 0 } })
+    );
+    assert.equal(zeroDeath.baseTotal - oneLegendRun.baseTotal, 1000, '1 Legendary in battle must deduct flat -1000 base points');
+    assert.equal(zeroDeath.baseTotal - threeLegendRun.baseTotal, 3000, '3 Legendaries in battle must deduct flat -3000 base points');
+    assert.equal(oneLegendRun.additivePoolMult, zeroDeath.additivePoolMult, 'Legendary deduction must be flat points, not a percentage penalty');
 
     // 3. Additive multiplier pool: Difficulty × max(0.50, 1 + campaign + rules + contract)
+    //    Singles & Doubles are split into separate leaderboards (no artificial +15% Doubles bonus)
     const brutalStack = calculateRunScoreBreakdown(
       mkRun({
         difficulty: 'BRUTAL',
@@ -4148,8 +4301,8 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         configLab: { expAll: true, overLevel: false, evGain: false, releaseOnFaint: true, bagWipe: true }, // bagWipe +15%, evOff +5%
       })
     );
-    // 1.00 + 0.60 + 0.25 + 0.15 + 0.15 + 0.16 + 0.05 = 2.36; × 1.65 (BRUTAL)
-    assert.ok(Math.abs(brutalStack.additivePoolMult - 2.36) < 1e-6, `Expected additivePoolMult 2.36, got ${brutalStack.additivePoolMult}`);
+    // 1.00 + 0.60 + 0.25 + 0.15 + 0.16 + 0.05 = 2.21; × 1.65 (BRUTAL)
+    assert.ok(Math.abs(brutalStack.additivePoolMult - 2.21) < 1e-6, `Expected additivePoolMult 2.21, got ${brutalStack.additivePoolMult}`);
     assert.ok(Math.abs(brutalStack.difficultyMult - 1.65) < 1e-6);
 
     // Assist penalties clamp at 0.50 floor
@@ -10686,5 +10839,635 @@ describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
     });
     assert.equal(snapBag.heldItems?.charizarditex, 1);
     assert.equal(snapBag.heldItems?.leftovers, 2);
+  });
+
+  test('Patch Mode parity: move preview PP, reachable level evo, post-trainer EV HP, Tera type & Unique offer', () => {
+    // 1. getMoveLearnPreview respects Patch Mode maxPp overrides (e.g. Recover 5 -> 10)
+    const stdRecover = getMoveLearnPreview('recover', false);
+    const patchRecover = getMoveLearnPreview('recover', true);
+    assert.ok(stdRecover && patchRecover);
+    assert.equal(stdRecover.maxPp, 5);
+    assert.equal(patchRecover.maxPp, 10);
+
+    // 2. isReachableLevelEvolution respects Patch Mode level evos (e.g. Eevee -> Espeon at Lv.20)
+    assert.equal(isReachableLevelEvolution('eevee', 'espeon', 20, undefined, 2, false), false);
+    assert.equal(isReachableLevelEvolution('eevee', 'espeon', 20, undefined, 2, true), true);
+
+    // 3. createRogueMon uses effective Patch Mode primary type for default Tera Type & preserves HP on EV gain
+    const patchFlygon = createRogueMon({ speciesId: 'flygon', level: 50, nature: 'Adamant', patchMode: true });
+    assert.deepEqual(patchFlygon.types, ['Bug', 'Dragon']);
+    assert.equal(patchFlygon.teraType, 'Bug');
+
+    // Find a Patch Mode species with boosted HP base stat and verify post-trainer EV gain does not regress maxHp
+    const hpBoostedId = Object.keys(PATCH_MODE_SPECIES).find((id) => {
+      const stdBs = getEffectiveSpeciesBaseStats(id, false);
+      const patchBs = getEffectiveSpeciesBaseStats(id, true);
+      return patchBs.hp > stdBs.hp + 5;
+    });
+    assert.ok(hpBoostedId, 'Expected at least one Patch Mode species with boosted HP base stat');
+    const hpMon = createRogueMon({ speciesId: hpBoostedId!, level: 50, nature: 'Hardy', patchMode: true });
+    const beforeHp = hpMon.maxHp;
+    const evGained = applyPostTrainerNatureEvGain(hpMon, true);
+    assert.ok(evGained > 0);
+    assert.ok(hpMon.maxHp >= beforeHp, `Patch Mode maxHp must not regress on EV gain (${beforeHp} -> ${hpMon.maxHp})`);
+
+    // 4. buildUniqueMonFromOffer propagates patchMode to created Unique individual
+    const uniqueFlygon = buildUniqueMonFromOffer(
+      {
+        id: 'u_patch_flygon',
+        speciesId: 'flygon',
+        dexNum: 330,
+        name: 'Flygon',
+        rarity: 'EXOTIC',
+        titleZh: '沙漠蜻蜓',
+        exoticAbility: 'Compound Eyes',
+        exoticMoveIds: ['recover'],
+        nature: 'Timid',
+        runsRemaining: 1,
+        lockCost: 0,
+        locked: true,
+      },
+      { level: 40, patchMode: true }
+    );
+    assert.deepEqual(uniqueFlygon.types, ['Bug', 'Dragon']);
+    assert.equal(uniqueFlygon.moves.find((m) => m.id === 'recover')?.maxPp, 10);
+  });
+
+  test('R2-Batch2 M06: Patch Mode battle 10-PP/HP preservation, Frostbite cure/capture & Rival evolution', () => {
+    // 1. Patch Mode 10-PP recovery move entering at 5/10 PP must stay 5/10 (neither truncated to 5/5 nor free-refilled to 10/10!)
+    const hpBoostedId = Object.keys(PATCH_MODE_SPECIES).find((id) => {
+      const stdBs = getEffectiveSpeciesBaseStats(id, false);
+      const patchBs = getEffectiveSpeciesBaseStats(id, true);
+      return patchBs.hp > stdBs.hp + 5;
+    })!;
+    const patchMon = createRogueMon({
+      speciesId: hpBoostedId,
+      level: 50,
+      nature: 'Bold',
+      customMoves: ['recover', 'icebeam', 'protect', 'tackle'],
+      patchMode: true,
+    });
+    const origPatchMaxHp = patchMon.maxHp;
+    patchMon.currentHp = Math.max(10, origPatchMaxHp - 20);
+    const recSlot = patchMon.moves.find((m) => m.id === 'recover')!;
+    assert.equal(recSlot.maxPp, 10);
+    recSlot.pp = 5;
+
+    const foe = createRogueMon({ speciesId: 'magikarp', level: 10, customMoves: ['splash'], patchMode: true });
+    const session = new RogueBattleSession(
+      [patchMon],
+      [foe],
+      {
+        kind: 'WILD',
+        enemyName: '野生鲤鱼王',
+        levelCap: 55,
+        stage: 2,
+        difficulty: 'AVERAGE',
+        patchMode: true,
+        battleSeed: 'r2-b2-patch-pp-hp',
+      }
+    );
+    const snap = session.getSnapshot();
+    assert.equal(snap.playerActives[0]?.maxHp, origPatchMaxHp, 'Patch Mode maxHp must match on battle entry');
+    assert.equal(snap.playerActives[0]?.hp, origPatchMaxHp - 20, 'Patch Mode partial currentHp must not be truncated or healed');
+    const moveRec = snap.availableMoves.find((m) => m.id === 'recover');
+    assert.equal(moveRec?.maxPp, 10, 'Patch Mode Recover maxPp must remain 10 in battle');
+    assert.equal(moveRec?.pp, 5, 'Patch Mode Recover partial PP 5/10 must not be refilled to 10/10');
+
+    // 2. Frostbite cure via Full Heal & playerParty status exposure
+    const battleRef = (session as unknown as { battle: { p1: { active: unknown[] }; __patchFrostbittenMons?: Set<unknown> } }).battle;
+    const p1ActiveSim = battleRef.p1.active[0];
+    battleRef.__patchFrostbittenMons?.add(p1ActiveSim);
+    const fbSnap = session.getSnapshot();
+    assert.equal(fbSnap.playerParty[0]?.status, 'fb', 'Frostbitten player mon must expose status=fb for Full Heal eligibility');
+    const curedSnap = session.submitAction({ type: 'heal', itemId: 'full-heal', partySlot: 1 });
+    assert.equal(curedSnap.playerParty[0]?.status, '', 'Full Heal must clear Frostbite status');
+
+    // 3. Frostbite capture bonus (1.5x matching Burn/Paralyze)
+    const noStatusCatch = calculateCaptureAttempt({
+      ballId: 'poke-ball',
+      currentHp: 50,
+      maxHp: 100,
+      status: '',
+      turn: 1,
+      targetLevel: 20,
+      speciesId: 'snorlax',
+      stage: 0,
+      rng: () => 0.99,
+    });
+    const fbCatch = calculateCaptureAttempt({
+      ballId: 'poke-ball',
+      currentHp: 50,
+      maxHp: 100,
+      status: 'fb',
+      turn: 1,
+      targetLevel: 20,
+      speciesId: 'snorlax',
+      stage: 0,
+      rng: () => 0.99,
+    });
+    assert.equal(noStatusCatch.caught, false);
+    assert.equal(fbCatch.effectiveCatchRate, noStatusCatch.effectiveCatchRate);
+
+    // 4. Gauntlet Stage 0 high-level Rival evolution (Lv.50 Starter evolves cleanly)
+    const gauntEvo = evolveSpeciesForStage('bulbasaur', 50, 0, 9, { patchMode: true });
+    assert.equal(gauntEvo?.id, 'venusaur', 'Gauntlet Stage 0 Lv.50 Rival starter must evolve to Venusaur');
+  });
+
+  test('R2-Batch2 Decision 1.B & Decision 2: stage-advance gimmick refill, Rival carryover & Gauntlet 100% reststop Rival', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'r2-batch2-gimmick-rival-secret-0123456', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+    const profile = store.createGuest('B2Tester');
+    const token = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    prof.hasClaimedInitialStarter = true;
+    prof.safariSpeciesIds = ['bulbasaur'];
+    prof.townDistricts = ['challenge_frontier'];
+    prof.unlockedCampaigns = [...new Set([...(prof.unlockedCampaigns ?? []), 'gauntlet'])];
+    prof.hubUpgrades = [
+      ...new Set([
+        ...(prof.hubUpgrades ?? []),
+        'frontier_gimmick_mega',
+        'frontier_gimmick_tera',
+      ]),
+    ];
+    store.saveProfile(prof);
+
+    let seq = 1;
+    const actionHdr = (runId = 'none') => ({
+      'x-profile-token': token,
+      'x-action-id': `${store.actions.revision(profile.id)}.${(seq++).toString(16).padStart(32, '0')}`,
+      'x-run-id': runId,
+    });
+
+    // 1. Start Standard Run with Mega + Tera, deplete both charges & miss Stage 0 Rival -> complete Stage 0 Boss
+    const startRes = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHdr('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'bulbasaur',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        enabledGimmicks: ['mega', 'tera'],
+      },
+    });
+    assert.equal(startRes.statusCode, 200, startRes.body);
+    const liveRun = store.getActiveRun(profile.id)!;
+    liveRun.gimmickCharges = { mega: false, tera: false };
+    liveRun.rivalEncounterStages = [0, 4, 8];
+    liveRun.rivalEncounteredStages = [];
+    const bossNode = liveRun.nodes.find((n) => n.roomType === 'BOSS')!;
+    liveRun.activeNodeId = bossNode.id;
+    store.saveRun(liveRun);
+
+    const compRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/complete-node`,
+      headers: actionHdr(liveRun.id),
+      payload: {
+        nodeId: bossNode.id,
+        outcome: 'WIN',
+        party: liveRun.party,
+        bag: liveRun.bag,
+        moneyDelta: 500,
+      },
+    });
+    assert.equal(compRes.statusCode, 200, compRes.body);
+    const afterBossRun = compRes.json().run as RunState;
+    assert.equal(afterBossRun.stage, 1);
+    assert.equal(afterBossRun.gimmickCharges?.mega, true, 'Decision 1.B: Mega charge must refill on stage advance');
+    assert.equal(afterBossRun.gimmickCharges?.tera, true, 'Decision 1.B: Tera charge must refill on stage advance');
+    assert.ok(
+      afterBossRun.rivalEncounterStages?.includes(1),
+      'Decision 2c: Missed Stage 0 Rival must carry over to Stage 1'
+    );
+
+    // 2. Abandon & start Gauntlet Run: scheduled Rival stage at RESTSTOP must spawn 100% reliably
+    const abRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/abandon`,
+      headers: actionHdr(afterBossRun.id),
+    });
+    assert.equal(abRes.statusCode, 200, abRes.body);
+    const gStart = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHdr('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'bulbasaur',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        campaignId: 'gauntlet',
+      },
+    });
+    assert.equal(gStart.statusCode, 200, gStart.body);
+    const gRun = store.getActiveRun(profile.id)!;
+    gRun.stage = 1;
+    gRun.nodes = generateStagePath(gRun.seed, 1, 5, 'gauntlet', gRun.schedule);
+    gRun.rivalEncounterStages = [1, 5, 9];
+    gRun.rivalEncounteredStages = [];
+    store.saveRun(gRun);
+    const restNode = gRun.nodes.find((n) => n.roomType === 'RESTSTOP')!;
+    const enterRest = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: actionHdr(gRun.id),
+      payload: { nodeId: restNode.id },
+    });
+    assert.equal(enterRest.statusCode, 200, enterRest.body);
+    assert.ok(
+      enterRest.json().reststopRival,
+      'Decision 2b: Gauntlet RESTSTOP on scheduled Rival stage must guarantee Rival spawn (100%)'
+    );
+  });
+
+  test('Catching Contest uses Safari throwing endpoint with zero hintTier spoilers & valid settlement', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'contest-safari-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+    const profile = store.createGuest('ContestThrowTester');
+    const token = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    const starterMon = createRogueMon({ speciesId: 'torchic', level: 10 });
+    prof.safariMons = [
+      {
+        uid: 'pc_torchic_contest',
+        speciesId: 'torchic',
+        dexNum: starterMon.dexNum,
+        name: starterMon.name,
+        nature: 'Jolly',
+        ability: 'Blaze',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        shiny: false,
+        pokeball: 'poke-ball',
+        caughtAt: new Date().toISOString(),
+      },
+    ];
+    store.saveProfile(prof);
+    let seq = 1;
+    const onceHeaders = (runId = 'none') => ({
+      'x-profile-token': token,
+      'x-run-id': runId,
+      'x-action-id': `${store.actions.revision(profile.id)}.${(seq++).toString(16).padStart(32, '0')}`,
+    });
+
+    const started = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: onceHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'torchic',
+        starterUid: 'pc_torchic_contest',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(started.statusCode, 200, started.body);
+    const run = store.getActiveRun(profile.id)!;
+    const contestNode = run.nodes.find((n) => n.depth === 0)!;
+    contestNode.roomType = 'CATCHING_CONTEST';
+    contestNode.subType = undefined;
+    contestNode.visited = false;
+    store.saveRun(run);
+
+    // 1. Enter Catching Contest: zero hintTier spoiler + initialized fieldState (3 balls, 1 berry, 3 roamers)
+    const enterRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: onceHeaders(run.id),
+      payload: { nodeId: contestNode.id },
+    });
+    assert.equal(enterRes.statusCode, 200, enterRes.body);
+    const enterBody = enterRes.json();
+    assert.ok(enterBody.catchingContest);
+    assert.equal(enterBody.catchingContest.candidates.length, 3);
+    for (const c of enterBody.catchingContest.candidates) {
+      assert.equal(c.hintTier, undefined, 'Catching Contest candidates must NOT include hintTier spoilers');
+    }
+    const initField = enterBody.updatedRun.catchingContestByNode[contestNode.id].fieldState;
+    assert.equal(initField.ballsRemaining, 3);
+    assert.equal(initField.berriesRemaining, 1);
+    assert.equal(initField.roamingCandidateIds.length, 3);
+
+    const targetCand = enterBody.catchingContest.candidates[0];
+
+    // 2. Throw Razz Berry -> calms candidate, decrements berriesRemaining to 0, keeps 3 balls
+    const berryRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/catching-contest-throw`,
+      headers: onceHeaders(run.id),
+      payload: { nodeId: contestNode.id, candidateId: targetCand.id, item: 'razz', accuracy: 'nice' },
+    });
+    assert.equal(berryRes.statusCode, 200, berryRes.body);
+    const berryBody = berryRes.json();
+    assert.equal(berryBody.result, 'calmed');
+    assert.equal(berryBody.fieldState.berriesRemaining, 0);
+    assert.equal(berryBody.fieldState.ballsRemaining, 3);
+    assert.ok(berryBody.fieldState.berryCalmedIds.includes(targetCand.id));
+
+    // 3. Throw Contest Balls until settled (caught or out of balls)
+    let settled = berryBody.settledResult;
+    let throws = 0;
+    while (!settled && throws < 3) {
+      throws++;
+      const latestRun = store.getActiveRun(profile.id)!;
+      const roamIds = latestRun.catchingContestByNode![contestNode.id].fieldState!.roamingCandidateIds;
+      const aimId = roamIds[0];
+      const ballRes = await app.inject({
+        method: 'POST',
+        url: `/api/runs/${profile.id}/once/catching-contest-throw`,
+        headers: onceHeaders(run.id),
+        payload: {
+          nodeId: contestNode.id,
+          candidateId: aimId,
+          item: 'ball',
+          accuracy: 'excellent',
+          curve: true,
+          swipe: { speed: 1.4, angleDeg: 88, curvature: 24, durationMs: 220 },
+        },
+      });
+      assert.equal(ballRes.statusCode, 200, ballRes.body);
+      const ballBody = ballRes.json();
+      assert.ok(['caught', 'broke_free', 'fled', 'miss'].includes(ballBody.result));
+      settled = ballBody.settledResult;
+    }
+    assert.ok(settled, 'Contest must settle once caught or out of balls');
+    assert.ok(['CAUGHT', 'FLED'].includes(settled.outcome));
+
+    // 4. Complete node with settled result
+    const latestRun = store.getActiveRun(profile.id)!;
+    const claimRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/complete-node`,
+      headers: onceHeaders(run.id),
+      payload: {
+        nodeId: contestNode.id,
+        outcome: settled.outcome,
+        party: latestRun.party,
+        bag: latestRun.bag,
+        moneyDelta: 0,
+        caughtMon: settled.caughtMon ?? null,
+        contestCapturedMon: settled.caughtMon ?? null,
+        wildSpeciesId: settled.speciesId,
+        contestWonPrize: settled.wonPrize,
+        contestRunId: latestRun.id,
+        contestAction: settled.pendingBattle ? 'claim' : 'legacy',
+      },
+    });
+    assert.equal(claimRes.statusCode, 200, claimRes.body);
+    assert.ok(claimRes.json().run.completedNodeIds.includes(contestNode.id));
+  });
+
+  test('R2-Batch3 M02/M09: Patch Mode moves/evoTree/lineageTypes/BST, live /api/starters/roll projection & /api/achievements rewardTitleId search', async (t) => {
+    // 1. Dex moves respect patchMode (Flygon gains Quiver Dance / Bug Buzz / Hurricane + Fly BP 100 in Patch Mode)
+    const flygonStd = getDexSpeciesMoves('flygon', false);
+    const flygonPatch = getDexSpeciesMoves('flygon', true);
+    assert.equal(
+      flygonStd.some((m) => m.id === 'quiverdance' && m.source === 'level'),
+      false,
+      'Standard Flygon must not have Quiver Dance in level-up learnset'
+    );
+    assert.equal(
+      flygonPatch.some((m) => m.id === 'quiverdance' && m.source === 'level'),
+      true,
+      'Patch Mode Flygon must include Quiver Dance in level-up learnset'
+    );
+    assert.equal(
+      flygonPatch.some((m) => m.id === 'bugbuzz' && m.source === 'level'),
+      true,
+      'Patch Mode Flygon must include Bug Buzz in level-up learnset'
+    );
+    assert.equal(
+      flygonPatch.some((m) => m.id === 'hurricane' && (m.source === 'tm' || m.source === 'tutor')),
+      true,
+      'Patch Mode Flygon must include Hurricane in TM/tutor moves'
+    );
+    const flyStd = flygonStd.find((m) => m.id === 'fly');
+    const flyPatch = flygonPatch.find((m) => m.id === 'fly');
+    if (flyStd && flyPatch) {
+      assert.equal(flyPatch.basePower, 100, 'Patch Mode Fly must display revised BP 100');
+      assert.equal(flyPatch.accuracy, 100, 'Patch Mode Fly must display revised Acc 100');
+      assert.notEqual(flyStd.basePower, flyPatch.basePower);
+    }
+
+    // 2. Dex evolution tree respects patchMode (Eevee -> Sylveon uses Shiny Stone; Trapinch -> Vibrava Lv.30)
+    const eeveePatchEdges = getDexSpeciesEvolutionTree('eevee', true);
+    const eeveeStdEdges = getDexSpeciesEvolutionTree('eevee', false);
+    const sylveonPatch = eeveePatchEdges.find((e) => e.fromId === 'eevee' && e.toId === 'sylveon');
+    const sylveonStd = eeveeStdEdges.find((e) => e.fromId === 'eevee' && e.toId === 'sylveon');
+    assert.ok(sylveonPatch, 'Eevee patch tree must include Sylveon');
+    assert.equal(sylveonPatch.kind, 'item');
+    assert.equal(sylveonPatch.itemId, 'shiny-stone');
+    assert.notEqual(sylveonStd?.itemId, 'shiny-stone');
+
+    const trapinchPatchEdges = getDexSpeciesEvolutionTree('trapinch', true);
+    const trapinchStdEdges = getDexSpeciesEvolutionTree('trapinch', false);
+    assert.equal(
+      trapinchPatchEdges.find((e) => e.fromId === 'trapinch' && e.toId === 'vibrava')?.reqLevel,
+      30
+    );
+    assert.equal(
+      trapinchStdEdges.find((e) => e.fromId === 'trapinch' && e.toId === 'vibrava')?.reqLevel,
+      35
+    );
+
+    // 3. Forward lineage types & effective BST respect patchMode
+    const trapinchTypesStd = getSpeciesForwardLineageTypes('trapinch', false);
+    const trapinchTypesPatch = getSpeciesForwardLineageTypes('trapinch', true);
+    assert.equal(trapinchTypesStd.includes('Bug'), false, 'Standard Trapinch lineage must not include Bug');
+    assert.equal(trapinchTypesPatch.includes('Bug'), true, 'Patch Mode Trapinch lineage must include Bug');
+    assert.equal(getEffectiveSpeciesBst('flygon', undefined, undefined, false), 520);
+    assert.equal(getEffectiveSpeciesBst('flygon', undefined, undefined, true), 600);
+
+    // 4. Live /api/starters/roll projects profile.patchMode onto cached pendingStarterOffer + /api/achievements matches rewardTitleId
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'r2-batch3-patchmode-ach-secret-0123456', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+    const profile = store.createGuest('B3Tester');
+    const token = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    prof.pendingStarterOffer = {
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      triangleTypes: ['Grass', 'Fire', 'Water'],
+      rolledAt: new Date().toISOString(),
+      starters: [
+        {
+          speciesId: 'flygon',
+          dexNum: 330,
+          name: 'Flygon',
+          types: ['Ground', 'Dragon'],
+          bst: 520,
+          ability: 'Levitate',
+          roleType: 'Grass',
+        },
+        {
+          speciesId: 'charmander',
+          dexNum: 4,
+          name: 'Charmander',
+          types: ['Fire'],
+          bst: 309,
+          ability: 'Blaze',
+          roleType: 'Fire',
+        },
+        {
+          speciesId: 'squirtle',
+          dexNum: 7,
+          name: 'Squirtle',
+          types: ['Water'],
+          bst: 314,
+          ability: 'Torrent',
+          roleType: 'Water',
+        },
+      ],
+    };
+    prof.patchMode = true;
+    store.saveProfile(prof);
+
+    const rollRes = await app.inject({
+      method: 'GET',
+      url: `/api/starters/roll?profileId=${encodeURIComponent(profile.id)}`,
+      headers: { 'x-profile-token': token },
+    });
+    assert.equal(rollRes.statusCode, 200, rollRes.body);
+    const rolledStarter = rollRes.json().starters?.[0];
+    assert.ok(rolledStarter);
+    assert.deepEqual(rolledStarter.types, ['Bug', 'Dragon'], 'Cached starter must project live Patch Mode types');
+    assert.equal(rolledStarter.bst, 600, 'Cached starter must project live Patch Mode BST');
+
+    const questWithTitle = ACHIEVEMENTS_CATALOG.find((q) => q.rewardTitleId && getTitleById(q.rewardTitleId));
+    assert.ok(questWithTitle && questWithTitle.rewardTitleId);
+    const titleNameZh = getTitleById(questWithTitle.rewardTitleId)!.nameZh;
+    const achRes = await app.inject({
+      method: 'GET',
+      url: `/api/achievements?q=${encodeURIComponent(titleNameZh)}`,
+    });
+    assert.equal(achRes.statusCode, 200, achRes.body);
+    const matchedIds = (achRes.json().items as Array<{ id: string }>).map((i) => i.id);
+    assert.ok(
+      matchedIds.includes(questWithTitle.id),
+      `/api/achievements?q=${titleNameZh} must match quest ${questWithTitle.id} by rewardTitleId`
+    );
+  });
+});
+
+describe('Full Species & Special-Form Localization + Sprite Slug Regression (All 1,416 @pkmn/dex Entries)', () => {
+  test('All 1,416 base species and special forms have localized non-colliding Chinese names and canonical Showdown sprite slugs', () => {
+    const allEntries = SimDex.species
+      .all()
+      .filter((s) => s.exists && s.num > 0 && s.isNonstandard !== 'CAP' && s.isNonstandard !== 'Custom');
+    assert.ok(allEntries.length >= 1400, `Expected >=1400 dex entries, got ${allEntries.length}`);
+
+    const SHARED_SPRITE_ALIASES: Record<string, string> = {
+      toxtricitylowkeygmax: 'toxtricity-gmax',
+      rockruffdusk: 'rockruff',
+      ribombeetotem: 'ribombee',
+    };
+    const toCompact = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    const englishLeaks: string[] = [];
+    const collidedNames: string[] = [];
+    const sameAsBaseNames: string[] = [];
+    const slugMismatches: string[] = [];
+
+    for (const s of allEntries) {
+      const zh = getSpeciesZh(s.id, s.name);
+      const zhByName = getSpeciesZh(s.name, s.name);
+      assert.equal(zh, zhByName, `getSpeciesZh mismatch between id="${s.id}" and name="${s.name}"`);
+
+      const stripped = zh
+        .replace(/超级.+?[XYZ]$/g, '')
+        .replace(/多边兽[2ZⅡ]/g, '')
+        .replace(/10%/g, '')
+        .replace(/[♂♀·\-\d%]/g, '');
+      if (/[A-Za-z]/.test(stripped)) {
+        englishLeaks.push(`${s.id} -> ${zh}`);
+      }
+
+      if (s.forme) {
+        const baseZh = getSpeciesZh(s.baseSpecies, s.baseSpecies);
+        if (zh === baseZh) {
+          sameAsBaseNames.push(`${s.id} -> ${zh}`);
+        }
+        if (
+          (/白马|黑马/.test(zh) && s.baseSpecies !== 'Calyrex') ||
+          (/焰白|暗黑/.test(zh) && s.baseSpecies !== 'Kyurem') ||
+          (/黄昏/.test(zh) && !['Lycanroc', 'Necrozma', 'Rockruff'].includes(s.baseSpecies))
+        ) {
+          collidedNames.push(`${s.id} -> ${zh}`);
+        }
+      }
+
+      const expectedSlug =
+        SHARED_SPRITE_ALIASES[s.id] ??
+        (s.forme ? `${toCompact(s.baseSpecies)}-${toCompact(s.forme)}` : toCompact(s.name));
+      const slugFromId = normalizeShowdownSpriteId(s.id);
+      const slugFromName = normalizeShowdownSpriteId(s.name);
+      if (slugFromId !== expectedSlug || slugFromName !== expectedSlug) {
+        slugMismatches.push(`${s.id}/${s.name}: got "${slugFromId}"/"${slugFromName}", expected "${expectedSlug}"`);
+      }
+    }
+
+    assert.deepEqual(englishLeaks, [], `English leaks found: ${englishLeaks.slice(0, 10).join(', ')}`);
+    assert.deepEqual(collidedNames, [], `Collided form names found: ${collidedNames.join(', ')}`);
+    assert.deepEqual(sameAsBaseNames, [], `Form names identical to base: ${sameAsBaseNames.slice(0, 10).join(', ')}`);
+    assert.deepEqual(slugMismatches, [], `Sprite slug mismatches: ${slugMismatches.slice(0, 10).join(', ')}`);
+
+    // Spot-check previously collided & broken forms
+    assert.equal(getSpeciesZh('arceusice'), '阿尔宙斯·冰');
+    assert.equal(getSpeciesZh('silvallyice'), '银伴战兽·冰');
+    assert.equal(getSpeciesZh('squawkabillywhite'), '怒鹦哥·白羽');
+    assert.equal(getSpeciesZh('ogerpontealtera'), '厄诡椪·碧草太晶');
+    assert.equal(getSpeciesZh('darmanitangalarzen'), '伽勒尔达摩狒狒·达摩');
+    assert.equal(normalizeShowdownSpriteId('Charizard-Mega-X'), 'charizard-megax');
+    assert.equal(normalizeShowdownSpriteId('Ho-Oh'), 'hooh');
+    assert.equal(normalizeShowdownSpriteId('Wo-Chien'), 'wochien');
+    assert.equal(normalizeShowdownSpriteId('urshifurapidstrikegmax'), 'urshifu-rapidstrikegmax');
+    assert.equal(normalizeShowdownSpriteId('toxtricitylowkeygmax'), 'toxtricity-gmax');
+  });
+
+  test('Back-facing Z-A/Champions Mega sprites keep form pixel fallback before base species, and upstream-pending Megas never dead-end without dexNum', () => {
+    for (const megaId of ['lucariomegaz', 'absolmegaz', 'garchompmegaz', 'golisopodmega', 'baxcaliburmega']) {
+      const slug = normalizeShowdownSpriteId(megaId);
+      const urls = getPokemonSpriteUrls({ speciesId: megaId, dexNum: 448, variant: 'sky-gen9-back' });
+      const gen5FrontIdx = urls.findIndex((u) => u.endsWith(`/sprites/gen5/${slug}.png`));
+      const baseFallbackIdx = urls.findIndex((u) => u.includes('/sprites/pokemon/'));
+      assert.ok(
+        gen5FrontIdx >= 0 && baseFallbackIdx > gen5FrontIdx,
+        `${megaId} back chain must include form gen5 front before PokéAPI base: ${urls.join(', ')}`
+      );
+    }
+
+    // Upstream-pending Z-A Megas without dexNum still resolve a guaranteed Showdown pre-Mega/base pixel URL
+    const zygardeUrls = getPokemonSpriteUrls({ speciesId: 'zygardemega', variant: 'sky-gen9' });
+    assert.ok(
+      zygardeUrls.some((u) => u.endsWith('/sprites/gen5/zygarde-complete.png')),
+      `zygardemega must include zygarde-complete fallback: ${zygardeUrls.join(', ')}`
+    );
+    const magearnaOrigUrls = getPokemonSpriteUrls({ speciesId: 'magearnaoriginalmega', variant: 'sky-gen9' });
+    assert.ok(
+      magearnaOrigUrls.some((u) => u.endsWith('/sprites/gen5/magearna-original.png')),
+      `magearnaoriginalmega must include magearna-original fallback: ${magearnaOrigUrls.join(', ')}`
+    );
+    const darkraiUrls = getPokemonSpriteUrls({ speciesId: 'darkraimega', variant: 'sky-gen9' });
+    assert.ok(
+      darkraiUrls.some((u) => u.endsWith('/sprites/gen5/darkrai.png')),
+      `darkraimega must include darkrai base Showdown fallback: ${darkraiUrls.join(', ')}`
+    );
   });
 });

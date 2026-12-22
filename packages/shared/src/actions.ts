@@ -30,6 +30,7 @@ const templates = {
   '/api/runs/:profileId/sync-route-step': 'update',
   '/api/runs/:profileId/complete-node': 'update',
   '/api/runs/:profileId/catching-contest-submit': 'keep',
+  '/api/runs/:profileId/catching-contest-throw': 'update',
   '/api/runs/:profileId/victory-lap': 'update',
   '/api/runs/:profileId/victory-lap/report': 'update',
   '/api/runs/:profileId/release-mon': 'update',

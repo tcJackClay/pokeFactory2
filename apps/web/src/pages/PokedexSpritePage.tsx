@@ -1,9 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { getDexSpeciesById, getDexSpeciesList } from '@rogue/battle-adapter/dex';
-import { getMoveZh, getRawPatchModeSpecies, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import { getAbilityZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import { UNIQUE_LAB_SIGNALS_CATALOG } from '@rogue/core';
 import type { PlayerProfile, UniqueLabSignalDefinition } from '@rogue/shared';
 import { Crown } from 'lucide-react';
+import { PatchModeIcon } from '../components/BattleIcons';
 import {
   applyPatchModeToDexSpecies,
   PokedexDetailModal,
@@ -87,33 +88,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
   const allSpecies = useMemo<EnrichedDexSpecies[]>(() => {
     const base = getEnrichedSpeciesList();
     if (!isPatchMode) return base;
-    return base.map((s) => {
-      const pm = getRawPatchModeSpecies(s.id);
-      if (!pm) return s;
-      const types = pm.t && pm.t.length > 0 ? pm.t : s.types;
-      const baseStats =
-        pm.bs && pm.bs.length === 6
-          ? {
-              hp: pm.bs[0],
-              atk: pm.bs[1],
-              def: pm.bs[2],
-              spa: pm.bs[3],
-              spd: pm.bs[4],
-              spe: pm.bs[5],
-            }
-          : s.baseStats;
-      const bst =
-        baseStats.hp + baseStats.atk + baseStats.def + baseStats.spa + baseStats.spd + baseStats.spe;
-      let abilities = s.abilities;
-      if (pm.ab && pm.ab.length > 0) {
-        const nextAb: Record<string, string> = {};
-        if (pm.ab[0]) nextAb['0'] = pm.ab[0];
-        if (pm.ab[1] && pm.ab[1] !== pm.ab[0]) nextAb['1'] = pm.ab[1];
-        if (pm.ab[2]) nextAb['H'] = pm.ab[2];
-        abilities = nextAb;
-      }
-      return { ...s, types, baseStats, bst, abilities };
-    });
+    return base.map((s) => applyPatchModeToDexSpecies(s, true));
   }, [isPatchMode]);
 
   useEffect(() => {
@@ -127,6 +102,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
 
   const matched = useMemo(() => {
     const kw = deferredQuery.trim().toLowerCase();
+    const normTypeKw = kw === '超能力' ? '超能' : kw;
     return allSpecies.filter((s) => {
       if (selectedGen > 0 && s.gen !== selectedGen) return false;
       if (collectionFilter === 'caught' && !caughtSet.has(s.id)) return false;
@@ -139,7 +115,10 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
         s.name.toLowerCase().includes(kw) ||
         s.id.includes(kw) ||
         String(s.num) === kw ||
-        s.types.some((t) => t.toLowerCase().includes(kw) || getTypeZh(t).includes(kw))
+        s.types.some((t) => t.toLowerCase().includes(kw) || getTypeZh(t).includes(normTypeKw)) ||
+        Object.values(s.abilities).some(
+          (ab) => Boolean(ab) && (ab.toLowerCase().includes(kw) || getAbilityZh(ab, ab).toLowerCase().includes(kw))
+        )
       );
     });
   }, [allSpecies, deferredQuery, selectedGen, collectionFilter, onlyShiny, onlyMastered, caughtSet, shinySet, masteredSet]);
@@ -234,7 +213,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                       setVisibleCount(PAGE_SIZE);
                     }}
                     title="筛选已收录闪光（可与精通叠加）"
-                    className={`inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full border px-2 text-[10.5px] font-black transition active:scale-95 ${
+                    className={`inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border px-2.5 text-[10.5px] font-black transition active:scale-95 ${
                       onlyShiny
                         ? 'border-[#f59e0b] bg-amber-500/25 text-[#92400e] dark:bg-amber-400/25 dark:text-[#fde047]'
                         : 'border-amber-500/25 bg-amber-500/12 text-[#b45309] dark:text-[#fbbf24]'
@@ -253,7 +232,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                       setVisibleCount(PAGE_SIZE);
                     }}
                     title="筛选名人堂精通（可与闪光叠加）"
-                    className={`inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full border px-2 text-[10.5px] font-black transition active:scale-95 ${
+                    className={`inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border px-2.5 text-[10.5px] font-black transition active:scale-95 ${
                       onlyMastered
                         ? 'border-[#0284c7] bg-sky-500/22 text-[#0369a1] dark:border-sky-400 dark:bg-sky-400/25 dark:text-sky-200'
                         : 'border-sky-500/25 bg-sky-500/12 text-[#0369a1] dark:text-sky-300'
@@ -263,8 +242,12 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                     <span>{masteredSet.size}</span>
                   </button>
                   {isPatchMode && (
-                    <span className="rounded-full bg-[#7c3aed]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
-                      补丁
+                    <span
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#7c3aed]/35 bg-[#7c3aed]/14"
+                      title="补丁模式已开启"
+                      aria-label="补丁模式已开启"
+                    >
+                      <PatchModeIcon variant="badge" className="h-4.5 w-4.5" />
                     </span>
                   )}
                 </div>
@@ -285,7 +268,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                   setQuery(v);
                   setVisibleCount(PAGE_SIZE);
                 }}
-                placeholder="搜索名称 / 编号 / 属性..."
+                placeholder="搜索名称 / 编号 / 属性 / 特性..."
                 className="min-w-0 flex-1"
               />
               <select
@@ -343,7 +326,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                       if (next && exoticFilter === 'uncaught') setExoticFilter('all');
                     }}
                     title="筛选已收录异域闪光"
-                    className={`inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full border px-2 text-[10.5px] font-black transition active:scale-95 ${
+                    className={`inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border px-2.5 text-[10.5px] font-black transition active:scale-95 ${
                       exoticOnlyShiny
                         ? 'border-[#f59e0b] bg-amber-500/25 text-[#92400e] dark:bg-amber-400/25 dark:text-[#fde047]'
                         : 'border-amber-500/25 bg-amber-500/12 text-[#b45309] dark:text-[#fbbf24]'
@@ -481,8 +464,6 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
             const isCaught = caughtSet.has(mon.id);
             const isShinyCaught = shinySet.has(mon.id);
             const isMastered = masteredSet.has(mon.id);
-            const pmEntry = isPatchMode ? getRawPatchModeSpecies(mon.id) : undefined;
-            const isPatchProfileRevised = Boolean(pmEntry && (pmEntry.bs || pmEntry.t || pmEntry.ab));
             return (
               <button
                 key={mon.id}
@@ -503,10 +484,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                     {String(mon.num).padStart(3, '0')}
                   </span>
                   <span className="flex items-center gap-0.5">
-                    {isPatchProfileRevised && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#7c3aed]" title="补丁模式改版" />
-                    )}
-                    {isMastered && <Crown className="h-3 w-3 text-[#0ea5e9]" />}
+                    {isMastered && <Crown className="h-3 w-3 text-[#0ea5e9] dark:text-sky-400" />}
                     {isShinyCaught && <ShinyIcon className="h-3 w-3" />}
                   </span>
                 </div>

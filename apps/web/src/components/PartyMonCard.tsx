@@ -12,6 +12,7 @@ const STATUS_LABEL_ZH: Record<string, string> = {
   tox: '剧毒',
   slp: '睡眠',
   frz: '冰冻',
+  fb: '冻伤',
 };
 
 interface PartyMonCardProps {

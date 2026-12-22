@@ -44,6 +44,7 @@ export interface AiTelemetryBucket {
   updatedAt: number;
 }
 
+let cachedConfigPath = '';
 let cachedConfigMtime = -1;
 let cachedConfig: AiRemoteConfig = DEFAULT_AI_REMOTE_CONFIG;
 let cachedEtag = computeConfigEtag(DEFAULT_AI_REMOTE_CONFIG);
@@ -62,10 +63,11 @@ export function getActiveAiRemoteConfig(): { config: AiRemoteConfig; etag: strin
   try {
     if (fs.existsSync(cfgFile)) {
       const stat = fs.statSync(cfgFile);
-      if (stat.mtimeMs !== cachedConfigMtime) {
+      if (cfgFile !== cachedConfigPath || stat.mtimeMs !== cachedConfigMtime) {
         const raw = JSON.parse(fs.readFileSync(cfgFile, 'utf8')) as unknown;
         cachedConfig = sanitizeAiRemoteConfig(raw);
         cachedEtag = computeConfigEtag(cachedConfig);
+        cachedConfigPath = cfgFile;
         cachedConfigMtime = stat.mtimeMs;
       }
       return { config: cachedConfig, etag: cachedEtag };
@@ -73,9 +75,10 @@ export function getActiveAiRemoteConfig(): { config: AiRemoteConfig; etag: strin
   } catch {
     // Fall back safely to default compiled config on disk/JSON error
   }
-  if (cachedConfigMtime !== 0) {
+  if (cachedConfigPath !== cfgFile || cachedConfigMtime !== 0) {
     cachedConfig = DEFAULT_AI_REMOTE_CONFIG;
     cachedEtag = computeConfigEtag(DEFAULT_AI_REMOTE_CONFIG);
+    cachedConfigPath = cfgFile;
     cachedConfigMtime = 0;
   }
   return { config: cachedConfig, etag: cachedEtag };
@@ -194,12 +197,13 @@ export function mergeRivalIntelDelta(
 // ==================== Telemetry Aggregation (P9) ====================
 
 const telemetryBuckets = new Map<string, AiTelemetryBucket>();
-let telemetryLoaded = false;
+let loadedTelemetryPath = '';
 
 function loadTelemetryOnce(): void {
-  if (telemetryLoaded) return;
-  telemetryLoaded = true;
   const telemetryFile = getAiTelemetryFile();
+  if (loadedTelemetryPath === telemetryFile) return;
+  telemetryBuckets.clear();
+  loadedTelemetryPath = telemetryFile;
   try {
     if (!fs.existsSync(telemetryFile)) return;
     const raw = JSON.parse(fs.readFileSync(telemetryFile, 'utf8')) as AiTelemetryBucket[];

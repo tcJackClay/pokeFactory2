@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
-import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import { getEffectiveDexAbilities } from '@rogue/battle-adapter/dex';
 import {
   getHubUpgradeById,
   getSafariMaxRoamers,
@@ -907,13 +907,13 @@ export function SafariZonePage({
   return (
     <div className="flex h-full flex-col gap-2 px-3 pb-3 pt-2.5 text-[var(--wf-ink)]">
       {/* 1. Single-Line Top Control Bar */}
-      <div className="wf-panel flex items-center justify-between gap-1.5 px-2.5 py-2">
-        <div className="flex items-center gap-1">
+      <div className="wf-panel flex items-center justify-between gap-1 px-2 py-2">
+        <div className="flex min-w-0 items-center gap-1">
           <button
             type="button"
             disabled={view.blocked}
             onClick={() => handleRefreshArea('grass', false)}
-            className={`h-8 rounded-lg px-2.5 text-[11px] font-black transition ${
+            className={`h-9 shrink-0 whitespace-nowrap rounded-lg px-2 text-[11px] font-black transition ${
               activeArea === 'grass'
                 ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
                 : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
@@ -925,11 +925,11 @@ export function SafariZonePage({
             type="button"
             disabled={view.blocked}
             onClick={() => handleRefreshArea('legends_cave', false)}
-            className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-black transition ${
+            className={`inline-flex h-9 shrink-0 whitespace-nowrap items-center gap-1 rounded-lg px-2 text-[11px] font-black transition ${
               !hasLegendsCave
                 ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-60'
                 : activeArea === 'legends_cave'
-                  ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
+                  ? 'wf-keep-white bg-[#d97706] text-white shadow-xs'
                   : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
             }`}
           >
@@ -938,11 +938,11 @@ export function SafariZonePage({
           </button>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={() => setRosterOpen(true)}
-            className="wf-btn wf-btn-slate h-8 gap-1 !rounded-lg px-2.5 text-[10.5px]"
+            className="wf-btn wf-btn-slate h-9 shrink-0 gap-1 whitespace-nowrap !rounded-lg px-2 text-[10.5px]"
           >
             <ClipboardList className="h-3.5 w-3.5" />
             名录
@@ -953,7 +953,7 @@ export function SafariZonePage({
             disabled={view.blocked || !canPaidRefresh || (profile?.money ?? 0) < SAFARI_REFRESH_COST}
             onClick={() => handleRefreshArea(activeArea, true)}
             title="花费 ₽300 刷新漫游宝可梦"
-            className={`wf-btn h-8 gap-1 !rounded-lg px-2.5 text-[10.5px] ${
+            className={`wf-btn h-9 shrink-0 gap-1 whitespace-nowrap !rounded-lg px-2 text-[10.5px] ${
               canPaidRefresh && (profile?.money ?? 0) >= SAFARI_REFRESH_COST
                 ? 'wf-btn-gold'
                 : 'wf-btn-slate'
@@ -1066,17 +1066,17 @@ export function SafariZonePage({
             : undefined
         }
       >
-        {/* Overlay Status Toast (zero layout shift on the grass field!) */}
+        {/* Overlay Status Toast (anchored at top so it never covers the bottom swipe launch zone!) */}
         {view.notice && (
           <div
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className={`absolute inset-x-2.5 bottom-2.5 z-40 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-black shadow-lg backdrop-blur-sm ${
+            className={`absolute inset-x-2.5 top-9 z-40 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-black shadow-lg backdrop-blur-sm ${
               view.notice.kind === 'aim' || view.notice.kind === 'collected' || view.notice.kind === 'refund'
-                ? 'bg-amber-950/88 text-amber-200 ring-1 ring-amber-400/50'
+                ? 'bg-amber-950/90 text-amber-200 ring-1 ring-amber-400/50'
                 : view.notice.kind === 'error'
-                  ? 'bg-rose-950/88 text-rose-200 ring-1 ring-rose-400/50'
-                  : 'bg-slate-900/85 text-teal-200 ring-1 ring-teal-400/45'
+                  ? 'bg-rose-950/90 text-rose-200 ring-1 ring-rose-400/50'
+                  : 'bg-slate-900/88 text-teal-200 ring-1 ring-teal-400/45'
             }`}
           >
             <span className="min-w-0 flex-1 leading-snug">{view.notice.text}</span>
@@ -1084,7 +1084,7 @@ export function SafariZonePage({
               <button
                 type="button"
                 onClick={onGoPcBox}
-                className="shrink-0 rounded-md bg-amber-400/20 px-1.5 py-0.5 font-black text-amber-200"
+                className="shrink-0 rounded-md bg-amber-400/20 px-2 py-1 font-black text-amber-200"
               >
                 电脑 ›
               </button>
@@ -1093,7 +1093,7 @@ export function SafariZonePage({
               type="button"
               onClick={() => setNotice(null)}
               aria-label="关闭提示"
-              className="shrink-0 rounded px-1 opacity-75 hover:opacity-100"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm opacity-80 hover:opacity-100"
             >
               ×
             </button>
@@ -1126,7 +1126,7 @@ export function SafariZonePage({
             在场 {roamingEntries.length}/{maxRoamers}
           </span>
           {radarUnlocked && (
-            <span className="wf-keep-white rounded-full bg-amber-500/80 px-2 py-0.5 text-[9.5px] font-black text-white">
+            <span className="wf-keep-white rounded-full bg-amber-700/90 px-2 py-0.5 text-[9.5px] font-black text-white">
               雷达 +15%
             </span>
           )}
@@ -1151,7 +1151,8 @@ export function SafariZonePage({
           const alert = alertByUid[entry.uid] ?? 0;
           const bestVs = countBestIvs(entry.ivs);
           const isHiddenAbility =
-            radarUnlocked && getDexSpeciesById(entry.speciesId)?.abilities?.['H'] === entry.ability;
+            radarUnlocked &&
+            getEffectiveDexAbilities(entry.speciesId, Boolean(profile?.patchMode))['H'] === entry.ability;
           const isBeingCaptured =
             throwAnim?.targetUid === entry.uid &&
             (throwAnim.phase === 'shaking' || throwAnim.phase === 'caught');
@@ -1366,8 +1367,8 @@ export function SafariZonePage({
           </svg>
         )}
 
-        {/* Bottom-Center Ball Tray: swipe launch zone (hidden in tap-throw mode or while status toast occupies bottom strip) */}
-        {!view.notice && !uiPrefs.safariTapThrow && roamingEntries.length > 0 && (
+        {/* Bottom-Center Ball Tray: swipe launch zone (remains unobstructed because status toast sits at top) */}
+        {!uiPrefs.safariTapThrow && roamingEntries.length > 0 && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-[26%] flex-col items-center justify-end gap-1 bg-gradient-to-t from-black/35 to-transparent pb-2">
             {!swipeGuide && (
               <span className="anim-ball-float wf-keep-white text-[11px] font-black text-white/90 drop-shadow">↑ 按住球位向上划出</span>
@@ -1432,7 +1433,7 @@ export function SafariZonePage({
                 type="button"
                 disabled={view.blocked || (profile?.money ?? 0) < selectedShopDef.price}
                 onClick={() => handleBuyItem(selectedShopDef.id, false)}
-                className="wf-btn wf-btn-gold h-8 !rounded-lg px-2.5 text-[10.5px]"
+                className="wf-btn wf-btn-gold h-9 shrink-0 whitespace-nowrap !rounded-lg px-2.5 text-[10.5px]"
               >
                 +1 ₽{selectedShopDef.price}
               </button>
@@ -1441,7 +1442,7 @@ export function SafariZonePage({
                   type="button"
                   disabled={view.blocked || (profile?.money ?? 0) < selectedShopDef.bundlePrice}
                   onClick={() => handleBuyItem(selectedShopDef.id, true)}
-                  className="wf-btn wf-btn-emerald h-8 !rounded-lg px-2.5 text-[10.5px]"
+                  className="wf-btn wf-btn-emerald h-9 shrink-0 whitespace-nowrap !rounded-lg px-2.5 text-[10.5px]"
                 >
                   +{selectedShopDef.bundleQty} ₽{selectedShopDef.bundlePrice}
                 </button>
@@ -1451,7 +1452,7 @@ export function SafariZonePage({
             <button
               type="button"
               onClick={onGoTown}
-              className="wf-btn wf-btn-slate h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+              className="wf-btn wf-btn-slate h-9 shrink-0 whitespace-nowrap !rounded-lg px-2.5 text-[10.5px]"
             >
               {selectedUnlockHint} ›
             </button>
@@ -1523,7 +1524,7 @@ export function SafariZonePage({
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <div className="font-pixel-num text-xs font-black text-[#e0760c] dark:text-[#fbbf24]">
+                        <div className="font-pixel-num text-xs font-black text-[#c2410c] dark:text-[#fbbf24]">
                           IV {totalIv} {bestV > 0 ? `(${bestV}V)` : ''}
                         </div>
                         <div className="mt-1 grid w-[138px] grid-cols-6 gap-0.5 text-center">
@@ -1554,7 +1555,7 @@ export function SafariZonePage({
                                 <span
                                   className={`font-pixel-num mt-0.5 text-[10px] leading-none ${
                                     isMax
-                                      ? 'font-black text-[#e0760c] dark:text-[#fbbf24]'
+                                      ? 'font-black text-[#c2410c] dark:text-[#fbbf24]'
                                       : 'font-bold text-[var(--wf-ink-muted)]'
                                   }`}
                                 >

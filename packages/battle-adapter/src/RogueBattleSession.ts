@@ -42,7 +42,7 @@ import {
   getZMoveBasePower,
   isMoveAbilityDelayed,
 } from './ai.js';
-import { getPatchModeMove, hasSpeciesProfileRevision } from './balancePatch.js';
+import { getEffectiveSpeciesBaseStats, getPatchModeMove, hasSpeciesProfileRevision } from './balancePatch.js';
 import { isMegaSpecies, isPrimalSpecies } from './dexLookup.js';
 import { resolveEffectiveAiTier, type ResolvedAiTier } from './ai/config.js';
 import {
@@ -982,12 +982,20 @@ export class RogueBattleSession {
   }
 
   private injectInitialPartyState() {
+    const patchMode = Boolean(this.config.patchMode);
     let preFaintedCount = 0;
     for (const simMon of this.battle.p1.pokemon) {
       const src = this.p1SimToMon.get(simMon);
       if (!simMon || !src) continue;
 
-      const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
+      const effBaseStats = getEffectiveSpeciesBaseStats(src.speciesId, patchMode);
+      const baseMaxHp = patchMode
+        ? calcMaxHp(effBaseStats.hp, src.ivs.hp, src.evs.hp, src.level)
+        : ((simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp);
+      if (patchMode && baseMaxHp > 0 && simMon.maxhp !== baseMaxHp) {
+        (simMon as unknown as { baseMaxhp?: number }).baseMaxhp = baseMaxHp;
+        simMon.maxhp = baseMaxHp;
+      }
       src.maxHp = baseMaxHp;
       if (src.currentHp <= 0) {
         simMon.hp = 0;
@@ -1018,7 +1026,8 @@ export class RogueBattleSession {
         }
       }
 
-      // Override @pkmn/sim's automatic 8/5 (1.6x) PP-Max inflation back to authentic base PP.
+      // Override @pkmn/sim's automatic 8/5 (1.6x) PP-Max inflation back to authentic base PP
+      // (using Patch Mode revised PP caps when enabled, while preserving legitimate PP Ups up to 1.6x).
       // Skip if the mon already transformed on entry (e.g. Imposter Ditto copies foe moves at 5/5 PP).
       if (!this.isSimTransformed(simMon)) {
         for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
@@ -1026,14 +1035,24 @@ export class RogueBattleSession {
           const srcMove = src.moves[mIdx];
           if (slot && srcMove) {
             const dexMv = Dex.moves.get(slot.id);
+            const patchMv = getPatchModeMove(slot.id, patchMode);
+            const basePp =
+              patchMv?.pp !== undefined && patchMv.pp > 0
+                ? patchMv.pp
+                : dexMv.exists && dexMv.pp > 0
+                  ? dexMv.pp
+                  : 0;
             const trueMaxPp =
-              dexMv.exists && dexMv.pp > 0
-                ? Math.min(srcMove.maxPp > 0 ? srcMove.maxPp : dexMv.pp, Math.floor((dexMv.pp * 8) / 5))
+              basePp > 0
+                ? Math.max(
+                    basePp,
+                    Math.min(srcMove.maxPp > 0 ? srcMove.maxPp : basePp, Math.floor((basePp * 8) / 5))
+                  )
                 : srcMove.maxPp > 0
                   ? srcMove.maxPp
                   : slot.maxpp;
             // Preserve legitimate player PP Ups up to 1.6x (never wipe 3x PP Up back to base PP!) (D12)
-            const isFull = srcMove.pp >= srcMove.maxPp;
+            const isFull = srcMove.maxPp > 0 && srcMove.pp >= srcMove.maxPp;
             slot.maxpp = trueMaxPp;
             slot.pp = isFull ? trueMaxPp : Math.max(0, Math.min(trueMaxPp, srcMove.pp));
             srcMove.maxPp = trueMaxPp;
@@ -1054,9 +1073,16 @@ export class RogueBattleSession {
         const slot = simMon.moveSlots[mIdx];
         const srcMove = src?.moves[mIdx];
         const dexMv = Dex.moves.get(slot.id);
+        const patchMv = getPatchModeMove(slot.id, patchMode);
+        const basePp =
+          patchMv?.pp !== undefined && patchMv.pp > 0
+            ? patchMv.pp
+            : dexMv.exists && dexMv.pp > 0
+              ? dexMv.pp
+              : 0;
         const trueMaxPp =
-          dexMv.exists && dexMv.pp > 0
-            ? dexMv.pp
+          basePp > 0
+            ? basePp
             : srcMove?.maxPp && srcMove.maxPp > 0
               ? srcMove.maxPp
               : slot.maxpp;
@@ -1862,6 +1888,18 @@ export class RogueBattleSession {
           pushLog(`${actor} 的属性变成了【${typeZh}】！`, 'status');
         } else if (effKey.includes('dynamax')) {
           const isGmax = effKey.includes('gmax');
+          if (parts[2].startsWith('p1')) {
+            this.playerDynamaxUsed = true;
+            this.consumePlayerGimmickCharge('dynamax');
+            const dmaxSlot = parts[2].startsWith('p1b') ? 1 : 0;
+            const dmaxSim = this.battle.p1.active[dmaxSlot];
+            if (dmaxSim) this.playerUsedGimmickSims.add(dmaxSim);
+          } else if (parts[2].startsWith('p2')) {
+            this.enemyDynamaxUsed = true;
+            const dmaxSlot = parts[2].startsWith('p2b') ? 1 : 0;
+            const dmaxSim = this.battle.p2.active[dmaxSlot];
+            if (dmaxSim) this.enemyUsedGimmickSims.add(dmaxSim);
+          }
           pushLog(`🔴 ${actor} ${isGmax ? '超极巨化' : '极巨化'}了！`, 'status');
         } else if (!isSilent) {
           if (effKey === 'confusion') {
@@ -2157,8 +2195,9 @@ export class RogueBattleSession {
       const isDynamaxed = Boolean(volatiles?.dynamax);
       const isTransformed = this.isSimTransformed(simMon);
       const baseDexSp = Dex.species.get(dst.speciesId);
+      const effBaseStats = getEffectiveSpeciesBaseStats(dst.speciesId, Boolean(this.config.patchMode));
       const trueBaseMaxHp = baseDexSp.exists
-        ? calcMaxHp(baseDexSp.baseStats.hp, dst.ivs.hp, dst.evs.hp, dst.level)
+        ? calcMaxHp(effBaseStats.hp, dst.ivs.hp, dst.evs.hp, dst.level)
         : ((simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp);
 
       dst.maxHp = trueBaseMaxHp;
@@ -2251,7 +2290,8 @@ export class RogueBattleSession {
               };
               const baseSp = Dex.species.get(rec.speciesId);
               const statSourceSp = simIsTransformed && baseSp.exists ? baseSp : simP.species;
-              const liveFormMaxHp = calcMaxHp(statSourceSp.baseStats.hp, rec.ivs.hp, rec.evs.hp, rec.level);
+              const liveBaseStats = getEffectiveSpeciesBaseStats(statSourceSp.id, Boolean(this.config.patchMode));
+              const liveFormMaxHp = calcMaxHp(liveBaseStats.hp, rec.ivs.hp, rec.evs.hp, rec.level);
               simMutable.level = rec.level;
               simMutable.baseMaxhp = liveFormMaxHp;
               simP.maxhp = simIsDmax ? liveFormMaxHp * 2 : liveFormMaxHp;
@@ -2259,7 +2299,7 @@ export class RogueBattleSession {
               const nat = Dex.natures.get(rec.nature);
               const statKeys: Array<'atk' | 'def' | 'spa' | 'spd' | 'spe'> = ['atk', 'def', 'spa', 'spd', 'spe'];
               for (const sk of statKeys) {
-                const rawStat = Math.floor(((2 * statSourceSp.baseStats[sk] + rec.ivs[sk] + Math.floor(rec.evs[sk] / 4)) * rec.level) / 100) + 5;
+                const rawStat = Math.floor(((2 * liveBaseStats[sk] + rec.ivs[sk] + Math.floor(rec.evs[sk] / 4)) * rec.level) / 100) + 5;
                 const mult = nat.plus === sk ? 1.1 : nat.minus === sk ? 0.9 : 1;
                 const computed = Math.max(1, Math.floor(rawStat * mult));
                 if (simMutable.baseStoredStats) simMutable.baseStoredStats[sk] = computed;
@@ -3124,11 +3164,13 @@ export class RogueBattleSession {
       const catchCurseStacks = (this.config.activeCurses ?? []).filter((c) => c === 'curse_catching').length;
       const charmCatchMult = Math.max(0.1, (100 + catchCharmStacks * 200 - catchCurseStacks * 40) / 100);
 
+      const fbSetForCatch = (this.battle as unknown as { __patchFrostbittenMons?: Set<SimPokemon> }).__patchFrostbittenMons;
+      const captureStatus = String(enemyActive.status || '') || (fbSetForCatch?.has(enemyActive) ? 'fb' : '');
       const attempt = calculateCaptureAttempt({
         ballId: action.ballId,
         currentHp: enemyActive.hp,
         maxHp: enemyActive.maxhp,
-        status: String(enemyActive.status || ''),
+        status: captureStatus,
         turn: this.battle.turn,
         targetLevel: enemyActive.level,
         isDarkRoom:
@@ -3152,8 +3194,9 @@ export class RogueBattleSession {
         const caughtSrc = sourceMon ?? this.enemyParty[0];
         const caught = structuredClone(caughtSrc);
         const caughtDexSp = Dex.species.get(caught.speciesId);
+        const caughtEffStats = getEffectiveSpeciesBaseStats(caught.speciesId, Boolean(this.config.patchMode));
         const caughtBaseMaxHp = caughtDexSp.exists
-          ? calcMaxHp(caughtDexSp.baseStats.hp, caught.ivs.hp, caught.evs.hp, caught.level)
+          ? calcMaxHp(caughtEffStats.hp, caught.ivs.hp, caught.evs.hp, caught.level)
           : ((enemyActive as unknown as { baseMaxhp?: number }).baseMaxhp ?? enemyActive.maxhp);
         const caughtIsDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
         caught.maxHp = caughtBaseMaxHp;
@@ -3229,22 +3272,7 @@ export class RogueBattleSession {
         this.appendLog(`${item.nameZh} 只能在战斗外的队伍整备界面使用！`, 'system');
         return this.getSnapshot();
       }
-      if (item.gimmickRechargeAll) {
-        if (this.gimmickCharges === null || this.enabledBattleGimmicks.length === 0) {
-          this.lastHealRejected = true;
-          this.appendLog('当前对战无需机制充能。', 'system');
-          return this.getSnapshot();
-        }
-        if (!this.hasAnyDepletedGimmickCharge()) {
-          this.lastHealRejected = true;
-          this.appendLog('所有战斗机制均已充能就绪，无需充能！', 'system');
-          return this.getSnapshot();
-        }
-        for (const g of this.enabledBattleGimmicks) {
-          this.gimmickCharges[g] = true;
-        }
-        this.appendLog(`✨ 使用了 ${item.nameZh}，所有战斗机制已重新点亮充能！`, 'status');
-      } else if (item.statBoost || item.critBoost) {
+      if (item.statBoost || item.critBoost) {
         if (!activeSim || activeSim.fainted) {
           this.lastHealRejected = true;
           return this.getSnapshot();
@@ -3337,12 +3365,15 @@ export class RogueBattleSession {
           return this.getSnapshot();
         }
         const before = simMon.hp;
-        const hadStatus = Boolean(simMon.status);
+        const fbSet = (this.battle as unknown as { __patchFrostbittenMons?: Set<SimPokemon> }).__patchFrostbittenMons;
+        const hadFrostbite = Boolean(fbSet?.has(simMon));
+        const hadStatus = Boolean(simMon.status) || hadFrostbite;
         if (item.amount > 0) {
           simMon.hp = Math.min(simMon.maxhp, simMon.hp + item.amount);
         }
         if (item.cureStatus) {
           simMon.clearStatus();
+          if (hadFrostbite) fbSet?.delete(simMon);
         }
         const healed = simMon.hp - before;
         if (healed <= 0 && !(item.cureStatus && hadStatus)) {
@@ -3736,7 +3767,7 @@ export class RogueBattleSession {
     ) {
       for (const mon of clonedParty) {
         if (mon.currentHp > 0) {
-          applyPostTrainerNatureEvGain(mon);
+          applyPostTrainerNatureEvGain(mon, Boolean(this.config.patchMode));
         }
       }
     }
@@ -4339,6 +4370,7 @@ export class RogueBattleSession {
     };
 
     const activeSet = new Set(this.battle.p1.active.filter(Boolean));
+    const fbSetParty = (this.battle as unknown as { __patchFrostbittenMons?: Set<SimPokemon> }).__patchFrostbittenMons;
     const playerParty: BattlePartyMemberView[] = this.battle.p1.pokemon.map((simMon, idx) => {
       const src = this.p1SimToMon.get(simMon);
       const isTransformed = this.isSimTransformed(simMon);
@@ -4351,7 +4383,7 @@ export class RogueBattleSession {
         level: src?.level ?? simMon.level,
         hp: simMon.fainted ? 0 : Math.max(0, simMon.hp),
         maxHp: simMon.maxhp,
-        status: simMon.fainted ? '' : String(simMon.status || ''),
+        status: simMon.fainted ? '' : String(simMon.status || (fbSetParty?.has(simMon) ? 'fb' : '')),
         fainted: simMon.fainted,
         active: activeSet.has(simMon),
         shiny: Boolean(src?.shiny),

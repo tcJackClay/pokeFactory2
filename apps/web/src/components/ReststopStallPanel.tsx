@@ -322,13 +322,13 @@ export function ReststopStallPanel({
             <PhoneCall className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
             {phoneUsed ? '本站已使用' : `召唤 Lv.${Math.max(5, run.levelCap - 5)}`}
           </span>
-          {!phoneUsed && <span className="font-pixel-num font-black text-[#e0760c]">₽{phoneCost}</span>}
+          {!phoneUsed && <span className="font-pixel-num font-black text-[#c2410c] dark:text-[#fdba74]">₽{phoneCost}</span>}
         </div>
 
         {partyFull && !phoneUsed && (
           <div className="border-t border-[var(--wf-border-card)] pt-2">
             <div className="flex items-center justify-between gap-2 text-[11px] font-black">
-              <span className="text-[#e0760c]">选择替换队友</span>
+              <span className="text-[#c2410c] dark:text-[#fdba74]">选择替换队友</span>
               {selectedReplaceMon && (
                 <span className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
                   将替换 {getSpeciesZh(selectedReplaceMon.speciesId, selectedReplaceMon.name)}
@@ -497,7 +497,7 @@ export function ReststopStallPanel({
                           </span>
                         )}
                       </div>
-                      <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">{it.descZh}</div>
+                      <div className="mt-0.5 line-clamp-2 text-[10px] font-bold leading-snug text-[var(--wf-ink-muted)]">{it.descZh}</div>
                     </div>
                   </div>
                   <button

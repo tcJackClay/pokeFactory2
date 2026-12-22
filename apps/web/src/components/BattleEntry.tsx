@@ -58,7 +58,7 @@ export function BattleEntryProvider({ visible, children }: { visible: boolean; c
     <EntryContext.Provider value={update}>
       {children}
       {pending && visible && (
-        <div className="fixed inset-0 z-[120]" onKeyDownCapture={event => {
+        <div className="wf-entry-overlay" onKeyDownCapture={event => {
           if (event.key === 'Escape') {
             event.stopPropagation();
             event.preventDefault();

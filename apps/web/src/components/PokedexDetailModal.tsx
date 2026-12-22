@@ -12,10 +12,12 @@ import {
   type DexFormEntry,
   type DexSpeciesSummary,
 } from '@rogue/battle-adapter/dex';
-import type {
-  DexEvolutionEdge,
-  DexSpeciesMoveEntry,
-  DexSpeciesMoveSource,
+import {
+  getDexSpeciesEvolutionTree,
+  getDexSpeciesMoves,
+  type DexEvolutionEdge,
+  type DexSpeciesMoveEntry,
+  type DexSpeciesMoveSource,
 } from '@rogue/battle-adapter/battle';
 import { getEvoItemMeta, getHeldItemZh } from '@rogue/core';
 import type { UniqueLabSignalDefinition } from '@rogue/shared';
@@ -29,6 +31,7 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
+import { PatchModeIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -53,14 +56,6 @@ const STAT_META: Array<{ key: keyof DexSpeciesSummary['baseStats']; label: strin
 
 const movesCache = new Map<string, DexSpeciesMoveEntry[]>();
 const evoTreeCache = new Map<string, DexEvolutionEdge[]>();
-
-let battleAdapterPromise: Promise<typeof import('@rogue/battle-adapter/battle')> | null = null;
-function loadBattleAdapter() {
-  if (!battleAdapterPromise) {
-    battleAdapterPromise = import('@rogue/battle-adapter/battle');
-  }
-  return battleAdapterPromise;
-}
 
 export function applyPatchModeToDexSpecies<T extends DexSpeciesSummary>(
   sp: T,
@@ -118,7 +113,7 @@ function getFormDisplayLabel(entry: DexFormEntry): string {
   if (/^galar$/i.test(forme)) return '伽勒尔形态';
   if (/^hisui$/i.test(forme)) return '洗翠形态';
   if (/^paldea$/i.test(forme)) return '帕底亚形态';
-  return forme || entry.categoryLabelZh;
+  return entry.categoryLabelZh;
 }
 
 function getFormTriggerLabel(entry: DexFormEntry): { itemKey?: string; text: string } | null {
@@ -161,106 +156,103 @@ export function PokedexDetailModal({
 }: PokedexDetailModalProps) {
   const [detailTab, setDetailTab] = useState<DetailTab>('stats');
   const [activeSpecies, setActiveSpecies] = useState<EnrichedDexSpecies>(species);
+  const [viewPatchMode, setViewPatchMode] = useState<boolean>(patchMode);
   const [detailShiny, setDetailShiny] = useState(initialShiny);
   const [activeAbilityKey, setActiveAbilityKey] = useState<string>('0');
   const [moveFilter, setMoveFilter] = useState<MoveFilter>('all');
   const [expandedMoveId, setExpandedMoveId] = useState<string | null>(null);
-  const [moves, setMoves] = useState<DexSpeciesMoveEntry[] | null>(() => movesCache.get(species.id) ?? null);
+  const initCacheKey = `${species.id}:${patchMode ? 1 : 0}`;
+  const [moves, setMoves] = useState<DexSpeciesMoveEntry[] | null>(() => movesCache.get(initCacheKey) ?? null);
   const [loadingMoves, setLoadingMoves] = useState(false);
-  const [evoEdges, setEvoEdges] = useState<DexEvolutionEdge[] | null>(() => evoTreeCache.get(species.id) ?? null);
+  const [evoEdges, setEvoEdges] = useState<DexEvolutionEdge[] | null>(() => evoTreeCache.get(initCacheKey) ?? null);
   const [loadingEvos, setLoadingEvos] = useState(false);
 
-  // Reset when jumping to a different species
+  // Sync local patch preview toggle when global patchMode changes
+  useEffect(() => {
+    setViewPatchMode(patchMode);
+  }, [patchMode]);
+
+  // Reset when jumping to a different species (also refresh when species data updates)
   useEffect(() => {
     setActiveSpecies(species);
     setDetailShiny(initialShiny);
     setExpandedMoveId(null);
     setMoveFilter('all');
-  }, [species.id, exotic?.id, initialShiny]);
+  }, [species, exotic?.id, initialShiny]);
+
+  const displayedSpecies = useMemo<EnrichedDexSpecies>(() => {
+    const raw = getDexSpeciesById(activeSpecies.id);
+    if (!raw) return activeSpecies;
+    return applyPatchModeToDexSpecies({ ...raw, zhName: activeSpecies.zhName }, viewPatchMode);
+  }, [activeSpecies, viewPatchMode]);
+
+  const hasPatchRevision = Boolean(getRawPatchModeSpecies(displayedSpecies.id));
 
   const forms = useMemo(
     () =>
       getDexSpeciesForms(species.id).map((entry) => ({
         ...entry,
-        species: applyPatchModeToDexSpecies(entry.species, patchMode),
+        species: applyPatchModeToDexSpecies(entry.species, viewPatchMode),
       })),
-    [species.id, patchMode]
+    [species.id, viewPatchMode]
   );
   const activeFormEntry = useMemo(
-    () => forms.find((f) => f.species.id === activeSpecies.id) ?? forms[0] ?? null,
-    [forms, activeSpecies.id]
+    () => forms.find((f) => f.species.id === displayedSpecies.id) ?? forms[0] ?? null,
+    [forms, displayedSpecies.id]
   );
-  const isAltFormPreview = Boolean(activeSpecies.id !== species.id);
+  const isAltFormPreview = Boolean(displayedSpecies.id !== species.id);
 
-  // Sync active ability selection when activeSpecies / exotic changes
+  // Sync active ability selection when displayedSpecies / exotic changes
   useEffect(() => {
     if (exotic && !isAltFormPreview) {
       setActiveAbilityKey('EXOTIC');
       return;
     }
-    const keys = Object.keys(activeSpecies.abilities).filter((k) => Boolean(activeSpecies.abilities[k]));
+    const keys = Object.keys(displayedSpecies.abilities).filter((k) => Boolean(displayedSpecies.abilities[k]));
     setActiveAbilityKey(keys[0] ?? '0');
-  }, [activeSpecies.id, activeSpecies.abilities, exotic, isAltFormPreview]);
+  }, [displayedSpecies.id, displayedSpecies.abilities, exotic, isAltFormPreview]);
 
-  // Lazy-load Moves when visiting Moves tab
+  // Lazy-load Moves when visiting Moves tab (keyed by species + patchMode)
   useEffect(() => {
     if (detailTab !== 'moves') return;
-    const cached = movesCache.get(activeSpecies.id);
+    const cacheKey = `${displayedSpecies.id}:${viewPatchMode ? 1 : 0}`;
+    const cached = movesCache.get(cacheKey);
     if (cached) {
       setMoves(cached);
       setLoadingMoves(false);
       return;
     }
-    let alive = true;
-    setMoves(null);
-    setLoadingMoves(true);
-    loadBattleAdapter()
-      .then((mod) => {
-        if (!alive) return;
-        const list = mod.getDexSpeciesMoves(activeSpecies.id);
-        movesCache.set(activeSpecies.id, list);
-        setMoves(list);
-      })
-      .catch(() => {
-        if (alive) setMoves([]);
-      })
-      .finally(() => {
-        if (alive) setLoadingMoves(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [detailTab, activeSpecies.id]);
+    try {
+      const list = getDexSpeciesMoves(displayedSpecies.id, viewPatchMode);
+      movesCache.set(cacheKey, list);
+      setMoves(list);
+    } catch {
+      setMoves([]);
+    } finally {
+      setLoadingMoves(false);
+    }
+  }, [detailTab, displayedSpecies.id, viewPatchMode]);
 
-  // Lazy-load Evolution tree when visiting Evos tab
+  // Load Evolution tree when visiting Evos tab (keyed by species + patchMode)
   useEffect(() => {
     if (detailTab !== 'evos') return;
-    const cached = evoTreeCache.get(activeSpecies.id);
+    const cacheKey = `${displayedSpecies.id}:${viewPatchMode ? 1 : 0}`;
+    const cached = evoTreeCache.get(cacheKey);
     if (cached) {
       setEvoEdges(cached);
       setLoadingEvos(false);
       return;
     }
-    let alive = true;
-    setEvoEdges(null);
-    setLoadingEvos(true);
-    loadBattleAdapter()
-      .then((mod) => {
-        if (!alive) return;
-        const list = mod.getDexSpeciesEvolutionTree(activeSpecies.id);
-        evoTreeCache.set(activeSpecies.id, list);
-        setEvoEdges(list);
-      })
-      .catch(() => {
-        if (alive) setEvoEdges([]);
-      })
-      .finally(() => {
-        if (alive) setLoadingEvos(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [detailTab, activeSpecies.id]);
+    try {
+      const list = getDexSpeciesEvolutionTree(displayedSpecies.id, viewPatchMode);
+      evoTreeCache.set(cacheKey, list);
+      setEvoEdges(list);
+    } catch {
+      setEvoEdges([]);
+    } finally {
+      setLoadingEvos(false);
+    }
+  }, [detailTab, displayedSpecies.id, viewPatchMode]);
 
   const abilityEntries = useMemo(() => {
     if (exotic && !isAltFormPreview) {
@@ -275,7 +267,7 @@ export function PokedexDetailModal({
       ];
     }
     const seen = new Set<string>();
-    return Object.entries(activeSpecies.abilities)
+    return Object.entries(displayedSpecies.abilities)
       .filter(([, name]) => {
         if (!name || seen.has(name)) return false;
         seen.add(name);
@@ -288,7 +280,7 @@ export function PokedexDetailModal({
         zhName: getAbilityZh(name, name),
         descZh: getAbilityDescZh(name) || '',
       }));
-  }, [activeSpecies.abilities, exotic, isAltFormPreview]);
+  }, [displayedSpecies.abilities, exotic, isAltFormPreview]);
 
   const activeAbility =
     abilityEntries.find((a) => a.slot === activeAbilityKey) ?? abilityEntries[0];
@@ -299,8 +291,8 @@ export function PokedexDetailModal({
   );
 
   const statVals = useMemo(
-    () => STAT_META.map((s) => activeSpecies.baseStats[s.key]),
-    [activeSpecies.baseStats]
+    () => STAT_META.map((s) => displayedSpecies.baseStats[s.key]),
+    [displayedSpecies.baseStats]
   );
   const maxStatVal = Math.max(...statVals);
   const minStatVal = Math.min(...statVals);
@@ -322,9 +314,9 @@ export function PokedexDetailModal({
   const handleJumpToSpecies = (targetId: string) => {
     const rawSp = getDexSpeciesById(targetId);
     if (!rawSp) return;
-    const sp = applyPatchModeToDexSpecies(rawSp, patchMode);
+    const sp = applyPatchModeToDexSpecies(rawSp, viewPatchMode);
     battleAudio.playCry(sp.id);
-    if (sp.id === activeSpecies.id) return;
+    if (sp.id === displayedSpecies.id) return;
     // If target is an alt form of current species, switch active form directly; else navigate base species
     const matchingForm = forms.find((f) => f.species.id === sp.id);
     if (matchingForm) {
@@ -338,19 +330,19 @@ export function PokedexDetailModal({
     <WfModal
       variant="sheet"
       onClose={onClose}
-      panelClassName="h-[min(82dvh,600px)] max-h-[84dvh] p-3.5 pb-[max(0.875rem,var(--sab))]"
+      panelClassName="h-[min(88dvh,640px)] max-h-[90dvh] p-3.5 pb-[max(0.875rem,var(--sab))]"
       title={
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="font-pixel-num shrink-0 text-xs font-bold text-[var(--wf-ink-muted)]">
-            #{String(activeSpecies.num).padStart(3, '0')}
+            #{String(displayedSpecies.num).padStart(3, '0')}
           </span>
           <span className="truncate text-base font-black text-[var(--wf-ink)]">
-            {isAltFormPreview ? activeSpecies.zhName : species.zhName}
+            {isAltFormPreview ? displayedSpecies.zhName : species.zhName}
           </span>
           {exotic && !isAltFormPreview && <UniqueBadge rarity="EXOTIC" iconOnly compact />}
           {isLogged ? (
             <span
-              className="inline-flex shrink-0 text-[color:var(--skin-accent-ink)]"
+              className="inline-flex shrink-0 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]"
               title="已登录图鉴"
               aria-label="已登录图鉴"
             >
@@ -371,14 +363,28 @@ export function PokedexDetailModal({
             </span>
           )}
           {isMastered && (
-            <span className="inline-flex shrink-0 text-[#0ea5e9]" title="名人堂精通" aria-label="名人堂精通">
+            <span className="inline-flex shrink-0 text-[#0ea5e9] dark:text-sky-400" title="名人堂精通" aria-label="名人堂精通">
               <Crown className="h-3.5 w-3.5" />
             </span>
           )}
-          {patchMode && Boolean(getRawPatchModeSpecies(activeSpecies.id)) && (
-            <span className="shrink-0 rounded-full bg-[#7c3aed]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
-              补丁
-            </span>
+          {hasPatchRevision && (
+            <button
+              type="button"
+              onClick={() => setViewPatchMode((v) => !v)}
+              title={viewPatchMode ? '当前：补丁模式（点击切换原版对照）' : '当前：原版数值（点击切换补丁对照）'}
+              aria-label={viewPatchMode ? '补丁模式数值（点击切换原版）' : '原版数值（点击切换补丁）'}
+              aria-pressed={viewPatchMode}
+              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${
+                viewPatchMode
+                  ? 'bg-[#7c3aed]/16 ring-1 ring-[#7c3aed]/40'
+                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] ring-1 ring-[var(--wf-border-card)]'
+              }`}
+            >
+              <PatchModeIcon
+                variant={viewPatchMode ? 'badge' : 'glyph'}
+                className={viewPatchMode ? 'h-4.5 w-4.5' : 'h-3.5 w-3.5 opacity-55'}
+              />
+            </button>
           )}
         </div>
       }
@@ -387,17 +393,20 @@ export function PokedexDetailModal({
           <button
             type="button"
             onClick={() => setDetailShiny((v) => !v)}
-            className={`wf-btn h-8 w-8 !rounded-lg p-0 ${
-              detailShiny ? 'wf-btn-gold' : 'wf-btn-slate'
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition active:scale-95 ${
+              detailShiny
+                ? 'border-amber-400/80 bg-amber-950/90 text-amber-300 shadow-xs'
+                : 'wf-btn wf-btn-slate border-transparent p-0'
             }`}
             aria-label="切换闪光预览"
+            aria-pressed={detailShiny}
             title="切换闪光预览"
           >
             <ShinyIcon className="h-4 w-4" pulse={detailShiny} />
           </button>
           <button
             type="button"
-            onClick={() => battleAudio.playCry(activeSpecies.id)}
+            onClick={() => battleAudio.playCry(displayedSpecies.id)}
             className="wf-btn wf-btn-cyan h-8 w-8 !rounded-lg p-0"
             aria-label="播放叫声"
           >
@@ -413,24 +422,24 @@ export function PokedexDetailModal({
             type="button"
             onClick={() => {
               setDetailShiny((v) => !v);
-              battleAudio.playCry(activeSpecies.id);
+              battleAudio.playCry(displayedSpecies.id);
             }}
             className="shrink-0 transition active:scale-95"
             title="点击切换闪光并播放叫声"
           >
             <PokemonSprite
-              speciesId={activeSpecies.id}
-              dexNum={activeSpecies.num}
+              speciesId={displayedSpecies.id}
+              dexNum={displayedSpecies.num}
               shiny={detailShiny}
               variant="sky-gen9"
-              alt={activeSpecies.zhName}
+              alt={displayedSpecies.zhName}
               className="h-14 w-14 object-contain"
             />
           </button>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1">
-                {activeSpecies.types.map((t) => (
+                {displayedSpecies.types.map((t) => (
                   <TypeBadge key={t} type={t} size="xs" />
                 ))}
               </div>
@@ -439,7 +448,7 @@ export function PokedexDetailModal({
                 title="种族值总和"
               >
                 <BarChart3 className="h-3.5 w-3.5" />
-                {activeSpecies.bst}
+                {displayedSpecies.bst}
               </span>
             </div>
             {isAltFormPreview && activeFormEntry && (() => {
@@ -449,13 +458,13 @@ export function PokedexDetailModal({
                 !(activeFormEntry.category === 'mega' && displayLabel.startsWith('超级'));
               return (
               <div className="flex items-center justify-between gap-1.5 text-[10px]">
-                <span className="truncate rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 font-black text-[color:var(--skin-accent-ink)]">
+                <span className="truncate rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                   {showCatPrefix ? `${activeFormEntry.categoryLabelZh} · ${displayLabel}` : displayLabel}
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveSpecies(species)}
-                  className="shrink-0 font-black text-[#0369a1] dark:text-sky-300"
+                  className="min-h-7 shrink-0 rounded-md bg-sky-500/12 px-2 py-0.5 text-[10.5px] font-black text-[#0369a1] transition active:scale-95 dark:text-sky-300"
                 >
                   回基础
                 </button>
@@ -545,11 +554,11 @@ export function PokedexDetailModal({
 
               {/* 6-Stat Bars with Authentic GBA Best/Worst Highlight (+ Patch Mode Delta) */}
               {(() => {
-                const origSp = patchMode ? getDexSpeciesById(activeSpecies.id) : null;
+                const origSp = viewPatchMode ? getDexSpeciesById(displayedSpecies.id) : null;
                 return (
               <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2.5">
                 {STAT_META.map((st) => {
-                  const val = activeSpecies.baseStats[st.key];
+                  const val = displayedSpecies.baseStats[st.key];
                   const delta = origSp ? val - origSp.baseStats[st.key] : 0;
                   const pct = Math.min(100, Math.round((val / 200) * 100));
                   const isBest = val === maxStatVal && maxStatVal !== minStatVal;
@@ -562,7 +571,7 @@ export function PokedexDetailModal({
                       <span
                         className={`font-pixel-num w-8 shrink-0 text-right text-[11px] font-black ${
                           isBest
-                            ? 'text-[color:var(--skin-accent-strong)]'
+                            ? 'text-[color:var(--skin-accent-strong)] dark:text-[color:var(--skin-accent-light)]'
                             : isWorst
                               ? 'text-[#be123c] dark:text-[#fda4af]'
                               : 'text-[var(--wf-ink)]'
@@ -573,7 +582,7 @@ export function PokedexDetailModal({
                       <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                         <div className={`h-full rounded-full ${st.color}`} style={{ width: `${pct}%` }} />
                       </div>
-                      {patchMode && delta !== 0 && (
+                      {viewPatchMode && delta !== 0 && (
                         <span
                           className={`font-pixel-num w-8 shrink-0 text-right text-[10px] font-black ${
                             delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
@@ -675,7 +684,7 @@ export function PokedexDetailModal({
                               <span className="inline-flex w-9 items-center justify-end gap-0.5 text-[var(--wf-ink)]">
                                 {mv.basePower > 0 ? (
                                   <>
-                                    <Zap className="h-2.5 w-2.5 text-[#f59e0b]" />
+                                    <Zap className="h-2.5 w-2.5 text-[#f59e0b] dark:text-amber-400" />
                                     {mv.basePower}
                                   </>
                                 ) : (
@@ -754,12 +763,12 @@ export function PokedexDetailModal({
                           <ArrowRight className="h-3.5 w-3.5 text-[var(--wf-ink-muted)]" />
                           <span
                             title={condLabel}
-                            className="inline-flex max-w-[120px] items-center gap-0.5 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink)]"
+                            className="inline-flex max-w-[92px] items-center justify-center gap-0.5 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black leading-tight text-[var(--wf-ink)]"
                           >
                             {edge.itemId && (
                               <ItemSprite itemKey={edge.itemId} className="h-3.5 w-3.5 shrink-0" />
                             )}
-                            <span className="truncate">{condLabel}</span>
+                            <span className="whitespace-normal break-words text-center">{condLabel}</span>
                           </span>
                         </div>
 

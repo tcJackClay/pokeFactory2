@@ -84,6 +84,13 @@ const BIOME_MOTES: Record<BattleBiomeId, AmbientMote[]> = {
     { left: '68%', top: '36%', size: 4, color: '#c084fc', glow: 'rgba(168,85,247,0.9)', delay: '0.3s', dur: '3.4s', anim: 'animate-pixel-twinkle' },
     { left: '84%', top: '24%', size: 5, color: '#facc15', glow: 'rgba(250,204,21,0.95)', delay: '1.8s', dur: '2.7s', anim: 'animate-pixel-twinkle' },
   ],
+  graveyard: [
+    { left: '12%', top: '68%', size: 5, color: '#a855f7', glow: 'rgba(168,85,247,0.95)', delay: '0s', dur: '3.6s', anim: 'animate-pixel-float' },
+    { left: '30%', top: '54%', size: 4, color: '#5eead4', glow: 'rgba(94,234,212,0.85)', delay: '0.9s', dur: '4.4s', anim: 'animate-pixel-float' },
+    { left: '54%', top: '72%', size: 5, color: '#c084fc', glow: 'rgba(192,132,252,0.9)', delay: '1.6s', dur: '3.8s', anim: 'animate-pixel-twinkle' },
+    { left: '74%', top: '58%', size: 4, color: '#f43f5e', glow: 'rgba(244,63,94,0.85)', delay: '0.4s', dur: '4.1s', anim: 'animate-pixel-float' },
+    { left: '88%', top: '66%', size: 4, color: '#a855f7', glow: 'rgba(168,85,247,0.9)', delay: '2.1s', dur: '4.6s', anim: 'animate-pixel-float' },
+  ],
 };
 
 function resolveWeatherKind(weather?: string): 'rain' | 'sun' | 'sand' | 'snow' | 'wind' | null {

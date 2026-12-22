@@ -1,7 +1,12 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { getSpeciesZh } from '@rogue/assets/client';
 import { getPokedexVariantByKey } from '@rogue/assets/variants';
-import { isLegendaryOrMythicalSpecies } from './dexLookup.js';
+import {
+  getEffectiveDexAbilities,
+  getEffectiveDexTypes,
+  getEffectiveSpeciesBst,
+  isLegendaryOrMythicalSpecies,
+} from './dexLookup.js';
 export { isLegendaryOrMythicalSpecies };
 import type { DynamicUniqueOffer, RogueMonInstance, UniqueLabSignalDefinition } from '@rogue/shared';
 import { createRogueMon, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
@@ -566,6 +571,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
           shiny: Boolean(offer.isShiny) || uniqueRng() < shinyChance,
           minIv: Math.min(31, uniqueMinIv + ivBonus),
           rng: uniqueRng,
+          patchMode: Boolean(params.patchMode),
         });
         if (paidHoney && !uniqueMon.item) {
           uniqueMon.item =
@@ -596,7 +602,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
     eligibleSignals.length > 0 &&
     (params.roomType === 'ROUTE' || isWildDen || isHoneyTree)
   ) {
-    const uniqueRng = createEncounterRng(`${params.seed}-unique`);
+    const uniqueRng = createEncounterRng(`${params.seed}-unique-legacy`);
     const rollChance = params.uniqueRollChance ?? (isWildDen ? 0.25 : 0.2);
     if (uniqueRng() < rollChance) {
       const sig = pickFrom(eligibleSignals, uniqueRng);
@@ -625,6 +631,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
             shiny: uniqueRng() < shinyChance,
             minIv: Math.min(31, uniqueMinIv + ivBonus),
             rng: uniqueRng,
+            patchMode: Boolean(params.patchMode),
           }
         );
         if (paidHoney && !uniqueMon.item) {
@@ -832,7 +839,8 @@ export interface StarterTriangleResult {
 export function generateStarterTriangle(
   pokedexVariant?: string,
   seed?: string,
-  shinyResearch?: boolean
+  shinyResearch?: boolean,
+  patchMode = false
 ): StarterTriangleResult {
   const rng = seed ? createEncounterRng(seed) : Math.random;
   const starterShinyRate = shinyResearch ? 0.03 : 0.015;
@@ -853,26 +861,27 @@ export function generateStarterTriangle(
     for (let i = 0; i < 3; i++) {
       const targetType = tri[i];
       const otherTypes = tri.filter((_, idx) => idx !== i);
-      const matches = fallbackPool.filter(
-        (s) =>
-          !usedIds.has(s.id) &&
-          s.types.some((t) => t === targetType) &&
-          !s.types.some((t) => otherTypes.includes(t))
-      );
+      const matches = fallbackPool.filter((s) => {
+        if (usedIds.has(s.id)) return false;
+        const effTypes = getEffectiveDexTypes(s.id, patchMode);
+        return effTypes.some((t) => t === targetType) && !effTypes.some((t) => otherTypes.includes(t));
+      });
       if (matches.length === 0) {
         valid = false;
         break;
       }
       const sp = pickFrom(matches, rng);
       usedIds.add(sp.id);
+      const effTypes = getEffectiveDexTypes(sp.id, patchMode);
+      const effAb = getEffectiveDexAbilities(sp.id, patchMode);
       picked.push({
         speciesId: sp.id,
         dexNum: sp.num,
         name: sp.name,
         zhName: getSpeciesZh(sp.id, sp.name),
-        types: [...sp.types],
-        bst: sp.bst,
-        ability: sp.abilities?.['0'] || 'Overgrow',
+        types: effTypes,
+        bst: getEffectiveSpeciesBst(sp.id, undefined, undefined, patchMode),
+        ability: effAb['0'] || 'Overgrow',
         shiny: rng() < starterShinyRate, // Dynamic shiny roll (SHINY_ROLL_DYNAMIC) + Lab Shiny Research 2x
         triangleType: targetType,
       });
@@ -893,14 +902,16 @@ export function generateStarterTriangle(
     triangleTypes: ['Water', 'Grass', 'Fire'],
     starters: fallbackIds.map(([id, t]) => {
       const sp = Dex.species.get(id);
+      const effTypes = getEffectiveDexTypes(sp.id, patchMode);
+      const effAb = getEffectiveDexAbilities(sp.id, patchMode);
       return {
         speciesId: sp.id,
         dexNum: sp.num,
         name: sp.name,
         zhName: getSpeciesZh(sp.id, sp.name),
-        types: [...sp.types],
-        bst: sp.bst,
-        ability: sp.abilities?.['0'] || 'Torrent',
+        types: effTypes,
+        bst: getEffectiveSpeciesBst(sp.id, undefined, undefined, patchMode),
+        ability: effAb['0'] || 'Torrent',
         shiny: rng() < starterShinyRate,
         triangleType: t,
       };

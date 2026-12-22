@@ -61,6 +61,7 @@ interface ProfilePageProps {
   onSelectTheme?: (themeId: UiThemeId) => Promise<string | null>;
   onGoTownStyle?: (styleId: TownStyleId) => void;
   hasUnreadChangelog?: boolean;
+  isDark?: boolean;
 }
 
 interface TransferPreviewSummary {
@@ -108,6 +109,7 @@ export function ProfilePage({
   onSelectTheme,
   onGoTownStyle,
   hasUnreadChangelog = false,
+  isDark,
 }: ProfilePageProps) {
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const [busyCosmeticId, setBusyCosmeticId] = useState<string | null>(null);
@@ -456,6 +458,8 @@ export function ProfilePage({
       } else if (data.error) {
         showNotice(data.error);
       }
+    } catch {
+      showNotice('网络异常，解锁角色卡失败，请重试');
     } finally {
       setBusyCardId(null);
     }
@@ -507,10 +511,18 @@ export function ProfilePage({
         onProfileUpdated(data.profile);
         if (payload.frameId) {
           showNotice(`已佩戴「${getCardFrameById(payload.frameId).nameZh}」`);
+        } else if (payload.titleId !== undefined) {
+          showNotice(
+            payload.titleId
+              ? `已佩戴称号「${getTitleById(payload.titleId)?.nameZh ?? ''}」`
+              : '已卸下称号'
+          );
         }
       } else if (data.error) {
         showNotice(data.error);
       }
+    } catch {
+      showNotice('网络异常，装扮切换失败，请重试');
     } finally {
       setBusyCosmeticId(null);
     }
@@ -532,6 +544,8 @@ export function ProfilePage({
       } else if (data.error) {
         showNotice(data.error);
       }
+    } catch {
+      showNotice('网络异常，购买头像框失败，请重试');
     } finally {
       setBusyCosmeticId(null);
     }
@@ -558,6 +572,8 @@ export function ProfilePage({
       } else if (data.error) {
         showNotice(data.error);
       }
+    } catch {
+      showNotice('网络异常，外观切换失败，请重试');
     } finally {
       setBusyCosmeticId(null);
     }
@@ -579,6 +595,8 @@ export function ProfilePage({
       } else if (data.error) {
         showNotice(data.error);
       }
+    } catch {
+      showNotice('网络异常，设置名片搭档失败，请重试');
     } finally {
       setBusyPartner(false);
     }
@@ -605,7 +623,7 @@ export function ProfilePage({
     return data.error || '切换主题皮肤失败';
   };
 
-  const handleJumpWardrobe = (tab: 'CARDS' | 'LOOKS' | 'FRAMES') => {
+  const handleJumpWardrobe = (tab: 'CARDS' | 'LOOKS' | 'FRAMES' | 'TITLES') => {
     setProfileSection('wardrobe');
     setWardrobeTab(tab);
     window.requestAnimationFrame(() => {
@@ -765,7 +783,7 @@ export function ProfilePage({
                               type="button"
                               disabled={busyCardId === card.id}
                               onClick={() => handleEquipCard(card.id)}
-                              className="wf-btn wf-btn-cyan h-7 w-full !rounded-lg text-[10.5px]"
+                              className="wf-btn wf-btn-cyan h-8 w-full !rounded-lg text-[10.5px]"
                             >
                               装备
                             </button>
@@ -774,7 +792,7 @@ export function ProfilePage({
                               type="button"
                               disabled={busyCardId === card.id}
                               onClick={() => handleUnlockCard(card.id)}
-                              className="wf-btn wf-btn-gold h-7 w-full gap-1 !rounded-lg text-[10px]"
+                              className="wf-btn wf-btn-gold h-8 w-full gap-1 !rounded-lg text-[10px]"
                             >
                               <Sparkles className="h-3 w-3" />
                               免费解锁
@@ -792,7 +810,7 @@ export function ProfilePage({
                                   setConfirmBuyKey(key);
                                 }
                               }}
-                              className={`wf-btn h-7 w-full gap-1 !rounded-lg text-[10px] ${
+                              className={`wf-btn h-8 w-full gap-1 !rounded-lg text-[10px] ${
                                 !canBuyGold
                                   ? 'wf-btn-slate'
                                   : confirmBuyKey === `card:${card.id}`
@@ -828,7 +846,7 @@ export function ProfilePage({
               />
             )}
 
-            {/* Tab 3: 24 Pixel/Geometric Avatar Frames (Live Portrait Preview) */}
+            {/* Tab 3: 28 Pixel/Geometric Avatar Frames (Live Portrait Preview) */}
             {wardrobeTab === 'FRAMES' && (
               <div className="mt-2.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -843,7 +861,7 @@ export function ProfilePage({
                             setFrameHint(null);
                             setFrameFilter(flt.id);
                           }}
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-black transition ${
+                          className={`min-h-7 rounded-full px-2.5 py-1 text-[10px] font-black transition ${
                             active
                               ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-2xs'
                               : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
@@ -1024,7 +1042,7 @@ export function ProfilePage({
                             type="button"
                             disabled={busyCosmeticId === t.id}
                             onClick={() => void handleEquipCosmetic({ titleId: t.id }, t.id)}
-                            className="wf-btn wf-btn-cyan h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                            className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
                           >
                             佩戴
                           </button>
@@ -1048,7 +1066,7 @@ export function ProfilePage({
                 </div>
                 <ThemeSwatchGrid
                   profile={profile}
-                  isDark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
+                  isDark={isDark ?? (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark')}
                   onSelectTheme={handleSelectThemeInWardrobe}
                   onGoTownStyle={onGoTownStyle}
                 />
@@ -1222,7 +1240,7 @@ export function ProfilePage({
                     onClick={() => onOpenSettings('about')}
                     className="wf-btn wf-btn-slate h-8 gap-1 !rounded-lg text-[10.5px]"
                   >
-                    <Heart className="h-3.5 w-3.5 text-[#f43f5e]" />
+                    <Heart className="h-3.5 w-3.5 text-[#e11d48] dark:text-[#fb7185]" />
                     <span>致谢声明</span>
                   </button>
                 </div>
@@ -1380,9 +1398,7 @@ export function ProfilePage({
                 )}
                 {pendingJsonImport.hasActiveRun && (
                   <div className="text-[10.5px] font-bold text-[color:var(--skin-accent-strong)]">
-                    {pendingJsonImport.hasSignature
-                      ? '包含局内冒险进度，恢复后将立即同步'
-                      : '旧版无签名存档仅恢复城镇与盒子，不恢复局内进度'}
+                    包含局内冒险进度，恢复后将立即同步
                   </div>
                 )}
               </div>

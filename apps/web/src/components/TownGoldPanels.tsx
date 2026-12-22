@@ -86,8 +86,12 @@ export function TownMoveDojoPanel({
     if (!activeMon) return [] as string[];
     return activeMon.customMoveIds && activeMon.customMoveIds.length > 0
       ? activeMon.customMoveIds
-      : createRogueMon({ speciesId: activeMon.speciesId, level: starterBaseLevel }).moves.map((m) => m.id);
-  }, [activeMon, serverCurrentMoveIds, starterBaseLevel]);
+      : createRogueMon({
+          speciesId: activeMon.speciesId,
+          level: starterBaseLevel,
+          patchMode: Boolean(profile.patchMode),
+        }).moves.map((m) => m.id);
+  }, [activeMon, serverCurrentMoveIds, starterBaseLevel, profile.patchMode]);
 
   useEffect(() => {
     if (!hasDojo || !activeMon) {
@@ -127,6 +131,7 @@ export function TownMoveDojoPanel({
     activeMon?.hubLevel,
     profile.hubUpgrades?.length,
     profile.hubBag?.tms?.length,
+    profile.patchMode,
   ]);
 
   const learnableList = useMemo(() => {
@@ -212,7 +217,7 @@ export function TownMoveDojoPanel({
     <div className="flex flex-col gap-2">
       {profile.ballGuyAvailable && (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f59e0b]/15 px-2.5 py-2">
-          <span className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
+          <span className="flex items-center gap-1.5 text-xs font-black text-[#c2410c] dark:text-[#fbbf24]">
             <Gift className="h-4 w-4 shrink-0" />
             球哥赠礼 · 永久随机球 ×1
           </span>
@@ -239,7 +244,7 @@ export function TownMoveDojoPanel({
         <>
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-              <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
+              <BookOpen className="h-3.5 w-3.5 text-[#0369a1] dark:text-sky-400" />
               起手配招
             </span>
             {onOpenCultivate ? (
@@ -251,7 +256,7 @@ export function TownMoveDojoPanel({
                 全功能培养 →
               </button>
             ) : (
-              <span className="font-pixel-num font-black text-[#e0760c]">按招式计价</span>
+              <span className="font-pixel-num font-black text-[#c2410c] dark:text-[#fbbf24]">按招式计价</span>
             )}
           </div>
 
@@ -623,7 +628,7 @@ export function TownPreRunSuppliesPanel({
             <>
               {(smallCases > 0 || largeCases > 0) && (
                 <div className="py-1.5">
-                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#e0760c]">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                     <span>硬币盒 · 开局折现</span>
                     <span className="font-pixel-num">
                       +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
@@ -663,13 +668,13 @@ export function TownPreRunSuppliesPanel({
 
               {bagHeals.length > 0 && (
                 <div className="py-1.5">
-                  <div className="mb-1 text-[10px] font-black text-[#0284c7]">回复与强化药</div>
+                  <div className="mb-1 text-[10px] font-black text-[#0369a1] dark:text-sky-400">回复与强化药</div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
                     {bagHeals.map(([k, qty]) => (
                       <span key={k} className="inline-flex items-center gap-1">
                         <ItemSprite itemKey={k} className="h-4 w-4" />
                         <span>{HUB_BAG_HEAL_NAMES[k] ?? k}</span>
-                        <span className="font-pixel-num text-[#0284c7]">×{qty}</span>
+                        <span className="font-pixel-num text-[#0369a1] dark:text-sky-400">×{qty}</span>
                       </span>
                     ))}
                   </div>
@@ -678,7 +683,7 @@ export function TownPreRunSuppliesPanel({
 
               {bagHeld.length > 0 && (
                 <div className="py-1.5">
-                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#e0760c]">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                     <span>携带道具</span>
                     {onOpenCultivate && (
                       <button
@@ -702,7 +707,7 @@ export function TownPreRunSuppliesPanel({
                               永久
                             </span>
                           ) : (
-                            <span className="font-pixel-num text-[#e0760c]">×{qty}</span>
+                            <span className="font-pixel-num text-[#c2410c] dark:text-[#fbbf24]">×{qty}</span>
                           )}
                         </span>
                       );
@@ -713,7 +718,7 @@ export function TownPreRunSuppliesPanel({
 
               {bagTms.length > 0 && (
                 <div className="py-1.5">
-                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#0284c7]">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#0369a1] dark:text-sky-400">
                     <span>永久招式机 TM</span>
                     {onOpenCultivate && (
                       <button
@@ -1018,15 +1023,17 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                   {slottedMons.map((m) => {
                     const lvl = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(m.hubLevel ?? STARTER_MON_LEVEL)));
                     const startLvl = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+                    const isPatch = Boolean(profile.patchMode);
                     const moveIds =
                       m.customMoveIds && m.customMoveIds.length > 0
                         ? m.customMoveIds
-                        : createRogueMon({ speciesId: m.speciesId, level: startLvl }).moves.map((mv) => mv.id);
+                        : createRogueMon({ speciesId: m.speciesId, level: startLvl, patchMode: isPatch }).moves.map((mv) => mv.id);
                     const tempMon = createRogueMon({
                       speciesId: m.speciesId,
                       level: lvl,
                       nature: m.nature,
                       customMoves: moveIds,
+                      patchMode: isPatch,
                     });
                     tempMon.ivs = { ...m.ivs };
                     tempMon.item = m.item ?? '';
@@ -1173,7 +1180,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
         >
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-              <Egg className="h-3.5 w-3.5 text-[#e0760c]" />
+              <Egg className="h-3.5 w-3.5 text-[#c2410c] dark:text-[#fbbf24]" />
               图鉴寻蛋师 · 保底 3×31V
             </span>
             {!pendingEgg && (

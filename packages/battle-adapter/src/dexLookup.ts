@@ -1,5 +1,6 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { getMoveDescZh } from '@rogue/assets/client';
+import { getRawPatchModeSpecies } from '@rogue/assets/patch-mode';
 
 const LEGENDARY_PARADOX_IDS = new Set<string>([
   'walkingwake',
@@ -153,14 +154,54 @@ export function getDexSpeciesById(id: string): DexSpeciesSummary | null {
  * (Mega Evolution via held Mega Stone, ability-gated transformations like Wishiwashi Schooling,
  * or unconditional battle forms like Terapagos-Terastal).
  */
+export function getEffectiveDexTypes(speciesId: string, patchMode?: boolean): string[] {
+  const sp = Dex.species.get(speciesId);
+  if (patchMode) {
+    const patch = getRawPatchModeSpecies(sp.exists ? sp.id : speciesId);
+    if (patch?.t && patch.t.length > 0) return [...patch.t];
+  }
+  return sp.exists ? [...sp.types] : ['Normal'];
+}
+
+export function getEffectiveDexAbilities(
+  speciesId: string,
+  patchMode?: boolean
+): { 0: string; 1?: string; H?: string } {
+  const sp = Dex.species.get(speciesId);
+  const fallback = (sp.exists ? sp.abilities : { 0: 'Static' }) as { 0: string; 1?: string; H?: string };
+  if (patchMode) {
+    const patch = getRawPatchModeSpecies(sp.exists ? sp.id : speciesId);
+    if (patch?.ab && patch.ab.length > 0) {
+      const slot0 = patch.ab[0] || fallback[0] || 'Static';
+      const slot1 = patch.ab[1] && patch.ab[1] !== slot0 ? patch.ab[1] : undefined;
+      const hidden = patch.ab[2] || undefined;
+      const out: { 0: string; 1?: string; H?: string } = { 0: slot0 };
+      if (slot1) out[1] = slot1;
+      if (hidden) out.H = hidden;
+      return out;
+    }
+  }
+  return fallback;
+}
+
 export function getEffectiveSpeciesBst(
   speciesId: string,
   heldItem?: string,
-  ability?: string
+  ability?: string,
+  patchMode?: boolean
 ): number {
   const sp = Dex.species.get(speciesId);
   if (!sp.exists) return 0;
-  let maxBst = sp.bst;
+  const bstFor = (s: Species): number => {
+    if (patchMode) {
+      const patch = getRawPatchModeSpecies(s.id);
+      if (patch?.bs && patch.bs.length === 6) {
+        return patch.bs[0] + patch.bs[1] + patch.bs[2] + patch.bs[3] + patch.bs[4] + patch.bs[5];
+      }
+    }
+    return s.bst;
+  };
+  let maxBst = bstFor(sp);
 
   const itemObj = heldItem ? Dex.items.get(heldItem) : null;
   const normItem = itemObj?.exists ? itemObj.name : '';
@@ -195,11 +236,11 @@ export function getEffectiveSpeciesBst(
     if (f.requiredAbility) {
       if (effectiveAbil === f.requiredAbility) {
         reachable.add(f.name);
-        maxBst = Math.max(maxBst, f.bst);
+        maxBst = Math.max(maxBst, bstFor(f));
       }
     } else {
       reachable.add(f.name);
-      maxBst = Math.max(maxBst, f.bst);
+      maxBst = Math.max(maxBst, bstFor(f));
     }
   }
 
@@ -211,7 +252,7 @@ export function getEffectiveSpeciesBst(
         if (reachable.has(originName)) {
           const megaSp = Dex.species.get(megaName);
           if (megaSp.exists) {
-            maxBst = Math.max(maxBst, megaSp.bst);
+            maxBst = Math.max(maxBst, bstFor(megaSp));
           }
         }
       }
@@ -226,7 +267,7 @@ export function getEffectiveSpeciesBst(
       if (itemObj?.megaStone) continue;
       const allowedOrigins = Array.isArray(f.battleOnly) ? f.battleOnly : [f.battleOnly];
       if (allowedOrigins.some((origin) => reachable.has(origin))) {
-        maxBst = Math.max(maxBst, f.bst);
+        maxBst = Math.max(maxBst, bstFor(f));
       }
     }
   }
@@ -315,8 +356,8 @@ const forwardLineageTypesCache = new Map<string, string[]>();
  * Used by server-authoritative full-run Prestige Contracts (e.g. Charmander -> Charizard [Flying],
  * Piplup -> Empoleon [Steel], Trapinch -> Flygon [Dragon/Ground]) without falsely granting sibling types.
  */
-export function getSpeciesForwardLineageTypes(speciesId: string): string[] {
-  const key = speciesId.toLowerCase();
+export function getSpeciesForwardLineageTypes(speciesId: string, patchMode = false): string[] {
+  const key = `${speciesId.toLowerCase()}:${patchMode ? 1 : 0}`;
   const cached = forwardLineageTypesCache.get(key);
   if (cached) return cached;
 
@@ -328,7 +369,7 @@ export function getSpeciesForwardLineageTypes(speciesId: string): string[] {
     const sp = Dex.species.get(id);
     if (!sp.exists || visited.has(sp.id)) continue;
     visited.add(sp.id);
-    for (const t of sp.types ?? []) {
+    for (const t of getEffectiveDexTypes(sp.id, patchMode)) {
       if (t) types.add(t);
     }
     for (const evoName of sp.evos ?? []) {

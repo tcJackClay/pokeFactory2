@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import { countHoneyTreeMatchingSpecies } from '@rogue/battle-adapter/encounters';
@@ -104,6 +104,17 @@ export function HoneyTreeView({
   const [busy, setBusy] = useState(false);
   const [inBattle, setInBattle] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const logEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!confirmLeave) return;
+    const t = window.setTimeout(() => setConfirmLeave(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [confirmLeave]);
+
+  useEffect(() => {
+    setConfirmLeave(false);
+  }, [tab]);
   const battleEntry = useBattleEntry(run, `${nodeId}:${currentMon.uid}`, busyNodeAction || busy || inBattle);
   const singleCost = honeyTree.singleCost ?? 600;
   const dualCost = honeyTree.dualCost ?? 1200;
@@ -121,6 +132,10 @@ export function HoneyTreeView({
     }
     return list;
   });
+
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [logs.length]);
 
   const biome = resolveBattleBiome('HONEY_TREE', 'WILD');
   const dex = getDexSpeciesById(currentMon.speciesId);
@@ -244,7 +259,7 @@ export function HoneyTreeView({
                 dexNum={currentMon.dexNum}
                 shiny={currentMon.shiny}
                 variant="sky-gen9"
-                className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.6)]"
+                className="animate-sprite-idle h-[clamp(84px,14dvh,112px)] w-[clamp(84px,14dvh,112px)] object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.6)]"
               />
               <span className="font-pixel-num -mt-1 flex items-center gap-1 rounded-full border border-amber-300/60 bg-[#0d121d]/85 px-3 py-1 text-[11px] font-extrabold text-amber-200 shadow-lg">
                 {currentMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
@@ -276,6 +291,7 @@ export function HoneyTreeView({
                 {line}
               </div>
             ))}
+            <div ref={logEndRef} />
           </div>
         </TacticalInfoCard>
       }
@@ -287,7 +303,7 @@ export function HoneyTreeView({
                 type="button"
                 aria-pressed={tab === 'encounter'}
                 onClick={() => setTab('encounter')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
+                className={`flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   tab === 'encounter'
                     ? 'border-b-2 border-[#ff9421] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                     : 'text-[var(--wf-ink-muted)]'
@@ -300,7 +316,7 @@ export function HoneyTreeView({
                 type="button"
                 aria-pressed={tab === 'bait'}
                 onClick={() => setTab('bait')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
+                className={`flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   tab === 'bait'
                     ? 'border-b-2 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                     : 'text-[var(--wf-ink-muted)]'
@@ -313,7 +329,7 @@ export function HoneyTreeView({
                 type="button"
                 aria-pressed={tab === 'pokemon'}
                 onClick={() => setTab('pokemon')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
+                className={`flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   tab === 'pokemon'
                     ? 'border-b-2 border-[#0ea5e9] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                     : 'text-[var(--wf-ink-muted)]'
@@ -326,15 +342,14 @@ export function HoneyTreeView({
                 type="button"
                 disabled={busy || busyNodeAction}
                 onClick={() => {
-                  const shouldConfirm = Boolean(baitAppliedHere || currentMon.shiny || currentMon.uniqueMeta);
-                  if (shouldConfirm && !confirmLeave) {
+                  if (!confirmLeave) {
                     setConfirmLeave(true);
                     return;
                   }
                   setConfirmLeave(false);
                   onLeaveTree();
                 }}
-                className={`wf-btn h-9 !rounded-lg gap-1 text-xs disabled:opacity-50 ${
+                className={`wf-btn h-8 !rounded-lg gap-1 text-xs disabled:opacity-50 ${
                   confirmLeave ? 'wf-btn-danger' : 'wf-btn-emerald'
                 }`}
               >
@@ -421,7 +436,7 @@ export function HoneyTreeView({
                   ) : selectedBaitTypes.length === 2 ? (
                     <span>
                       {selectedBaitTypes.map((t) => getTypeZh(t)).join('+')} ·{' '}
-                      <strong className={matchPreview.exactDualCount > 0 ? 'text-[color:var(--skin-accent-strong)]' : 'text-[#e0760c]'}>
+                      <strong className={matchPreview.exactDualCount > 0 ? 'text-[color:var(--skin-accent-strong)]' : 'text-[#c2410c] dark:text-[#fbbf24]'}>
                         {matchPreview.exactDualCount > 0
                           ? `双属性交集 ${matchPreview.exactDualCount} 种`
                           : `无双属性交集，按并集 ${matchPreview.unionCount} 种`}
@@ -500,9 +515,9 @@ export function HoneyTreeView({
                     }}
                     badge={
                       isLead ? (
-                        <span className="font-sans font-bold text-emerald-500">首发·整备</span>
+                        <span className="font-sans font-bold text-emerald-700 dark:text-emerald-400">首发·整备</span>
                       ) : fainted ? (
-                        <span className="font-sans font-bold text-rose-500">濒死·复活</span>
+                        <span className="font-sans font-bold text-rose-600 dark:text-rose-400">濒死·复活</span>
                       ) : (
                         <span className="font-sans text-[10px] font-bold text-[color:var(--skin-accent-strong)]">点换首发</span>
                       )

@@ -12,6 +12,7 @@ import { preloadPokemonSprites } from '../utils/spriteCache';
 interface InitialStarterModalProps {
   pokedexVariant: string;
   profileId?: string;
+  patchMode?: boolean;
   mode: 'initial_adopt' | 'embark_random';
   inline?: boolean;
   onClaim: (choice: StarterBlindBoxOption, unchosenSpeciesIds: string[]) => Promise<void>;
@@ -30,6 +31,7 @@ interface InitialStarterModalProps {
 export function InitialStarterModal({
   pokedexVariant,
   profileId,
+  patchMode,
   mode,
   inline = false,
   onClaim,
@@ -92,7 +94,7 @@ export function InitialStarterModal({
     return () => {
       alive = false;
     };
-  }, [pokedexVariant, profileId, retryKey]);
+  }, [pokedexVariant, profileId, patchMode, retryKey]);
 
   const reducedMotion =
     typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
