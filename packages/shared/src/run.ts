@@ -54,8 +54,10 @@ export interface RunStats {
   /** Server-tracked anti-cheese stats for Prestige Leaderboard Contracts (latched across the entire run) */
   maxPartySizeReached?: number;
   usedLegendInRun?: boolean;
-  /** Distinct Legendary/Mythical mon UIDs deployed in NPC battles or Victory (flat per-mon score deduction) */
+  /** Distinct Legendary/Mythical mon UIDs deployed in NPC battles or Victory */
   usedLegendUids?: string[];
+  /** Legendary/Mythical count in the final Victory Hall of Fame party (flat -1,000/mon score deduction) */
+  finalPartyLegendCount?: number;
   maxMonBstUsed?: number;
   rainbowContractBroken?: boolean;
   rainbowBrokenTypes?: string[];

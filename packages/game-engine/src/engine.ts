@@ -5091,6 +5091,13 @@ function settleRunOutcome(
   run.status = isVictory ? 'VICTORY' : 'DEFEAT';
   if (isVictory) {
     syncRunContractStats(run);
+    if (run.stats) {
+      run.stats.finalPartyLegendCount = (run.party ?? []).filter((m) =>
+        isLegendaryOrMythicalSpecies(m.speciesId)
+      ).length;
+    }
+  } else if (run.stats) {
+    run.stats.finalPartyLegendCount = 0;
   }
 
   if (run.usedRandomStarter && !run.randomStarterArchivedToSafari) {
