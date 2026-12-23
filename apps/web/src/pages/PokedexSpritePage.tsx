@@ -5,9 +5,14 @@ import {
   isLegendaryOrMythicalSpecies,
 } from '@rogue/battle-adapter/dex';
 import { getMoveZh, getSpeciesZh } from '@rogue/assets/client';
-import { getMasteryAchievementsForSpecies, UNIQUE_LAB_SIGNALS_CATALOG } from '@rogue/core';
-import type { PlayerProfile, UniqueLabSignalDefinition } from '@rogue/shared';
-import { Crown } from 'lucide-react';
+import {
+  getExoticDexCollection,
+  getMasteryAchievementsForSpecies,
+  getVisibleExoticDexCatalog,
+  type ExoticDexCatalogEntry,
+} from '@rogue/core';
+import type { PlayerProfile } from '@rogue/shared';
+import { Crown, Sparkles } from 'lucide-react';
 import { PatchModeIcon } from '../components/BattleIcons';
 import {
   applyPatchModeToDexSpecies,
@@ -79,7 +84,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
   const [exoticOnlyShiny, setExoticOnlyShiny] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selected, setSelected] = useState<EnrichedDexSpecies | null>(null);
-  const [selectedExotic, setSelectedExotic] = useState<UniqueLabSignalDefinition | null>(null);
+  const [selectedExotic, setSelectedExotic] = useState<ExoticDexCatalogEntry | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const patchFilters = (patch: Partial<CommonPokemonFilterState>) => {
@@ -117,12 +122,35 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
     [profile?.masteredSpeciesIds]
   );
   const isPatchMode = Boolean(profile?.patchMode);
-  const exoticNormalSet = useMemo(() => new Set(profile?.collectedExoticIds ?? []), [profile?.collectedExoticIds]);
-  const exoticShinySet = useMemo(
-    () => new Set(profile?.collectedShinyExoticIds ?? []),
-    [profile?.collectedShinyExoticIds]
+  const { shinySet: exoticShinySet, loggedSet: exoticLoggedSet } = useMemo(
+    () => getExoticDexCollection(profile),
+    [
+      profile?.collectedExoticIds,
+      profile?.collectedShinyExoticIds,
+      profile?.christmasEvent,
+      profile?.safariMons,
+      profile?.safariWildPool,
+    ]
   );
-  const totalExotics = UNIQUE_LAB_SIGNALS_CATALOG.length;
+  const exoticCatalog = useMemo(
+    () => getVisibleExoticDexCatalog(profile),
+    [
+      profile?.collectedExoticIds,
+      profile?.collectedShinyExoticIds,
+      profile?.christmasEvent,
+      profile?.safariMons,
+      profile?.safariWildPool,
+    ]
+  );
+  const totalExotics = exoticCatalog.length;
+  const exoticLoggedCount = useMemo(
+    () => exoticCatalog.reduce((acc, sig) => acc + (exoticLoggedSet.has(sig.id) ? 1 : 0), 0),
+    [exoticCatalog, exoticLoggedSet]
+  );
+  const exoticShinyCount = useMemo(
+    () => exoticCatalog.reduce((acc, sig) => acc + (exoticShinySet.has(sig.id) ? 1 : 0), 0),
+    [exoticCatalog, exoticShinySet]
+  );
 
   const deferredQuery = useDeferredValue(filters.query);
   const deferredExoticQuery = useDeferredValue(exoticQuery);
@@ -182,14 +210,9 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
     );
   }, [allSpecies, filters, deferredQuery, collectionFilter, caughtSet, shinySet, masteredSet, sortKey, sortDir]);
 
-  const exoticLoggedSet = useMemo(
-    () => new Set([...exoticNormalSet, ...exoticShinySet]),
-    [exoticNormalSet, exoticShinySet]
-  );
-
   const filteredExotics = useMemo(() => {
     const kw = deferredExoticQuery.trim().toLowerCase();
-    return UNIQUE_LAB_SIGNALS_CATALOG.filter((sig) => {
+    return exoticCatalog.filter((sig) => {
       const isLogged = exoticLoggedSet.has(sig.id);
       if (exoticFilter === 'caught' && !isLogged) return false;
       if (exoticFilter === 'uncaught' && isLogged) return false;
@@ -202,16 +225,17 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
         sig.nameZh.toLowerCase().includes(kw) ||
         sig.speciesId.toLowerCase().includes(kw) ||
         sig.abilityZh.toLowerCase().includes(kw) ||
+        (sig.seasonalLabelZh?.toLowerCase().includes(kw) ?? false) ||
         moveNames.includes(kw)
       );
     });
-  }, [deferredExoticQuery, exoticFilter, exoticOnlyShiny, exoticLoggedSet, exoticShinySet]);
+  }, [exoticCatalog, deferredExoticQuery, exoticFilter, exoticOnlyShiny, exoticLoggedSet, exoticShinySet]);
 
   const filtered = useMemo(() => matched.slice(0, visibleCount), [matched, visibleCount]);
   const hasMore = dexMode === 'national' && visibleCount < matched.length;
   const dexPct = allSpecies.length > 0 ? Math.round((caughtCount / allSpecies.length) * 100) : 0;
   const exoticPct =
-    totalExotics > 0 ? Math.round((exoticLoggedSet.size / totalExotics) * 100) : 0;
+    totalExotics > 0 ? Math.round((exoticLoggedCount / totalExotics) * 100) : 0;
 
   const advancedFilterCount = countAdvancedPanelFilters(filters);
   const anyNationalFilterActive = hasAnyCommonFilter(filters) || collectionFilter !== 'all';
@@ -359,7 +383,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
               <div className="flex items-center justify-between gap-2">
                 <div className="font-pixel-num flex items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
                   <span className="text-[color:var(--skin-accent-strong)]">
-                    {exoticLoggedSet.size}/{totalExotics}
+                    {exoticLoggedCount}/{totalExotics}
                     <span className="ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">({exoticPct}%)</span>
                   </span>
                   <button
@@ -378,7 +402,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                     }`}
                   >
                     <ShinyIcon className="h-3 w-3" />
-                    <span>{exoticShinySet.size}</span>
+                    <span>{exoticShinyCount}</span>
                   </button>
                 </div>
               </div>
@@ -456,7 +480,11 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                     }
                   }}
                   className={`pokedex-cell wf-card wf-card-interactive relative flex flex-col items-center justify-center !rounded-lg px-1 py-1.5 active:scale-95 ${
-                    isLogged ? '!border-rose-500/65' : 'opacity-55'
+                    isLogged
+                      ? sig.seasonalEventId
+                        ? '!border-emerald-500/65'
+                        : '!border-rose-500/65'
+                      : 'opacity-55'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between leading-none">
@@ -464,6 +492,11 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                       {dexNum > 0 ? String(dexNum).padStart(3, '0') : '---'}
                     </span>
                     <span className="flex items-center gap-0.5">
+                      {sig.seasonalLabelZh && (
+                        <span title={sig.seasonalLabelZh} aria-label={sig.seasonalLabelZh}>
+                          <Sparkles className="h-2.5 w-2.5 text-[#15803d] dark:text-emerald-400" />
+                        </span>
+                      )}
                       {isShinyCaught && <ShinyIcon className="h-3 w-3" />}
                     </span>
                   </div>
@@ -471,6 +504,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                     speciesId={sig.speciesId}
                     dexNum={dexNum || undefined}
                     shiny={isShinyCaught}
+                    costumeId={sig.id}
                     variant="sky-gen9"
                     alt={sig.nameZh}
                     className={`h-10 w-10 object-contain ${isLogged ? '' : 'grayscale-[65%]'}`}
