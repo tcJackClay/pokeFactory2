@@ -993,6 +993,7 @@ export function CatchingContestView({
                       name={m.name}
                       dexNum={m.dexNum}
                       shiny={m.shiny}
+                      costumeId={m.uniqueMeta?.exoticTemplateId}
                       level={m.level}
                       hp={m.currentHp}
                       maxHp={m.maxHp}

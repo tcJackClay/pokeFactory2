@@ -1045,7 +1045,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                     return (
                       <div key={m.uid} className="flex items-center justify-between gap-2 py-1">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="gen5" className="h-6 w-6 shrink-0" />
+                          <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} costumeId={m.uniqueMeta?.exoticTemplateId} variant="gen5" className="h-6 w-6 shrink-0" />
                           <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                             {m.uniqueMeta?.titleZh || getSpeciesZh(m.speciesId, m.name)}
                           </span>

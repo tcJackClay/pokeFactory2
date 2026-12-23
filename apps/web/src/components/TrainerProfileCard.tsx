@@ -88,21 +88,47 @@ export function TrainerProfileCard({
     const mons = profile.safariMons ?? [];
     if (profile.cardPartnerUid) {
       const exact = mons.find((m) => m.uid === profile.cardPartnerUid);
-      if (exact) return { speciesId: exact.speciesId, shiny: Boolean(exact.shiny), uniqueRarity: exact.uniqueMeta?.rarity };
+      if (exact) {
+        return {
+          speciesId: exact.speciesId,
+          shiny: Boolean(exact.shiny),
+          uniqueRarity: exact.uniqueMeta?.rarity,
+          costumeId: exact.uniqueMeta?.exoticTemplateId,
+        };
+      }
     }
     if (profile.cardPartnerSpeciesId) {
-      return { speciesId: profile.cardPartnerSpeciesId, shiny: Boolean(profile.cardPartnerShiny), uniqueRarity: undefined };
+      return {
+        speciesId: profile.cardPartnerSpeciesId,
+        shiny: Boolean(profile.cardPartnerShiny),
+        uniqueRarity: undefined,
+        costumeId: undefined,
+      };
     }
     if (profile.preferredStarterUid) {
       const starter = mons.find((m) => m.uid === profile.preferredStarterUid);
-      if (starter) return { speciesId: starter.speciesId, shiny: Boolean(starter.shiny), uniqueRarity: starter.uniqueMeta?.rarity };
+      if (starter) {
+        return {
+          speciesId: starter.speciesId,
+          shiny: Boolean(starter.shiny),
+          uniqueRarity: starter.uniqueMeta?.rarity,
+          costumeId: starter.uniqueMeta?.exoticTemplateId,
+        };
+      }
     }
     if (profile.preferredStarterSpeciesId) {
-      return { speciesId: profile.preferredStarterSpeciesId, shiny: false, uniqueRarity: undefined };
+      return { speciesId: profile.preferredStarterSpeciesId, shiny: false, uniqueRarity: undefined, costumeId: undefined };
     }
     const firstBest = (profile.bestPartySpeciesIds ?? []).find(Boolean);
-    if (firstBest) return { speciesId: firstBest, shiny: false, uniqueRarity: undefined };
-    if (mons[0]) return { speciesId: mons[0].speciesId, shiny: Boolean(mons[0].shiny), uniqueRarity: mons[0].uniqueMeta?.rarity };
+    if (firstBest) return { speciesId: firstBest, shiny: false, uniqueRarity: undefined, costumeId: undefined };
+    if (mons[0]) {
+      return {
+        speciesId: mons[0].speciesId,
+        shiny: Boolean(mons[0].shiny),
+        uniqueRarity: mons[0].uniqueMeta?.rarity,
+        costumeId: mons[0].uniqueMeta?.exoticTemplateId,
+      };
+    }
     return null;
   }, [profile]);
 
@@ -236,6 +262,7 @@ export function TrainerProfileCard({
                       speciesId={cardPartner.speciesId}
                       dexNum={getDexSpeciesById(cardPartner.speciesId)?.num || undefined}
                       shiny={cardPartner.shiny}
+                      costumeId={cardPartner.costumeId}
                       variant="sky-gen9"
                       className="wf-town-unit relative z-10 mb-0.5 max-h-14 max-w-14 object-contain transition group-active:scale-95"
                     />
@@ -489,6 +516,7 @@ export function TrainerProfileCard({
                         speciesId={mon.speciesId}
                         dexNum={getDexSpeciesById(mon.speciesId)?.num || undefined}
                         shiny={Boolean(mon.shiny)}
+                        costumeId={mon.uniqueMeta?.exoticTemplateId}
                         variant="sky-gen9"
                         className="h-11 w-11 object-contain"
                       />
