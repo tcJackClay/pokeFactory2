@@ -1079,6 +1079,7 @@ export function RouteExploreView({
                           speciesId={spot.mon.speciesId}
                           dexNum={spot.mon.dexNum}
                           shiny={spot.mon.shiny}
+                          costumeId={spot.mon.uniqueMeta?.exoticTemplateId}
                           variant="sky-gen9"
                           className="h-14 w-14 object-contain drop-shadow"
                         />

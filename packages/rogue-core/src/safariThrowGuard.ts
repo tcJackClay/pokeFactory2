@@ -50,7 +50,7 @@ export function isPlausibleSwipe(swipe: SafariSwipeSummary | undefined | null): 
   const { speed, angleDeg, curvature, durationMs } = swipe;
   if (!isNum(speed) || !isNum(angleDeg) || !isNum(curvature) || !isNum(durationMs)) return false;
   if (speed < SAFARI_MIN_SWIPE_SPEED || speed > 8) return false;
-  if (durationMs < 40 || durationMs > 2500) return false;
+  if (durationMs < 40 || durationMs > 15_000) return false;
   if (angleDeg < 15 || angleDeg > 165) return false;
   return Math.abs(curvature) <= 400;
 }

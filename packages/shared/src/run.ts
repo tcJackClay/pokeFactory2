@@ -272,6 +272,12 @@ export interface RunState {
   seenUniqueSignalIds?: string[]; // Legacy per-run dedup
   trackedUniqueOffers?: import('./types.js').DynamicUniqueOffer[]; // Snapshot of locked Dynamic Unique Lab offers tracked into this run
   resolvedUniqueOfferIds?: string[]; // Only marked once actually caught or defeated (never wasted on unvisited routes!)
+  /** Snapshot of the seasonal Christmas Event tracked Unique offer (isolated from Lab offers & main seed RNG). */
+  seasonalEventId?: string;
+  maxStages?: number;
+  seasonalUniqueOffer?: import('./types.js').DynamicUniqueOffer | null;
+  seasonalUniqueResolved?: boolean;
+  assignedSeasonalUniqueNodeId?: string;
   shinyResearch?: boolean; // Snapshot of town_lab_shiny_research for consistent shiny odds
   routeProgressByNode?: Record<string, RouteNodeProgress>; // Persistent route/hideout F5 progress
   assignedLegendaryByNode?: Record<string, string>; // Persistent node->legendary lock (prevents F5 reroll)
@@ -477,6 +483,7 @@ export interface StartRunRequest {
   healingFlaskMode?: boolean;
   patchMode?: boolean;
   seed?: string;
+  seasonalEventId?: string;
 }
 
 export interface CompleteNodeRequest {

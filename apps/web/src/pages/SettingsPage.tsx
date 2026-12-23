@@ -333,7 +333,7 @@ export function SettingsPage({
                   setSafariTapThrow(nextTap);
                 }}
                 options={[
-                  { id: 'swipe', label: '滑动', activeTone: 'cyan' },
+                  { id: 'swipe', label: '拉弓', activeTone: 'cyan' },
                   { id: 'tap', label: '点击', activeTone: 'cyan' },
                 ]}
                 className="w-32 shrink-0"

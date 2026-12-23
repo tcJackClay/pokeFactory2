@@ -14,6 +14,7 @@ import {
   BERRY_MAX_PENDING_ROUNDS,
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
+  CHRISTMAS_UNIQUE_TEMPLATE_ID_SET,
   EVO_ITEMS_CATALOG,
   GENERATIONS_CATALOG,
   GMAX_CAPABLE_SPECIES,
@@ -492,7 +493,9 @@ function sanitizeUniqueLabOffers(raw: unknown): DynamicUniqueOffer[] {
       dexNum: sp.num,
       name: sp.name,
       rarity,
-      ...(typeof o.exoticTemplateId === 'string' && VALID_EXOTIC_SIGNAL_IDS.has(o.exoticTemplateId)
+      ...(typeof o.exoticTemplateId === 'string' &&
+      (VALID_EXOTIC_SIGNAL_IDS.has(o.exoticTemplateId) ||
+        CHRISTMAS_UNIQUE_TEMPLATE_ID_SET.has(o.exoticTemplateId))
         ? { exoticTemplateId: o.exoticTemplateId }
         : {}),
       ...(typeof o.titleZh === 'string' && o.titleZh.trim() ? { titleZh: o.titleZh.trim().slice(0, 24) } : {}),
@@ -604,7 +607,7 @@ function sanitizeHubBag(
     },
   };
 }
-function filterStringArray(val: unknown, allowed?: Set<string>, maxLen = 2000): string[] {
+function filterStringArray(val: unknown, allowed?: ReadonlySet<string>, maxLen = 2000): string[] {
   if (!Array.isArray(val)) return [];
   const out: string[] = [];
   const seen = new Set<string>();
@@ -880,6 +883,29 @@ export function sanitizeImportedProfile(
     uniqueLabRefreshCount: clampInt(incoming.uniqueLabRefreshCount, 0, 100_000, 0),
     collectedExoticIds: filterStringArray(incoming.collectedExoticIds, VALID_EXOTIC_SIGNAL_IDS, 64),
     collectedShinyExoticIds: filterStringArray(incoming.collectedShinyExoticIds, VALID_EXOTIC_SIGNAL_IDS, 64),
+    christmasEvent:
+      incoming.christmasEvent && typeof incoming.christmasEvent === 'object'
+        ? {
+            offer: opts.signed
+              ? (sanitizeUniqueLabOffers(incoming.christmasEvent.offer ? [incoming.christmasEvent.offer] : [])[0] ?? null)
+              : null,
+            tracking: Boolean(opts.signed && incoming.christmasEvent.tracking),
+            refreshCount: clampInt(incoming.christmasEvent.refreshCount, 0, 100_000, 0),
+            themeClaimed: Boolean(incoming.christmasEvent.themeClaimed),
+            milestoneEligible: Boolean(incoming.christmasEvent.milestoneEligible),
+            milestoneClaimed: Boolean(incoming.christmasEvent.milestoneClaimed),
+            caughtTemplateIds: filterStringArray(
+              incoming.christmasEvent.caughtTemplateIds,
+              CHRISTMAS_UNIQUE_TEMPLATE_ID_SET,
+              16
+            ),
+            caughtShinyTemplateIds: filterStringArray(
+              incoming.christmasEvent.caughtShinyTemplateIds,
+              CHRISTMAS_UNIQUE_TEMPLATE_ID_SET,
+              16
+            ),
+          }
+        : undefined,
     aiPlayerModel:
       incoming.aiPlayerModel &&
       typeof incoming.aiPlayerModel === 'object' &&

@@ -908,6 +908,7 @@ export function PartyPrepDrawer({
                   speciesId={m.speciesId}
                   dexNum={m.dexNum}
                   shiny={m.shiny}
+                  costumeId={m.uniqueMeta?.exoticTemplateId}
                   variant="gen5"
                   className={`h-7 w-7 shrink-0 ${fainted ? 'grayscale opacity-60' : ''}`}
                 />
@@ -1116,6 +1117,7 @@ export function PartyPrepDrawer({
                 speciesId={selectedMon.speciesId}
                 dexNum={selectedMon.dexNum}
                 shiny={selectedMon.shiny}
+                costumeId={selectedMon.uniqueMeta?.exoticTemplateId}
                 variant="sky-gen9"
                 className={`h-10 w-10 object-contain ${selectedMon.currentHp <= 0 ? 'grayscale' : ''}`}
               />

@@ -237,6 +237,26 @@ const PIXEL_ELEMENT_STAR = [
   '...kk.kk...',
 ];
 
+const PIXEL_WREATH_BOW = [
+  '..kk..kk..kk..',
+  '.kGGkkRRkkGGk.',
+  'kGGLkRRRRkLGGk',
+  '.kGGkRYYRkGGk.',
+  '..kkkRkkRkkk..',
+  '....kRkkRk....',
+  '.....kkkk.....',
+];
+
+const PIXEL_HOLLY_CORNER = [
+  '..kk..kk..',
+  '.kGGkkLLk.',
+  'kGGLRRLLGk',
+  '.kGRRRRGk.',
+  '..kkRRkk..',
+  '...kYYk...',
+  '....kk....',
+];
+
 /**
  * 40x40 crispEdges 3-tone beveled pixel border + bespoke corner/edge pixel ornaments.
  * ViewBox expands slightly (-2 -4 44 46) so crowns and corner badges overhang cleanly.
@@ -637,6 +657,41 @@ function PixelAvatarFrameSvg({
             ox={-1}
             oy={-1}
             palette={{ k: ink, G: '#facc15', W: '#ffffff' }}
+          />
+        </>
+      )}
+
+      {motif === 'wreath' && (
+        <>
+          <PixelMatrix
+            rows={PIXEL_WREATH_BOW}
+            ox={13}
+            oy={-3}
+            palette={{
+              k: ink,
+              G: '#15803d',
+              L: '#4ade80',
+              R: '#dc2626',
+              Y: '#facc15',
+            }}
+          />
+          <PixelMatrix
+            rows={PIXEL_HOLLY_CORNER}
+            ox={30}
+            oy={32}
+            palette={{
+              k: ink,
+              G: '#15803d',
+              L: '#4ade80',
+              R: '#ef4444',
+              Y: '#fde047',
+            }}
+          />
+          <PixelMatrix
+            rows={PIXEL_SPARKLE}
+            ox={-1}
+            oy={-1}
+            palette={{ k: ink, G: '#fde047', W: '#ffffff' }}
           />
         </>
       )}

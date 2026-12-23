@@ -72,6 +72,7 @@ import {
   pickLabAdoptionPair,
   refreshPendingEvolutions,
   resolveHeldItemFormSpecies,
+  rollSeasonalUniqueOffer,
   rollUniqueLabOffers,
   sanitizeUniqueMeta,
   syncHeldItemFormOnMon,
@@ -80,6 +81,8 @@ import {
 } from '@rogue/battle-adapter';
 import {
   ACHIEVEMENTS_CATALOG,
+  ALL_ACHIEVEMENTS_CATALOG,
+  MASTERY_ACHIEVEMENTS_CATALOG,
   advanceLevelOffsetAfterBattle,
   applyGameshowPrizeToRun,
   BAKERY_TREATS_CATALOG,
@@ -101,6 +104,23 @@ import {
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
   CHARMS_CATALOG,
+  CHRISTMAS_ACHIEVEMENT_ID,
+  CHRISTMAS_BADGE_ID,
+  CHRISTMAS_EVENT_END_MS,
+  CHRISTMAS_EVENT_ID,
+  CHRISTMAS_EVENT_MILESTONE_STAGES,
+  CHRISTMAS_EVENT_REFRESH_COST,
+  CHRISTMAS_EVENT_RUN_STAGES,
+  CHRISTMAS_EVENT_STARTER_LEVEL,
+  CHRISTMAS_EVENT_START_MS,
+  CHRISTMAS_FRAME_ID,
+  CHRISTMAS_THEME_ID,
+  CHRISTMAS_TITLE_ID,
+  CHRISTMAS_UNIQUE_CATALOG,
+  CHRISTMAS_UNIQUE_TEMPLATE_ID_SET,
+  getChristmasUniqueTemplate,
+  isChristmasEventActive,
+  isChristmasUniqueId,
   computeNextStageLevelOffset,
   computeQuestRewards,
   DUAL_EVO_TO_HELD_ITEM_ID,
@@ -132,7 +152,8 @@ import {
   getHubUpgradeById,
   getInitialLevelOffset,
   getLevelCapForStage,
-  getMasteryUnlockItemsForSpecies,
+  getGimmickConsumableMeta,
+  getHeldItemZh,
   getMaxFlaskCharges,
   getMaxPartySize,
   getMegaStoneForSpecies,
@@ -525,10 +546,11 @@ function sumIvs(ivs: RogueMonInstance['ivs']): number {
 function resolveExoticTemplateId(uniqueMeta?: UniqueMonMeta): string | undefined {
   if (!uniqueMeta || uniqueMeta.rarity !== 'EXOTIC') return undefined;
   if (typeof uniqueMeta.exoticTemplateId === 'string' && uniqueMeta.exoticTemplateId) {
+    if (isChristmasUniqueId(uniqueMeta.exoticTemplateId)) return undefined;
     return uniqueMeta.exoticTemplateId;
   }
   const uid = typeof uniqueMeta.uniqueId === 'string' ? uniqueMeta.uniqueId : '';
-  if (!uid) return undefined;
+  if (!uid || isChristmasUniqueId(uid)) return undefined;
   const matched = UNIQUE_LAB_SIGNALS_CATALOG.find((s) => uid.startsWith(s.id));
   return matched?.id;
 }
@@ -3323,6 +3345,191 @@ protectedPost<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab/refr
   };
 });
 
+function syncChristmasEventState(
+  profile: PlayerProfile,
+  opts?: { forceReroll?: boolean; now?: number }
+): NonNullable<PlayerProfile['christmasEvent']> {
+  const prev = profile.christmasEvent ?? {};
+  const normSet = new Set<string>(prev.caughtTemplateIds ?? []);
+  const shinySet = new Set<string>(prev.caughtShinyTemplateIds ?? []);
+
+  const inspectRecord = (meta?: { uniqueId?: string } | null, shiny?: boolean) => {
+    if (!meta?.uniqueId || !isChristmasUniqueId(meta.uniqueId)) return;
+    const tpl = getChristmasUniqueTemplate(meta.uniqueId);
+    if (!tpl) return;
+    normSet.add(tpl.id);
+    if (shiny) shinySet.add(tpl.id);
+  };
+  for (const m of profile.safariMons ?? []) inspectRecord(m.uniqueMeta, m.shiny);
+  for (const w of profile.safariWildPool ?? []) inspectRecord(w.uniqueMeta, w.shiny);
+
+  const caughtTemplateIds = Array.from(normSet);
+  const caughtShinyTemplateIds = Array.from(shinySet);
+  const active = isChristmasEventActive(opts?.now);
+  const alreadyCompletedAch =
+    profile.completedQuests.includes(CHRISTMAS_ACHIEVEMENT_ID) ||
+    profile.claimedQuests.includes(CHRISTMAS_ACHIEVEMENT_ID);
+  const themeClaimed = Boolean(
+    prev.themeClaimed || (profile.unlockedThemeIds ?? []).includes(CHRISTMAS_THEME_ID)
+  );
+  const milestoneClaimed = Boolean(prev.milestoneClaimed || alreadyCompletedAch);
+  const milestoneEligible = Boolean(
+    prev.milestoneEligible || milestoneClaimed || caughtTemplateIds.length > 0
+  );
+
+  let offer = prev.offer ?? null;
+  const offerStale = Boolean(
+    offer && !CHRISTMAS_UNIQUE_TEMPLATE_ID_SET.has(offer.exoticTemplateId ?? '')
+  );
+  let tracking = Boolean(prev.tracking && offer && !offerStale && active);
+  if (active && (!offer || offerStale || opts?.forceReroll)) {
+    offer = rollSeasonalUniqueOffer({
+      catalog: CHRISTMAS_UNIQUE_CATALOG,
+      previousTemplateId: opts?.forceReroll ? (prev.offer?.exoticTemplateId ?? null) : null,
+      hasShinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
+      collectedTemplateIds: caughtTemplateIds,
+      collectedShinyTemplateIds: caughtShinyTemplateIds,
+    });
+    if (opts?.forceReroll) tracking = false;
+  }
+
+  const next: NonNullable<PlayerProfile['christmasEvent']> = {
+    offer,
+    tracking,
+    refreshCount: prev.refreshCount ?? 0,
+    themeClaimed,
+    milestoneEligible,
+    milestoneClaimed,
+    caughtTemplateIds,
+    caughtShinyTemplateIds,
+  };
+  profile.christmasEvent = next;
+  return next;
+}
+
+app.get<{ Params: { id: string } }>('/api/profile/:id/events/christmas', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const prevSig = JSON.stringify(profile.christmasEvent ?? null);
+  const state = syncChristmasEventState(profile);
+  const mutated = JSON.stringify(state) !== prevSig;
+  if (mutated) store.saveProfile(profile);
+  return {
+    ok: true,
+    active: isChristmasEventActive(),
+    eventId: CHRISTMAS_EVENT_ID,
+    startMs: CHRISTMAS_EVENT_START_MS,
+    endMs: CHRISTMAS_EVENT_END_MS,
+    refreshCost: CHRISTMAS_EVENT_REFRESH_COST,
+    milestoneStages: CHRISTMAS_EVENT_MILESTONE_STAGES,
+    catalog: CHRISTMAS_UNIQUE_CATALOG,
+    state,
+    profile,
+  };
+});
+
+app.post<{ Params: { id: string }; Body: { tracking?: boolean } }>(
+  '/api/profile/:id/events/christmas/track',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    if (!isChristmasEventActive()) {
+      return reply.code(400).send({ error: '圣诞活动已结束' });
+    }
+    const state = syncChristmasEventState(profile);
+    if (!state.offer) {
+      return reply.code(400).send({ error: '当前暂无可追踪的活动宝可梦' });
+    }
+    const nextTracking = typeof req.body?.tracking === 'boolean' ? req.body.tracking : !state.tracking;
+    state.tracking = nextTracking;
+    profile.christmasEvent = state;
+    store.saveProfile(profile);
+    return {
+      ok: true,
+      tracking: nextTracking,
+      state,
+      profile,
+    };
+  }
+);
+
+app.post<{ Params: { id: string } }>('/api/profile/:id/events/christmas/refresh', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  if (!isChristmasEventActive()) {
+    return reply.code(400).send({ error: '圣诞活动已结束' });
+  }
+  if (profile.money < CHRISTMAS_EVENT_REFRESH_COST) {
+    return reply.code(400).send({ error: `金币不足（刷新活动信号需 ₽${CHRISTMAS_EVENT_REFRESH_COST}）` });
+  }
+  profile.money -= CHRISTMAS_EVENT_REFRESH_COST;
+  const state = syncChristmasEventState(profile, { forceReroll: true });
+  state.refreshCount = (state.refreshCount ?? 0) + 1;
+  profile.christmasEvent = state;
+  store.saveProfile(profile);
+  return {
+    ok: true,
+    paid: CHRISTMAS_EVENT_REFRESH_COST,
+    state,
+    profile,
+  };
+});
+
+app.post<{ Params: { id: string }; Body: { equip?: boolean } }>(
+  '/api/profile/:id/events/christmas/claim-theme',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    if (!isChristmasEventActive()) {
+      return reply.code(400).send({ error: '圣诞活动已结束' });
+    }
+    const state = syncChristmasEventState(profile);
+    const unlockedThemes = new Set<UiThemeId>(profile.unlockedThemeIds ?? []);
+    unlockedThemes.add(CHRISTMAS_THEME_ID);
+    profile.unlockedThemeIds = Array.from(unlockedThemes);
+    if (req.body?.equip !== false) {
+      profile.equippedThemeId = CHRISTMAS_THEME_ID;
+    }
+    state.themeClaimed = true;
+    profile.christmasEvent = state;
+    store.saveProfile(profile);
+    return { ok: true, state, profile };
+  }
+);
+
+app.post<{ Params: { id: string } }>('/api/profile/:id/events/christmas/claim-milestone', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const state = syncChristmasEventState(profile);
+  if (!state.milestoneEligible) {
+    return reply.code(400).send({ error: '捕获任意 1 只圣诞独特或单局推进满 3 关后即可领取' });
+  }
+  if (!profile.completedQuests.includes(CHRISTMAS_ACHIEVEMENT_ID)) {
+    profile.completedQuests = [...profile.completedQuests, CHRISTMAS_ACHIEVEMENT_ID];
+  }
+  if (!profile.claimedQuests.includes(CHRISTMAS_ACHIEVEMENT_ID)) {
+    profile.claimedQuests = [...profile.claimedQuests, CHRISTMAS_ACHIEVEMENT_ID];
+  }
+  grantAchievementRewardsToProfile(profile, CHRISTMAS_ACHIEVEMENT_ID);
+  const unlockedThemes = new Set<UiThemeId>(profile.unlockedThemeIds ?? []);
+  unlockedThemes.add(CHRISTMAS_THEME_ID);
+  profile.unlockedThemeIds = Array.from(unlockedThemes);
+  const unlockedFrames = new Set<string>(profile.unlockedFrameIds ?? []);
+  unlockedFrames.add(CHRISTMAS_FRAME_ID);
+  profile.unlockedFrameIds = Array.from(unlockedFrames);
+  const unlockedTitles = new Set<string>(profile.unlockedTitleIds ?? []);
+  unlockedTitles.add(CHRISTMAS_TITLE_ID);
+  profile.unlockedTitleIds = Array.from(unlockedTitles);
+  const unlockedBadges = new Set<string>(profile.unlockedBadgeIds ?? []);
+  unlockedBadges.add(CHRISTMAS_BADGE_ID);
+  profile.unlockedBadgeIds = Array.from(unlockedBadges);
+  state.themeClaimed = true;
+  state.milestoneClaimed = true;
+  profile.christmasEvent = state;
+  store.saveProfile(profile);
+  return { ok: true, state, profile };
+});
+
 app.post<{ Params: { id: string }; Body: { signalId?: string } }>(
   '/api/profile/:id/town/toggle-unique-signal',
   async (_req, reply) => {
@@ -3743,19 +3950,31 @@ protectedPost<{
 
 app.get<{ Querystring: { category?: string; q?: string } }>('/api/achievements', async (req) => {
   const { category, q } = req.query;
-  let items = ACHIEVEMENTS_CATALOG;
-  if (category && category !== 'ALL') {
-    items = items.filter((item) => item.category === category);
-  }
+  let items =
+    category === 'MASTERY'
+      ? MASTERY_ACHIEVEMENTS_CATALOG
+      : category && category !== 'ALL'
+        ? ACHIEVEMENTS_CATALOG.filter((item) => item.category === category)
+        : ACHIEVEMENTS_CATALOG;
   if (q?.trim()) {
     const kw = q.trim().toLowerCase();
     items = items.filter((item) => {
       const titleZh = item.rewardTitleId ? (getTitleById(item.rewardTitleId)?.nameZh ?? '') : '';
+      const shopMatch = (item.rewardShopItemIds ?? []).some((itemId) => {
+        const label = getGimmickConsumableMeta(itemId)?.nameZh ?? getHeldItemZh(itemId);
+        return label.toLowerCase().includes(kw) || itemId.toLowerCase().includes(kw);
+      });
+      const gmaxMatch =
+        (item.rewardGmaxSpeciesIds?.length ?? 0) > 0 &&
+        ('超极巨'.includes(kw) || 'gmax'.includes(kw));
       return (
         item.name.toLowerCase().includes(kw) ||
         item.nameZh.toLowerCase().includes(kw) ||
         item.descriptionZh.toLowerCase().includes(kw) ||
-        titleZh.toLowerCase().includes(kw)
+        (item.masterySpeciesId?.toLowerCase().includes(kw) ?? false) ||
+        titleZh.toLowerCase().includes(kw) ||
+        shopMatch ||
+        gmaxMatch
       );
     });
   }
@@ -3794,20 +4013,26 @@ protectedPost<{ Body: { profileId: string; questId: string } }>('/api/achievemen
     unlockedCardId: granted.cardId ?? null,
     unlockedSpecies: [],
     unlockedShopItems: granted.shopItemIds,
+    unlockedGmaxSpeciesIds: granted.gmaxSpeciesIds,
     unlockedHubUpgrades: [],
     unlockedFlags: [],
   };
 });
 
-protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (req, reply) => {
-  const { profileId } = req.body;
+protectedPost<{ Body: { profileId: string; scope?: 'ALL' | 'STANDARD' | 'MASTERY' } }>('/api/achievements/claim-all', (req, reply) => {
+  const { profileId, scope = 'ALL' } = req.body;
   const profile = store.get(profileId);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
   const claimedSet = new Set(profile.claimedQuests);
-  const claimableIds = profile.completedQuests.filter(
-    (id) => !claimedSet.has(id) && Boolean(getAchievementById(id))
-  );
+  const claimableIds = profile.completedQuests.filter((id) => {
+    if (claimedSet.has(id)) return false;
+    const def = getAchievementById(id);
+    if (!def) return false;
+    if (scope === 'MASTERY') return def.category === 'MASTERY';
+    if (scope === 'STANDARD') return def.category !== 'MASTERY';
+    return true;
+  });
   if (claimableIds.length === 0) {
     return {
       ok: true,
@@ -3819,6 +4044,8 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
       unlockedFrames: [],
       unlockedBadges: [],
       unlockedCards: [],
+      unlockedShopItems: [],
+      unlockedGmaxSpeciesIds: [],
     };
   }
 
@@ -3829,6 +4056,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
   const unlockedBadges: string[] = [];
   const unlockedCards: string[] = [];
   const unlockedShopItems: string[] = [];
+  const unlockedGmaxSpeciesIds: string[] = [];
 
   for (const id of claimableIds) {
     profile.claimedQuests.push(id);
@@ -3840,6 +4068,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
     if (granted.badgeId) unlockedBadges.push(granted.badgeId);
     if (granted.cardId) unlockedCards.push(granted.cardId);
     if (granted.shopItemIds.length > 0) unlockedShopItems.push(...granted.shopItemIds);
+    if (granted.gmaxSpeciesIds.length > 0) unlockedGmaxSpeciesIds.push(...granted.gmaxSpeciesIds);
   }
 
   syncClaimedAchievementCosmetics(profile);
@@ -3856,6 +4085,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
     unlockedBadges,
     unlockedCards,
     unlockedShopItems: Array.from(new Set(unlockedShopItems)),
+    unlockedGmaxSpeciesIds: Array.from(new Set(unlockedGmaxSpeciesIds)),
   };
 });
 
@@ -4456,8 +4686,54 @@ function markUniqueNodeAssigned(run: RunState, signalId?: string, nodeId?: strin
   }
 }
 
-function markUniqueOfferCaptured(run: RunState, profile: PlayerProfile, uniqueId?: string): void {
+function getRunAvailableSeasonalUniqueOffer(run: RunState): DynamicUniqueOffer | null {
+  if (!run.seasonalUniqueOffer || run.seasonalUniqueResolved) return null;
+  return run.seasonalUniqueOffer;
+}
+
+function markSeasonalUniqueNodeAssigned(run: RunState, nodeId?: string): void {
+  if (!nodeId || run.assignedSeasonalUniqueNodeId === nodeId) return;
+  run.assignedSeasonalUniqueNodeId = nodeId;
+  store.saveRun(run);
+}
+
+function markUniqueOfferCaptured(
+  run: RunState,
+  profile: PlayerProfile,
+  uniqueId?: string,
+  caughtShiny?: boolean
+): void {
   if (!uniqueId) return;
+  // Seasonal Christmas Unique resolution (strictly isolated from Prof Lab slots!)
+  if (isChristmasUniqueId(uniqueId) || run.seasonalUniqueOffer?.id === uniqueId) {
+    run.seasonalUniqueResolved = true;
+    const state = syncChristmasEventState(profile);
+    const tpl = getChristmasUniqueTemplate(uniqueId);
+    if (tpl) {
+      const normSet = new Set(state.caughtTemplateIds ?? []);
+      normSet.add(tpl.id);
+      state.caughtTemplateIds = Array.from(normSet);
+      if (caughtShiny || run.seasonalUniqueOffer?.isShiny) {
+        const shinySet = new Set(state.caughtShinyTemplateIds ?? []);
+        shinySet.add(tpl.id);
+        state.caughtShinyTemplateIds = Array.from(shinySet);
+      }
+    }
+    state.milestoneEligible = true;
+    state.tracking = false;
+    if (isChristmasEventActive()) {
+      state.offer = rollSeasonalUniqueOffer({
+        catalog: CHRISTMAS_UNIQUE_CATALOG,
+        previousTemplateId: tpl?.id ?? state.offer?.exoticTemplateId ?? null,
+        hasShinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
+        collectedTemplateIds: state.caughtTemplateIds,
+        collectedShinyTemplateIds: state.caughtShinyTemplateIds,
+      });
+    }
+    profile.christmasEvent = state;
+    return;
+  }
+
   const resolved = run.resolvedUniqueOfferIds ?? [];
   if (!resolved.includes(uniqueId)) {
     run.resolvedUniqueOfferIds = [...resolved, uniqueId];
@@ -4527,7 +4803,7 @@ function evaluateHubMiscQuests(
     startedAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  const notices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, event, dummyRun, {
+  const notices = evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, event, dummyRun, {
     ...buildRunQuestEvalBase(profile, profile.patchMode),
     ...extraCtx,
   });
@@ -4842,9 +5118,11 @@ function settleRunOutcome(
     // Refresh Top-Down Safari Overworld roamers with newly caught pool entries on run settlement
     refreshSafariOverworldRoamers(profile, profile.safariOverworld?.area ?? 'grass', false);
 
-    // Tick Dynamic Unique Lab rotation countdowns after legitimate runs (>= 1 badge or Victory)
+    const isSeasonalRun = Boolean(run.seasonalEventId);
+
+    // Tick Dynamic Unique Lab rotation countdowns after legitimate main runs (>= 1 badge or Victory)
     const uniqueSlots = getUniqueLabSlotCount(profile.hubUpgrades);
-    if (uniqueSlots > 0 && (isVictory || run.badges >= 1)) {
+    if (!isSeasonalRun && uniqueSlots > 0 && (isVictory || run.badges >= 1)) {
       const { collectedExoticIds, collectedShinyExoticIds } = getEffectiveExoticCollection(profile);
       profile.uniqueLabOffers = tickUniqueLabOffersAfterRun({
         existingOffers: profile.uniqueLabOffers,
@@ -4857,6 +5135,24 @@ function settleRunOutcome(
       });
     }
 
+    // Seasonal Christmas Event: unlock milestone on >= 3 stages/badges (or Winter Expedition clear) & rotate offer
+    if (isChristmasEventActive()) {
+      const xmas = syncChristmasEventState(profile);
+      if (isVictory || run.badges >= CHRISTMAS_EVENT_MILESTONE_STAGES || run.stage >= CHRISTMAS_EVENT_MILESTONE_STAGES) {
+        xmas.milestoneEligible = true;
+      }
+      if ((isVictory || run.badges >= 1) && !xmas.tracking && !run.seasonalUniqueResolved) {
+        xmas.offer = rollSeasonalUniqueOffer({
+          catalog: CHRISTMAS_UNIQUE_CATALOG,
+          previousTemplateId: xmas.offer?.exoticTemplateId ?? null,
+          hasShinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
+          collectedTemplateIds: xmas.caughtTemplateIds,
+          collectedShinyTemplateIds: xmas.caughtShinyTemplateIds,
+        });
+      }
+      profile.christmasEvent = xmas;
+    }
+
     run.settlement = settlement;
     profile.money += settlement.hubMoneyAwarded;
     profile.buildingSupplies += settlement.buildingSuppliesAwarded;
@@ -4866,7 +5162,7 @@ function settleRunOutcome(
       profile.ballGuyAvailable = true;
     }
 
-    if (isVictory) {
+    if (isVictory && !isSeasonalRun) {
       profile.hallOfFameCount += 1;
       profile.maxBadgesReached = Math.max(profile.maxBadgesReached ?? 0, run.badges, 14);
       const normDiff = normalizeVictoryLapDifficulty(run.difficulty);
@@ -4885,34 +5181,26 @@ function settleRunOutcome(
       }
       if (run.party.length > 0) {
         const mastered = new Set(profile.masteredSpeciesIds ?? []);
-        const unlockedShop = new Set(profile.unlockedShopItems ?? []);
-        const unlockedGmax = new Set(profile.unlockedGmaxSpeciesIds ?? []);
         // Authentic Emerald Rogue (rogue_quest.c:PartyContainsBaseSpecies + default_masteries.json):
-        // Credit full evolutionary family AND unlock Mastery Mega Stones / Species Z-Crystals / Legend Items / Gmax!
+        // Credit full evolutionary family for Pokedex mastery crowns;
+        // Mastery shop items (Mega Stones / Z-Crystals / Legend Items / Gmax) unlock when claiming the Mastery achievement!
         for (const m of run.party) {
-          const familyIds: string[] = [m.speciesId];
           mastered.add(m.speciesId);
+          if (m.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '') !== 'floetteeternal') {
+            for (const lid of getSpeciesLineageIds(m.speciesId)) {
+              mastered.add(lid);
+            }
+          }
           let cur = getDexSpeciesById(m.speciesId);
           let guard = 0;
           while (cur?.prevo && guard++ < 4) {
             const pre = getDexSpeciesById(cur.prevo);
             if (!pre) break;
             mastered.add(pre.id);
-            familyIds.push(pre.id);
             cur = pre;
-          }
-          for (const fid of familyIds) {
-            for (const itemKey of getMasteryUnlockItemsForSpecies(fid)) {
-              unlockedShop.add(itemKey);
-            }
-            if (GMAX_CAPABLE_SPECIES.has(fid)) {
-              unlockedGmax.add(fid);
-            }
           }
         }
         profile.masteredSpeciesIds = Array.from(mastered);
-        profile.unlockedShopItems = Array.from(unlockedShop);
-        profile.unlockedGmaxSpeciesIds = Array.from(unlockedGmax);
       }
     }
 
@@ -4920,7 +5208,7 @@ function settleRunOutcome(
       profile.bestPartySpeciesIds = run.party.map((m) => m.speciesId).slice(0, 6);
     }
 
-    const isRanked = isRankedDifficulty(run.difficulty);
+    const isRanked = !isSeasonalRun && isRankedDifficulty(run.difficulty);
 
     if (isRanked && isVictory && (run.victoryLapCount ?? 0) === 0 && !run.hallOfFameChampionId && run.party.length > 0) {
       const hofChamp = store.recordHallOfFameChampion(
@@ -4979,10 +5267,19 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     enemyGimmicksEnabled,
     patchMode,
     seed,
+    seasonalEventId,
   } = req.body;
   const profile = store.get(profileId);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
-  const resolvedPatchMode = patchMode !== undefined ? Boolean(patchMode) : Boolean(profile.patchMode);
+  const isChristmasRun = seasonalEventId === CHRISTMAS_EVENT_ID;
+  if (isChristmasRun && !isChristmasEventActive()) {
+    return reply.code(400).send({ error: '圣诞活动已结束' });
+  }
+  const resolvedPatchMode = isChristmasRun
+    ? false
+    : patchMode !== undefined
+      ? Boolean(patchMode)
+      : Boolean(profile.patchMode);
 
   const ownedSpeciesSet = getPcOwnedSpeciesSet(profile);
   if (!isTemporaryRandomStarter && ownedSpeciesSet.size === 0) {
@@ -4996,23 +5293,36 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
   const labDexRulesUnlocked = isLabDexRulesUnlocked(profile.hubUpgrades);
 
   const requestedDifficulty = normalizeVictoryLapDifficulty(difficulty);
-  const sanitizedDifficulty: DifficultyPreset =
-    requestedDifficulty === 'BRUTAL' && !hardDiffUnlocked ? 'AVERAGE' : requestedDifficulty;
-  const sanitizedBattleFormat =
-    battleFormat === 'DOUBLES' && !doublesUnlocked ? 'SINGLES' : battleFormat || 'SINGLES';
-  const campaign = getCampaignById(campaignsUnlocked ? campaignId : 'standard');
+  const sanitizedDifficulty: DifficultyPreset = isChristmasRun
+    ? 'EASY'
+    : requestedDifficulty === 'BRUTAL' && !hardDiffUnlocked
+      ? 'AVERAGE'
+      : requestedDifficulty;
+  const sanitizedBattleFormat = isChristmasRun
+    ? 'SINGLES'
+    : battleFormat === 'DOUBLES' && !doublesUnlocked
+      ? 'SINGLES'
+      : battleFormat || 'SINGLES';
+  const campaign = isChristmasRun
+    ? getCampaignById('standard')
+    : getCampaignById(campaignsUnlocked ? campaignId : 'standard');
   // Decision #3: Pre-HoF always uses Option A default (modern 365-species pool); first HoF clear unlocks Gen 1~9!
   const generationsUnlocked = isGenerationsUnlocked(profile);
-  const selectedGen = generationsUnlocked
-    ? resolveGenerationByVariantKey(pokedexVariant)
-    : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
+  const selectedGen =
+    !isChristmasRun && generationsUnlocked
+      ? resolveGenerationByVariantKey(pokedexVariant)
+      : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
   const variant = getPokedexVariantByKey(selectedGen.pokedexVariantKey);
-  const customSeedText = hardDiffUnlocked ? seed?.trim() ?? '' : '';
+  const customSeedText = !isChristmasRun && hardDiffUnlocked ? seed?.trim() ?? '' : '';
   const usedCustomSeed = Boolean(customSeedText);
-  const runSeed = customSeedText || `ROGUE-${randomBytesHex(3).toUpperCase()}`;
+  const runSeed = isChristmasRun
+    ? `XMAS-${randomBytesHex(3).toUpperCase()}`
+    : customSeedText || `ROGUE-${randomBytesHex(3).toUpperCase()}`;
   const evilTeam = pickEvilTeamForSeed(runSeed, selectedGen.regionKey);
   const townStartLevelBonus = hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0;
-  const startLevel = (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
+  const startLevel = isChristmasRun
+    ? CHRISTMAS_EVENT_STARTER_LEVEL
+    : (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
 
   // Authentic GBA Challenge Frontier unlock gate + Plan A individual gimmick pedestals:
   // Each built pedestal unlocks that gimmick for the player only; enemies only use gimmicks when enemyGimmicksEnabled is toggled on.
@@ -5022,22 +5332,23 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     'challenge_frontier'
   );
   const unlockedGimmicksSet = new Set<BattleGimmickId>(getUnlockedGimmicks(profile.hubUpgrades));
-  const sanitizedGimmicks: BattleGimmickId[] = frontierUnlocked
-    ? Array.from(
-        new Set(
-          (Array.isArray(enabledGimmicks) ? enabledGimmicks : []).filter((g): g is BattleGimmickId =>
-            unlockedGimmicksSet.has(g as BattleGimmickId)
+  const sanitizedGimmicks: BattleGimmickId[] =
+    !isChristmasRun && frontierUnlocked
+      ? Array.from(
+          new Set(
+            (Array.isArray(enabledGimmicks) ? enabledGimmicks : []).filter((g): g is BattleGimmickId =>
+              unlockedGimmicksSet.has(g as BattleGimmickId)
+            )
           )
         )
-      )
-    : [];
-  const sanitizedEnemyGimmicks = sanitizedGimmicks.length > 0 && Boolean(enemyGimmicksEnabled);
+      : [];
+  const sanitizedEnemyGimmicks = !isChristmasRun && sanitizedGimmicks.length > 0 && Boolean(enemyGimmicksEnabled);
   const resolvedHealingFlask = isHealingFlaskUnlocked(profile.hubUpgrades);
   // Decision #3: No out-of-run Hub Charms/Curses; runs always start clean (only campaign forcedCurses apply, preserving intentional stacks like 2x curse_party_limit)
-  const mergedCurses = [...campaign.forcedCurses];
+  const mergedCurses = isChristmasRun ? [] : [...campaign.forcedCurses];
   const clampedCharms: string[] = [];
   const maxParty = getMaxPartySize(mergedCurses);
-  const bagWipe = labDexRulesUnlocked ? Boolean(configLab?.bagWipe) : false;
+  const bagWipe = !isChristmasRun && labDexRulesUnlocked ? Boolean(configLab?.bagWipe) : false;
 
   let resolvedStarterId: string;
   let verifiedRandomStarterShiny = false;
@@ -5363,15 +5674,31 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     bag.balls['poke-ball'] = campaign.maxPokeballsOverride;
   }
 
+  if (isChristmasRun) {
+    bag.balls['poke-ball'] = Math.max(8, bag.balls['poke-ball'] ?? 0);
+    bag.balls['great-ball'] = Math.max(4, bag.balls['great-ball'] ?? 0);
+    bag.heals['super-potion'] = Math.max(3, bag.heals['super-potion'] ?? 0);
+  }
+
   // Reusable Hub Bank Coin Cases convert into starting run cash every run (without consuming Hub Coin Cases!)
-  const bankBonus = bagWipe
-    ? 0
-    : getHubStartMoneyBonus(profile.townDistricts, profile.hubUpgrades, profile.hubBag?.coinCases);
+  const bankBonus =
+    bagWipe || isChristmasRun
+      ? 0
+      : getHubStartMoneyBonus(profile.townDistricts, profile.hubUpgrades, profile.hubBag?.coinCases);
   const runTrPool = rollRunTrPool(runSeed);
   const maxFlask = getMaxFlaskCharges(profile.hubUpgrades);
   const initialHoneyBait: string | undefined = undefined;
   const schedule = createRunSchedule(runSeed);
-  const rainbowMode = Boolean(configLab?.rainbowMode);
+  const rainbowMode = isChristmasRun ? false : Boolean(configLab?.rainbowMode);
+  const christmasRunOffer = isChristmasRun
+    ? (() => {
+        const synced = syncChristmasEventState(profile);
+        store.saveProfile(profile);
+        return synced.offer ? { ...synced.offer } : null;
+      })()
+    : isChristmasEventActive() && profile.christmasEvent?.tracking && profile.christmasEvent.offer
+      ? { ...profile.christmasEvent.offer }
+      : null;
   const trainerPlan = createRunTrainerPlan({
     seed: runSeed,
     pokedexVariant: variant.key,
@@ -5425,11 +5752,16 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       ? unchosenRandomStarterIds.filter(Boolean).slice(0, 2)
       : undefined,
     configLab: {
-      expAll: configLab?.expAll ?? true,
+      expAll: isChristmasRun ? true : (configLab?.expAll ?? true),
       // Authentic GBA (rogue_settings.c:155): BRUTAL preset strictly disables Over Level
-      overLevel: labDexRulesUnlocked && sanitizedDifficulty !== 'BRUTAL' ? Boolean(configLab?.overLevel) : false,
-      evGain: labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
-      releaseOnFaint: Boolean((configLab?.releaseOnFaint ?? true) || mergedCurses.includes('curse_release_fainted')),
+      overLevel:
+        !isChristmasRun && labDexRulesUnlocked && sanitizedDifficulty !== 'BRUTAL'
+          ? Boolean(configLab?.overLevel)
+          : false,
+      evGain: isChristmasRun ? true : labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
+      releaseOnFaint: isChristmasRun
+        ? false
+        : Boolean((configLab?.releaseOnFaint ?? true) || mergedCurses.includes('curse_release_fainted')),
       bagWipe,
       rainbowMode,
     },
@@ -5457,23 +5789,29 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     bankInterestEarned: 0,
     activeUniqueSignalIds: [],
     seenUniqueSignalIds: [],
-    trackedUniqueOffers: hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
-      ? (profile.uniqueLabOffers ?? [])
-          .filter((o) => o.locked)
-          .slice(0, getUniqueLabMaxLocked(profile.hubUpgrades))
-          .map((o) => ({ ...o }))
-      : [],
+    trackedUniqueOffers:
+      !isChristmasRun && hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
+        ? (profile.uniqueLabOffers ?? [])
+            .filter((o) => o.locked)
+            .slice(0, getUniqueLabMaxLocked(profile.hubUpgrades))
+            .map((o) => ({ ...o }))
+        : [],
     resolvedUniqueOfferIds: [],
+    ...(isChristmasRun
+      ? { seasonalEventId: CHRISTMAS_EVENT_ID, maxStages: CHRISTMAS_EVENT_RUN_STAGES }
+      : {}),
+    seasonalUniqueOffer: christmasRunOffer,
+    seasonalUniqueResolved: false,
     shinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
     routeProgressByNode: {},
     assignedLegendaryByNode: {},
     assignedUniqueSignalByNode: {},
     honeyBaitAttractedNodes: [],
     shopBoughtRareByNode: {},
-    money: 600 + (card.startBonusMoney ?? 0) + bankBonus,
+    money: isChristmasRun ? 1000 : 600 + (card.startBonusMoney ?? 0) + bankBonus,
     party,
     bag,
-    nodes: generateStagePath(runSeed, 0, 5, campaign.id, schedule),
+    nodes: generateStagePath(runSeed, 0, isChristmasRun ? 4 : 5, campaign.id, schedule),
     currentNodeId: null,
     completedNodeIds: [],
     daycarePhoneUsedNodes: [],
@@ -6155,11 +6493,17 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           uniqueOffers: isRareSlot ? getRunAvailableUniqueOffers(run, node.id) : [],
           uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run, node.id) : [],
           uniqueRollChance: isRareSlot && lockedUniqueId ? 1 : 0.35,
+          seasonalUniqueOffer: isRareSlot ? getRunAvailableSeasonalUniqueOffer(run) : null,
+          seasonalUniqueRollChance:
+            isRareSlot &&
+            (run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === node.id)
+              ? 1
+              : 0.4,
           patchMode: Boolean(run.patchMode),
         });
         const mon = wEnc.enemyTeam[0];
         if (mon) {
-          if (wEnc.triggeredUniqueSignalId) {
+          if (wEnc.triggeredUniqueSignalId || wEnc.triggeredSeasonalUniqueId) {
             const existingIdx = wildSpots.findIndex((s) => s.mon.speciesId === mon.speciesId);
             const uniqueSpot: RouteWildSpot = {
               id: `wild_${i}_${mon.speciesId}`,
@@ -6167,13 +6511,18 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
               isRare: true,
             };
             if (existingIdx >= 0) {
-              // Replace duplicate normal spot so Unique Lab encounter is NEVER dropped!
+              // Replace duplicate normal spot so Unique Lab / Seasonal encounter is NEVER dropped!
               wildSpots[existingIdx] = uniqueSpot;
             } else {
               seenWild.add(mon.speciesId);
               wildSpots.push(uniqueSpot);
             }
-            markUniqueNodeAssigned(run, wEnc.triggeredUniqueSignalId, node.id);
+            if (wEnc.triggeredUniqueSignalId) {
+              markUniqueNodeAssigned(run, wEnc.triggeredUniqueSignalId, node.id);
+            }
+            if (wEnc.triggeredSeasonalUniqueId) {
+              markSeasonalUniqueNodeAssigned(run, node.id);
+            }
           } else if (!seenWild.has(mon.speciesId)) {
             seenWild.add(mon.speciesId);
             wildSpots.push({
@@ -6709,10 +7058,16 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           uniqueOffers: getRunAvailableUniqueOffers(run, node.id),
           uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
           uniqueRollChance: honeyLockedUniqueId ? 1 : 0.35,
+          seasonalUniqueOffer: getRunAvailableSeasonalUniqueOffer(run),
+          seasonalUniqueRollChance:
+            run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === node.id ? 1 : 0.4,
           patchMode: Boolean(run.patchMode),
         });
         if (honeyEnc.triggeredUniqueSignalId) {
           markUniqueNodeAssigned(run, honeyEnc.triggeredUniqueSignalId, node.id);
+        }
+        if (honeyEnc.triggeredSeasonalUniqueId) {
+          markSeasonalUniqueNodeAssigned(run, node.id);
         }
         locked = {
           mon: honeyEnc.enemyTeam[0],
@@ -6791,10 +7146,16 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       uniqueOffers: isLegendRoom ? [] : getRunAvailableUniqueOffers(run, node.id),
       uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run, node.id),
       uniqueRollChance: wildLockedUniqueId ? 1 : 0.45,
+      seasonalUniqueOffer: isLegendRoom ? null : getRunAvailableSeasonalUniqueOffer(run),
+      seasonalUniqueRollChance:
+        run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === node.id ? 1 : 0.5,
       patchMode: Boolean(run.patchMode),
     });
     if (wildEnc.triggeredUniqueSignalId) {
       markUniqueNodeAssigned(run, wildEnc.triggeredUniqueSignalId, node.id);
+    }
+    if (wildEnc.triggeredSeasonalUniqueId) {
+      markSeasonalUniqueNodeAssigned(run, node.id);
     }
 
     const resp: EnterNodeResponse = {
@@ -7085,10 +7446,16 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; targetTyp
       uniqueOffers: getRunAvailableUniqueOffers(run, nodeId),
       uniqueSignals: getRunAvailableUniqueSignals(run, nodeId),
       uniqueRollChance: 0.4,
+      seasonalUniqueOffer: getRunAvailableSeasonalUniqueOffer(run),
+      seasonalUniqueRollChance:
+        run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === nodeId ? 1 : 0.45,
       patchMode: Boolean(run.patchMode),
     });
     if (wEnc.triggeredUniqueSignalId) {
       markUniqueNodeAssigned(run, wEnc.triggeredUniqueSignalId, nodeId);
+    }
+    if (wEnc.triggeredSeasonalUniqueId) {
+      markSeasonalUniqueNodeAssigned(run, nodeId);
     }
     const attractedMon = wEnc.enemyTeam[0];
     run.honeyTreeEncounterByNode = {
@@ -8229,7 +8596,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       }
       pushToSafariWildPool(profile, effectiveCaughtMon, isLegend ? 30 : 12);
       if (effectiveCaughtMon.uniqueMeta?.uniqueId) {
-        markUniqueOfferCaptured(run, profile, effectiveCaughtMon.uniqueMeta.uniqueId);
+        markUniqueOfferCaptured(run, profile, effectiveCaughtMon.uniqueMeta.uniqueId, effectiveCaughtMon.shiny);
       }
       // Fire MON_CAUGHT unconditionally AND SHINY_CAUGHT when shiny (fixes mutual-exclusion bug!)
       pushUnlocks(
@@ -8812,7 +9179,8 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     const maxParty = getMaxPartySize(run.activeCurses);
     const isBattleSim = node.roomType === 'BATTLE_SIM';
     const isGameshow = node.roomType === 'GAMESHOW';
-    const isFinalChampionWin = node.roomType === 'BOSS' && run.stage + 1 >= MAX_BOSS_STAGES && effectiveOutcome === 'WIN';
+    const runMaxStages = run.maxStages ?? MAX_BOSS_STAGES;
+    const isFinalChampionWin = node.roomType === 'BOSS' && run.stage + 1 >= runMaxStages && effectiveOutcome === 'WIN';
     // A contest reservation still contains every original teammate, before a
     // chosen replacement is applied. Never count its stale claim body instead.
     const reportedParty = reserved?.party ?? (Array.isArray(party) ? party : run.party);
@@ -9263,7 +9631,7 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       if (effectiveRecordedCaught && isLegend) run.stats.legendsCaught += 1;
       pushToSafariWildPool(profile, newlyRecordedMon, isLegend ? 30 : 14);
       if (effectiveRecordedCaught?.uniqueMeta?.uniqueId) {
-        markUniqueOfferCaptured(run, profile, effectiveRecordedCaught.uniqueMeta.uniqueId);
+        markUniqueOfferCaptured(run, profile, effectiveRecordedCaught.uniqueMeta.uniqueId, effectiveRecordedCaught.shiny);
       }
       if (effectiveRecordedCaught) {
         pushUnlocks(
@@ -9510,11 +9878,13 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       ];
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'EARN_BADGE', run, questCtx));
 
-      if (run.stage + 1 >= MAX_BOSS_STAGES) {
+      if (run.stage + 1 >= runMaxStages) {
         settleRunOutcome(run, profile, true);
-        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
-        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
-        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
+        if (!run.seasonalEventId) {
+          pushUnlocks(evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
+          pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
+          pushUnlocks(evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
+        }
       } else {
         const prevStage = run.stage;
         const prevCap = run.levelCap;
@@ -9545,7 +9915,8 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.levelOffset = computeNextStageLevelOffset(prevCap, run.levelCap);
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
         const pathCampaign = (run.victoryLapCount ?? 0) > 0 ? 'gauntlet' : run.campaignId;
-        const pathLen = (run.victoryLapCount ?? 0) > 0 ? 2 : 5;
+        const pathLen =
+          (run.victoryLapCount ?? 0) > 0 ? 2 : run.seasonalEventId === CHRISTMAS_EVENT_ID ? 4 : 5;
         run.nodes = generateStagePath(run.seed, run.stage, pathLen, pathCampaign, run.schedule);
         run.activeNodeId = null;
         run.currentNodeId = null;
@@ -9561,6 +9932,7 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.shopBoughtRareByNode = {};
         run.assignedLegendaryByNode = {};
         run.assignedUniqueSignalByNode = {};
+        run.assignedSeasonalUniqueNodeId = undefined;
         run.honeyBaitAttractedNodes = [];
         run.daycarePhoneUsedNodes = [];
         run.randomanUsedNodes = [];

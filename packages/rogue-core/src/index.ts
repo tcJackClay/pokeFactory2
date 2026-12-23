@@ -13,6 +13,7 @@ import {
 
 export * from './shop.js';
 export * from './items.js';
+export * from './masteryAchievements.js';
 export * from './achievements.js';
 export * from './cosmetics.js';
 export * from './generations.js';
@@ -26,6 +27,7 @@ export * from './gameshowPrizes.js';
 export * from './safariThrowGuard.js';
 export * from './uiThemes.js';
 export * from './trainerLooks.js';
+export * from './seasonalEvents.js';
 
 export function getSelectableNodeIds(run: RunState): string[] {
   if (run.status !== 'ACTIVE') return [];

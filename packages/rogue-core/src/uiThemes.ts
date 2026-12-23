@@ -137,6 +137,25 @@ export const UI_THEMES_CATALOG: readonly UiThemeDefinition[] = [
       patternKind: 'tera',
     },
   },
+  {
+    id: 'christmas_eve',
+    nameZh: '冬夜暖灯',
+    taglineZh: '冷杉暖红 · 冬夜雪晶纹',
+    group: 'legendary',
+    iconKind: 'pokemon',
+    iconId: 'delibird',
+    unlockType: 'achievement',
+    sourceAchievementId: 'christmas_festival',
+    sourceAchievementIds: ['christmas_festival'],
+    unlockConditionZh: '圣诞活动领取',
+    preview: {
+      primary: '#15803d',
+      secondary: '#dc2626',
+      surfaceLight: '#f6fbf7',
+      surfaceDark: '#111d18',
+      patternKind: 'snowflake',
+    },
+  },
 
   // ── 6 Iconic Character Themes ──
   {

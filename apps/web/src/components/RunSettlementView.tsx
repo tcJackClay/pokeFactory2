@@ -48,6 +48,7 @@ export function RunSettlementView({
   onGoTown,
 }: RunSettlementViewProps) {
   const isWin = run.status === 'VICTORY';
+  const isChristmasRun = Boolean(run.seasonalEventId);
   const settlement = run.settlement;
   const vlSettlement = run.victoryLap?.settlement;
   const isDefaultGuestName = Boolean(profile?.nickname && /^训练家-[A-F0-9]{4}$/i.test(profile.nickname));
@@ -65,12 +66,20 @@ export function RunSettlementView({
           <h2 className="mt-1.5 text-lg font-black text-[var(--wf-ink)]">
             {vlSettlement
               ? '冠军连战终局'
-              : isWin
-                ? '荣登名人堂！'
-                : '冒险结算'}
+              : isChristmasRun
+                ? isWin
+                  ? '冬夜收集通关！'
+                  : '冬夜收集结算'
+                : isWin
+                  ? '荣登名人堂！'
+                  : '冒险结算'}
           </h2>
           {isWin && !vlSettlement && (
-            run.difficulty === 'EASY' ? (
+            isChristmasRun ? (
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#15803d]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#166534] dark:bg-emerald-500/20 dark:text-emerald-300">
+                圣诞轻冒险 · 3 关通关（已解锁节日纪念）
+              </span>
+            ) : run.difficulty === 'EASY' ? (
               <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[var(--wf-seg-bg)] px-2.5 py-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
                 简单难度 · 不计入榜单与名人堂
               </span>
@@ -93,7 +102,7 @@ export function RunSettlementView({
         </div>
 
         {/* Inline Hall of Fame Signature / Rename Bar on Ranked Stage 12 Victory */}
-        {isWin && run.difficulty !== 'EASY' && profile && (
+        {isWin && !isChristmasRun && run.difficulty !== 'EASY' && profile && (
           <div
             className={`flex flex-col gap-1.5 border-t pt-2.5 text-left ${
               isDefaultGuestName ? 'border-[#f59e0b]/60' : 'border-[var(--wf-border-card)]'
@@ -486,7 +495,7 @@ export function RunSettlementView({
       </div>
 
       <div className="flex flex-col gap-2">
-        {isWin && run.difficulty !== 'EASY' && !vlSettlement && (
+        {isWin && !isChristmasRun && run.difficulty !== 'EASY' && !vlSettlement && (
           <button
             type="button"
             disabled={loading}

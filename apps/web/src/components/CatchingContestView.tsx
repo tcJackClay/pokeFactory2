@@ -33,9 +33,8 @@ import { withBase } from '../utils/basePath';
 import { progressUi } from '../data/uiStrings';
 import { SafariInteraction, safariRatingPosition } from '../utils/safariInteraction';
 import {
-  isInLaunchZone,
-  projectLanding,
-  summarizeSwipe,
+  evaluateSlingshot,
+  type SlingshotState,
   type SwipeResult,
   type SwipeSample,
 } from '../utils/safariSwipe';
@@ -194,13 +193,7 @@ export function CatchingContestView({
   const suppressClickRef = useRef(false);
   const swipeSamplesRef = useRef<SwipeSample[] | null>(null);
   const swipeRafRef = useRef(0);
-  const [swipeGuide, setSwipeGuide] = useState<{
-    sx: number;
-    sy: number;
-    lx: number;
-    ly: number;
-    curve: boolean;
-  } | null>(null);
+  const [slingshotGuide, setSlingshotGuide] = useState<(SlingshotState & { inRange: boolean }) | null>(null);
   const [notice, setNotice] = useState<FieldNotice | null>(null);
   const [throwAnim, setThrowAnim] = useState<ActiveThrowAnim | null>(null);
   const [berrySpot, setBerrySpot] = useState<{ x: number; y: number; until: number } | null>(null);
@@ -794,13 +787,7 @@ export function CatchingContestView({
         nearest = cand.id;
       }
     }
-    setFocusedId(nearest);
-    if (roamingCandidates.length > 0 && !blocked) {
-      setNotice({
-        kind: 'message',
-        text: `从底部向上划出，抛向目标宝可梦`,
-      });
-    }
+    setFocusedId((prev) => (nearest && prev === nearest ? null : nearest));
   };
 
   const biome = resolveBattleBiome('CATCHING_CONTEST', 'WILD', contestData.themeType, run.stage, run.seed);
@@ -1083,9 +1070,7 @@ export function CatchingContestView({
           const el = fieldRef.current;
           if (!el) return;
           const rect = el.getBoundingClientRect();
-          const py = e.clientY - rect.top;
-          if (!isInLaunchZone(py, rect.height)) return;
-          swipeSamplesRef.current = [{ x: e.clientX - rect.left, y: py, t: e.timeStamp }];
+          swipeSamplesRef.current = [{ x: e.clientX - rect.left, y: e.clientY - rect.top, t: e.timeStamp }];
           try {
             el.setPointerCapture?.(e.pointerId);
           } catch {
@@ -1101,24 +1086,22 @@ export function CatchingContestView({
           const samples = swipeSamplesRef.current;
           let aimX = px;
           let aimY = py;
+          let activeSling: SlingshotState | null = null;
           if (samples) {
             samples.push({ x: px, y: py, t: e.timeStamp });
-            if (samples.length > 60) samples.splice(1, samples.length - 60);
-            const summary = summarizeSwipe(samples);
-            const land = projectLanding(
-              samples,
-              { ...summary, speed: Math.max(summary.speed, 1) },
-              rect.width,
-              rect.height
-            );
-            aimX = land.x;
-            aimY = land.y;
-            const guide = { sx: samples[0].x, sy: samples[0].y, lx: land.x, ly: land.y, curve: summary.curve };
-            cancelAnimationFrame(swipeRafRef.current);
-            swipeRafRef.current = requestAnimationFrame(() => setSwipeGuide(guide));
+            if (samples.length > 80) samples.splice(1, samples.length - 80);
+            const sling = evaluateSlingshot(samples, rect.width, rect.height);
+            if (sling.active) {
+              activeSling = sling;
+              aimX = sling.landX;
+              aimY = sling.landY;
+            } else {
+              cancelAnimationFrame(swipeRafRef.current);
+              swipeRafRef.current = requestAnimationFrame(() => setSlingshotGuide(null));
+            }
           }
           let nearest: string | null = null;
-          let bestDist = samples ? 72 : 54;
+          let bestDist = activeSling ? (selectedItem === 'razz' ? 125 : 48) : 54;
           for (const cand of roamingCandidates) {
             const a = actorsRef.current[cand.id];
             if (!a) continue;
@@ -1130,7 +1113,13 @@ export function CatchingContestView({
               nearest = cand.id;
             }
           }
-          if (samples || e.pointerType === 'mouse') {
+          if (activeSling) {
+            const guide = { ...activeSling, inRange: Boolean(nearest) };
+            setNotice((cur) => (cur ? null : cur));
+            cancelAnimationFrame(swipeRafRef.current);
+            swipeRafRef.current = requestAnimationFrame(() => setSlingshotGuide(guide));
+          }
+          if (activeSling || e.pointerType === 'mouse') {
             setFocusedId((prev) => (prev === nearest ? prev : nearest));
           }
         }}
@@ -1138,33 +1127,26 @@ export function CatchingContestView({
           const samples = swipeSamplesRef.current;
           swipeSamplesRef.current = null;
           cancelAnimationFrame(swipeRafRef.current);
-          setSwipeGuide(null);
+          setSlingshotGuide(null);
           if (!samples) return;
           const el = fieldRef.current;
           if (!el) return;
           const rect = el.getBoundingClientRect();
           samples.push({ x: e.clientX - rect.left, y: e.clientY - rect.top, t: e.timeStamp });
-          const summary = summarizeSwipe(samples);
-          if (
-            samples.length >= 2 &&
-            Math.hypot(samples.at(-1)!.x - samples[0].x, samples.at(-1)!.y - samples[0].y) > 8
-          ) {
+          const moved = samples.length >= 2
+            ? Math.hypot(samples.at(-1)!.x - samples[0].x, samples.at(-1)!.y - samples[0].y)
+            : 0;
+          if (moved > 8) {
             suppressClickRef.current = true;
           }
-          if (summary.cancelled) {
-            const moved = Math.hypot(samples.at(-1)!.x - samples[0].x, samples.at(-1)!.y - samples[0].y);
-            if (moved >= 28) {
-              setNotice({ kind: 'message', text: '划动过轻或偏离，球已收回' });
-            }
-            return;
-          }
-          const land = projectLanding(samples, summary, rect.width, rect.height);
-          void performThrow((land.x / rect.width) * 100, (land.y / rect.height) * 100, summary);
+          const sling = evaluateSlingshot(samples, rect.width, rect.height);
+          if (sling.cancelled) return;
+          void performThrow((sling.landX / rect.width) * 100, (sling.landY / rect.height) * 100, sling.swipe);
         }}
         onPointerCancel={() => {
           swipeSamplesRef.current = null;
           cancelAnimationFrame(swipeRafRef.current);
-          setSwipeGuide(null);
+          setSlingshotGuide(null);
         }}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse' && !swipeSamplesRef.current) setFocusedId(null);
@@ -1379,42 +1361,88 @@ export function CatchingContestView({
           </div>
         )}
 
-        {/* Live Swipe Trajectory Guide */}
-        {swipeGuide && (
-          <svg
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-30 h-full w-full overflow-visible"
-          >
-            <path
-              d={`M ${swipeGuide.sx} ${swipeGuide.sy} Q ${
-                (swipeGuide.sx + swipeGuide.lx) / 2 + (swipeGuide.curve ? 26 : 0)
-              } ${Math.min(swipeGuide.sy, swipeGuide.ly) - 40} ${swipeGuide.lx} ${swipeGuide.ly}`}
-              fill="none"
-              stroke="rgba(255,255,255,0.85)"
-              strokeWidth={2.5}
-              strokeDasharray="6 6"
-              strokeLinecap="round"
-            />
-            <circle
-              cx={swipeGuide.lx}
-              cy={swipeGuide.ly}
-              r={14}
-              fill="rgba(255,255,255,0.18)"
-              stroke="#fde047"
-              strokeWidth={2}
-            />
-          </svg>
+        {/* Live Slingshot Elastic Bands + True Parabolic Trajectory */}
+        {slingshotGuide && (
+          <>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-30 h-full w-full overflow-visible"
+            >
+              <line
+                x1={slingshotGuide.anchorX - 18}
+                y1={slingshotGuide.anchorY - 2}
+                x2={slingshotGuide.pouchX}
+                y2={slingshotGuide.pouchY}
+                stroke={slingshotGuide.curve ? '#fbbf24' : 'rgba(255,255,255,0.75)'}
+                strokeWidth={3}
+                strokeLinecap="round"
+              />
+              <line
+                x1={slingshotGuide.anchorX + 18}
+                y1={slingshotGuide.anchorY - 2}
+                x2={slingshotGuide.pouchX}
+                y2={slingshotGuide.pouchY}
+                stroke={slingshotGuide.curve ? '#fbbf24' : 'rgba(255,255,255,0.75)'}
+                strokeWidth={3}
+                strokeLinecap="round"
+              />
+              <circle cx={slingshotGuide.anchorX - 18} cy={slingshotGuide.anchorY - 2} r={3.5} fill="#e2e8f0" />
+              <circle cx={slingshotGuide.anchorX + 18} cy={slingshotGuide.anchorY - 2} r={3.5} fill="#e2e8f0" />
+              <path
+                d={`M ${slingshotGuide.anchorX} ${slingshotGuide.anchorY} Q ${slingshotGuide.controlX} ${slingshotGuide.controlY} ${slingshotGuide.landX} ${slingshotGuide.landY}`}
+                fill="none"
+                stroke={slingshotGuide.curve ? '#fde047' : slingshotGuide.inRange ? '#5eead4' : 'rgba(255,255,255,0.85)'}
+                strokeWidth={2.6}
+                strokeDasharray="6 6"
+                strokeLinecap="round"
+              />
+              <circle
+                cx={slingshotGuide.landX}
+                cy={slingshotGuide.landY}
+                r={slingshotGuide.inRange ? 17 : 13}
+                fill={slingshotGuide.inRange ? 'rgba(251,191,36,0.22)' : 'rgba(255,255,255,0.14)'}
+                stroke={slingshotGuide.inRange ? '#fbbf24' : 'rgba(255,255,255,0.85)'}
+                strokeWidth={slingshotGuide.inRange ? 2.5 : 1.8}
+              />
+              <circle
+                cx={slingshotGuide.landX}
+                cy={slingshotGuide.landY}
+                r={3}
+                fill={slingshotGuide.inRange ? '#fde047' : '#ffffff'}
+              />
+            </svg>
+            <div
+              className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${slingshotGuide.pouchX}px`, top: `${slingshotGuide.pouchY}px` }}
+            >
+              {slingshotGuide.curve && (
+                <div className="wf-keep-white absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-500/95 px-1.5 py-0.5 text-center text-[9px] font-black text-white shadow">
+                  弧线 ×1.1
+                </div>
+              )}
+              <div
+                className={`flex items-center justify-center rounded-full p-1 shadow-md ${
+                  slingshotGuide.curve
+                    ? 'bg-amber-400/30 ring-2 ring-amber-300'
+                    : 'bg-black/55 ring-1 ring-white/50'
+                }`}
+              >
+                <ItemSprite
+                  itemKey={activeSpriteKey}
+                  className={`h-6 w-6 ${slingshotGuide.curve ? 'animate-spin' : ''}`}
+                />
+              </div>
+            </div>
+          </>
         )}
 
-        {/* Bottom-Center Launch Zone (swipe mode) */}
-        {!notice && !uiPrefs.safariTapThrow && roamingCandidates.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-[26%] flex-col items-center justify-end gap-1 bg-gradient-to-t from-black/35 to-transparent pb-2">
-            {!swipeGuide && (
-              <span className="anim-ball-float wf-keep-white text-[11px] font-black text-white/90 drop-shadow">
-                ↑ 按住球位向上划出
-              </span>
-            )}
-            <div className="flex items-center justify-center rounded-full bg-black/60 p-1.5">
+        {/* Bottom-Center Slingshot Cradle (idle state) */}
+        {!notice && !uiPrefs.safariTapThrow && roamingCandidates.length > 0 && !slingshotGuide && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-[24%] flex-col items-center justify-end gap-1 bg-gradient-to-t from-black/35 to-transparent pb-2">
+            <span className="anim-ball-float wf-keep-white text-[11px] font-black text-white/90 drop-shadow">
+              ↓ 按住向后拉弓，松手抛球
+            </span>
+            <div className="flex items-center justify-center rounded-full bg-black/60 p-1.5 ring-1 ring-white/30">
               <ItemSprite itemKey={activeSpriteKey} className="h-5 w-5" />
             </div>
           </div>

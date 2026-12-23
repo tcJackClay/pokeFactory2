@@ -19,6 +19,13 @@ import {
 import { getMaxPartySize } from './charms.js';
 import { CARD_FRAMES_CATALOG } from './cosmetics.js';
 import { TOWN_DISTRICTS_CATALOG } from './hubUpgrades.js';
+import {
+  MASTERY_ACHIEVEMENTS_CATALOG,
+  MASTERY_QUEST_MONEY_REWARD,
+  countMasteredFamilies,
+  getMasteryAchievementById,
+  getMasteryAchievementsForSpecies,
+} from './masteryAchievements.js';
 
 export type QuestTriggerEvent =
   | 'RUN_START'
@@ -68,6 +75,7 @@ export interface ComputedQuestRewards {
   supplies: number;
   rewardSpecies: Array<{ speciesId: string; shiny?: boolean }>;
   shopItemIds: string[];
+  gmaxSpeciesIds: string[];
   directItems: Array<{ kind: 'held' | 'ball' | 'key_item'; itemKey: string; count: number }>;
   hubUpgrades: HubUpgradeId[];
   flags: string[];
@@ -1136,6 +1144,37 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     progress: (profile) => makeProgress(profile?.completedQuests.includes('taste_the_rainbow') ? 1 : 0, 1),
   },
   {
+    def: {
+      ...defBase({
+        id: 'christmas_festival',
+        nameZh: '冬夜奇迹',
+        descriptionZh: '圣诞活动期间捕获任意 1 只圣诞独特宝可梦，或单局推进满 3 关。',
+        category: 'COLLECTION',
+        displayGroup: '节日限定',
+        rarity: 'epic',
+        money: 5000,
+        supplies: 8,
+        rewardTitleId: 'title_christmas_courier',
+        rewardFrameId: 'christmas_wreath',
+        rewardBadgeId: 'badge_christmas',
+      }),
+      flags: ['SEASONAL_EVENT'],
+    },
+    money: 5000,
+    supplies: 8,
+    events: [],
+    check: () => false,
+    progress: (profile) =>
+      makeProgress(
+        profile?.completedQuests.includes('christmas_festival') ||
+          profile?.christmasEvent?.milestoneClaimed ||
+          profile?.christmasEvent?.milestoneEligible
+          ? 1
+          : 0,
+        1
+      ),
+  },
+  {
     def: defBase({
       id: 'no_legend_clear',
       nameZh: '凡躯弑神',
@@ -1617,8 +1656,14 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     money: 6000,
     supplies: 10,
     events: ['ENTER_HALL_OF_FAME', 'MISC_UPDATE'],
-    check: (_ev, _run, ctx) => (ctx.profile?.masteredSpeciesIds?.length ?? 0) >= 10,
-    progress: (profile) => makeProgress(profile?.masteredSpeciesIds?.length ?? 0, 10, '种'),
+    check: (_ev, _run, ctx) =>
+      countMasteredFamilies(ctx.profile?.masteredSpeciesIds, ctx.getSpeciesLineageIds) >= 10,
+    progress: (profile, _run, ctx) =>
+      makeProgress(
+        countMasteredFamilies(profile?.masteredSpeciesIds, ctx?.getSpeciesLineageIds),
+        10,
+        '家族'
+      ),
   },
   {
     def: defBase({
@@ -1831,8 +1876,13 @@ const RULE_BY_ID = new Map<string, AchievementRule>(ACHIEVEMENT_RULES.map((r) =>
 
 export const ACHIEVEMENTS_CATALOG: QuestDefinition[] = ACHIEVEMENT_RULES.map((r) => r.def);
 
+export const ALL_ACHIEVEMENTS_CATALOG: QuestDefinition[] = [
+  ...ACHIEVEMENTS_CATALOG,
+  ...MASTERY_ACHIEVEMENTS_CATALOG,
+];
+
 export function getAchievementById(id: string): QuestDefinition | undefined {
-  return RULE_BY_ID.get(id)?.def;
+  return RULE_BY_ID.get(id)?.def ?? getMasteryAchievementById(id);
 }
 
 export function computeQuestRewards(quest: QuestDefinition): ComputedQuestRewards {
@@ -1843,6 +1893,7 @@ export function computeQuestRewards(quest: QuestDefinition): ComputedQuestReward
       supplies: rule.supplies,
       rewardSpecies: [],
       shopItemIds: [...(rule.rewardShopItemIds ?? [])],
+      gmaxSpeciesIds: [],
       directItems: [],
       hubUpgrades: [],
       flags: [],
@@ -1850,6 +1901,20 @@ export function computeQuestRewards(quest: QuestDefinition): ComputedQuestReward
       frameId: rule.def.rewardFrameId,
       badgeId: rule.def.rewardBadgeId,
       cardId: rule.def.rewardCardId,
+    };
+  }
+  const masteryDef = getMasteryAchievementById(quest.id);
+  if (masteryDef || quest.category === 'MASTERY') {
+    const src = masteryDef ?? quest;
+    return {
+      money: MASTERY_QUEST_MONEY_REWARD,
+      supplies: 0,
+      rewardSpecies: [],
+      shopItemIds: [...(src.rewardShopItemIds ?? [])],
+      gmaxSpeciesIds: [...(src.rewardGmaxSpeciesIds ?? [])],
+      directItems: [],
+      hubUpgrades: [],
+      flags: [],
     };
   }
   let money = 0;
@@ -1862,7 +1927,8 @@ export function computeQuestRewards(quest: QuestDefinition): ComputedQuestReward
     money,
     supplies,
     rewardSpecies: [],
-    shopItemIds: [],
+    shopItemIds: [...(quest.rewardShopItemIds ?? [])],
+    gmaxSpeciesIds: [...(quest.rewardGmaxSpeciesIds ?? [])],
     directItems: [],
     hubUpgrades: [],
     flags: [],
@@ -1931,6 +1997,32 @@ export function evaluateQuestUnlocks(
         });
       }
     }
+    if (event === 'ENTER_HALL_OF_FAME' || event === 'MISC_UPDATE') {
+      const candidateSpecies = new Set<string>(ctx.profile?.masteredSpeciesIds ?? []);
+      if (event === 'ENTER_HALL_OF_FAME') {
+        for (const m of run.party) {
+          candidateSpecies.add(m.speciesId);
+          for (const lid of ctx.getSpeciesLineageIds?.(m.speciesId) ?? []) {
+            candidateSpecies.add(lid);
+          }
+        }
+      }
+      for (const spId of candidateSpecies) {
+        for (const mq of getMasteryAchievementsForSpecies(spId)) {
+          if (!allowedIds.has(mq.id)) continue;
+          if (workingCompleted.has(mq.id)) continue;
+          workingCompleted.add(mq.id);
+          added += 1;
+          newlyUnlocked.push({
+            questId: mq.id,
+            nameZh: mq.nameZh,
+            descriptionZh: mq.descriptionZh,
+            rewardMoney: MASTERY_QUEST_MONEY_REWARD,
+            rewardSupplies: 0,
+          });
+        }
+      }
+    }
     return added;
   };
 
@@ -1961,9 +2053,10 @@ export function grantAchievementRewardsToProfile(
   badgeId?: string;
   cardId?: string;
   shopItemIds: string[];
+  gmaxSpeciesIds: string[];
 } {
   const def = getAchievementById(questId);
-  if (!def) return { money: 0, supplies: 0, shopItemIds: [] };
+  if (!def) return { money: 0, supplies: 0, shopItemIds: [], gmaxSpeciesIds: [] };
   const rewards = computeQuestRewards(def);
   profile.money += rewards.money;
   profile.buildingSupplies += rewards.supplies;
@@ -1995,6 +2088,13 @@ export function grantAchievementRewardsToProfile(
     }
     profile.unlockedShopItems = Array.from(shopSet);
   }
+  if (rewards.gmaxSpeciesIds.length > 0) {
+    const gmaxSet = new Set(profile.unlockedGmaxSpeciesIds ?? []);
+    for (const spId of rewards.gmaxSpeciesIds) {
+      gmaxSet.add(spId);
+    }
+    profile.unlockedGmaxSpeciesIds = Array.from(gmaxSet);
+  }
   return {
     money: rewards.money,
     supplies: rewards.supplies,
@@ -2003,17 +2103,35 @@ export function grantAchievementRewardsToProfile(
     badgeId: rewards.badgeId,
     cardId: rewards.cardId,
     shopItemIds: rewards.shopItemIds,
+    gmaxSpeciesIds: rewards.gmaxSpeciesIds,
   };
 }
 
 /**
- * Syncs unlocked cosmetic items, achievement-exclusive cards, and GBA achievement-unlocked
- * Hub Mart rare items (Type Z-Crystals, Tera Shards, Max Mushrooms, Terapagos Stellar Shard)
- * for already-completed/claimed achievements.
+ * Syncs unlocked cosmetic items, achievement-exclusive cards, and claimed mastery/quest
+ * Hub Mart rare items (Mega Stones, Z-Crystals, Tera Shards, Max Mushrooms, Gmax species).
+ * Also backfills completed mastery achievements from legacy profile.masteredSpeciesIds
+ * without revoking any already-unlocked items.
  */
 export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
+  const completedSet = new Set(profile.completedQuests ?? []);
+  if ((profile.masteredSpeciesIds?.length ?? 0) > 0) {
+    let addedMastery = false;
+    for (const spId of profile.masteredSpeciesIds ?? []) {
+      for (const mq of getMasteryAchievementsForSpecies(spId)) {
+        if (!completedSet.has(mq.id)) {
+          completedSet.add(mq.id);
+          addedMastery = true;
+        }
+      }
+    }
+    if (addedMastery) {
+      profile.completedQuests = Array.from(completedSet);
+    }
+  }
+
   const claimedSet = new Set(profile.claimedQuests ?? []);
-  const earnedSet = new Set([...(profile.completedQuests ?? []), ...claimedSet]);
+  const earnedSet = new Set([...completedSet, ...claimedSet]);
   const titles = new Set(profile.unlockedTitleIds ?? []);
   const frames = new Set(profile.unlockedFrameIds ?? ['classic_mint']);
   frames.add('classic_mint');
@@ -2023,6 +2141,7 @@ export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
   cards.add('brendan');
   cards.add('may');
   const unlockedShop = new Set(profile.unlockedShopItems ?? []);
+  const unlockedGmax = new Set(profile.unlockedGmaxSpeciesIds ?? []);
 
   for (const id of claimedSet) {
     const def = getAchievementById(id);
@@ -2031,6 +2150,12 @@ export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
     if (def.rewardFrameId) frames.add(def.rewardFrameId);
     if (def.rewardBadgeId) badges.add(def.rewardBadgeId);
     if (def.rewardCardId) cards.add(def.rewardCardId);
+    if (def.rewardShopItemIds) {
+      for (const itemId of def.rewardShopItemIds) unlockedShop.add(itemId);
+    }
+    if (def.rewardGmaxSpeciesIds) {
+      for (const spId of def.rewardGmaxSpeciesIds) unlockedGmax.add(spId);
+    }
   }
 
   // Auto-sync achievement-linked Pixel Avatar Frames
@@ -2049,17 +2174,13 @@ export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
       unlockedShop.add(itemId);
     }
   }
-  if (
-    profile.masteredSpeciesIds?.some(
-      (sp) => sp === 'terapagos' || sp === 'terapagosterastal' || sp === 'terapagosstellar'
-    )
-  ) {
-    unlockedShop.add('terashard_stellar');
-  }
 
   profile.unlockedTitleIds = Array.from(titles);
   profile.unlockedFrameIds = Array.from(frames);
   profile.unlockedBadgeIds = Array.from(badges);
   profile.unlockedCardIds = Array.from(cards);
   profile.unlockedShopItems = Array.from(unlockedShop);
+  if (unlockedGmax.size > 0 || profile.unlockedGmaxSpeciesIds) {
+    profile.unlockedGmaxSpeciesIds = Array.from(unlockedGmax);
+  }
 }

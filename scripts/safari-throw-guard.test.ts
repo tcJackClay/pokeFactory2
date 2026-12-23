@@ -37,6 +37,18 @@ test('a plausible swipe keeps the claimed grade', () => {
   assert.equal(r.grade, 'excellent');
   assert.equal(r.curveMult, 1);
   assert.equal(r.rapid, false);
+
+  // Slingshot pullback held steady for 4.2s while timing the shrinking ring remains plausible
+  const held = resolveSafariThrowGrade({
+    claimed: 'excellent',
+    item: 'safari',
+    swipe: { ...curved, durationMs: 4200 },
+    curve: true,
+    now: 20_000,
+    state: undefined,
+  });
+  assert.equal(held.grade, 'excellent');
+  assert.equal(held.curveMult, SAFARI_CURVE_MULT);
 });
 
 test('rapid throws inside the minimum interval lose their bonus but still settle', () => {

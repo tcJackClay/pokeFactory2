@@ -20,6 +20,7 @@ interface PartyMonCardProps {
   name: string;
   dexNum?: number;
   shiny?: boolean;
+  costumeId?: string | null;
   level: number;
   hp: number;
   maxHp: number;
@@ -41,6 +42,7 @@ export function PartyMonCard({
   name,
   dexNum,
   shiny,
+  costumeId,
   level,
   hp,
   maxHp,
@@ -69,6 +71,7 @@ export function PartyMonCard({
         speciesId={speciesId}
         dexNum={dexNum}
         shiny={shiny}
+        costumeId={costumeId}
         variant="sky-gen9"
         className={`h-11 w-11 shrink-0 object-contain ${fainted ? 'grayscale' : ''}`}
       />

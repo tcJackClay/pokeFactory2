@@ -11,6 +11,7 @@ import {
 import type { StarterBlindBoxOption } from '@rogue/battle-adapter';
 import {
   CAMPAIGNS_CATALOG,
+  CHRISTMAS_EVENT_ID,
   countClearedOrthodoxGenerations,
   explainPostRunHubRewards,
   FRONTIER_PEDESTALS_CATALOG,
@@ -355,9 +356,13 @@ function AdventureScreen({
       : getShortWeatherZh(activeNodeData?.routeExplore?.weatherHint);
     const meta: TopBarMeta | undefined = run
       ? {
-          stageDepthLabel: activeNodeData
-            ? `第${run.stage + 1}关·${(activeNodeData.node.depth ?? 0) + 1}层`
-            : `第${run.stage + 1}关`,
+          stageDepthLabel: run.seasonalEventId
+            ? activeNodeData
+              ? `冬夜 ${run.stage + 1}/${run.maxStages ?? 3}·${(activeNodeData.node.depth ?? 0) + 1}层`
+              : `冬夜 ${run.stage + 1}/${run.maxStages ?? 3}`
+            : activeNodeData
+              ? `第${run.stage + 1}关·${(activeNodeData.node.depth ?? 0) + 1}层`
+              : `第${run.stage + 1}关`,
           levelCap: run.levelCap,
           weatherLabel: shortWeather,
           inRunMoney: run.status === 'ACTIVE' ? run.money : undefined,
@@ -969,6 +974,64 @@ function AdventureScreen({
     } catch (error) {
       if (signal.aborted) return;
       setEmbarkStep(null);
+      handleWriteFailure(error);
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  };
+
+  const executeStartChristmasRun = async () => {
+    const ownedStarterEntry =
+      (starterUid ? starterPool.find((s) => s.uid === starterUid) : undefined) ??
+      starterPool.find((s) => s.id === starterId) ??
+      starterPool[0];
+    const resolvedStarterId = ownedStarterEntry?.id ?? '';
+    if (!resolvedStarterId) {
+      setFirstAdoptOpen(true);
+      return;
+    }
+
+    const signal = checkpointOwner.current?.signal;
+    if (!signal || signal.aborted || loading) return;
+    setLoading(true);
+    setLaunchError(null);
+    try {
+      const activeProfile = profile ?? (await ensureProfile());
+      if (!activeProfile || signal.aborted) return;
+
+      const data = await requestCheckpoint<RoomResult & { selectableNodeIds: string[] }>(
+        checkpointFetch,
+        '/api/runs/start',
+        signal,
+        {
+          profileId: activeProfile.id,
+          starterSpeciesId: resolvedStarterId,
+          starterUid: ownedStarterEntry?.uid ?? activeProfile.preferredStarterUid,
+          difficulty: 'EASY',
+          battleFormat: 'SINGLES',
+          campaignId: 'standard',
+          seasonalEventId: CHRISTMAS_EVENT_ID,
+        }
+      );
+      if (signal.aborted) return;
+      const checkpoint = readRunCheckpoint(data, activeProfile.id);
+      if (
+        checkpoint.run?.status !== 'ACTIVE' ||
+        checkpoint.run.victoryLap?.active ||
+        (data.profile !== undefined && (!validProfile(data.profile) || data.profile.id !== activeProfile.id))
+      ) {
+        throw new Error(progressUi.invalid);
+      }
+      actions.acceptCheckpoint(data);
+      setRun(checkpoint.run);
+      if (data.profile) onProfileUpdated(data.profile);
+      setSelectableNodeIds(checkpoint.selectableNodeIds);
+      setSelectedNode(checkpoint.resume);
+      setActiveNodeData(null);
+      setEmbarkStep(null);
+      if (!uiPrefs.skipEmbarkReveal) setEmbarkRevealRunId(checkpoint.run.id);
+    } catch (error) {
+      if (signal.aborted) return;
       handleWriteFailure(error);
     } finally {
       if (!signal.aborted) setLoading(false);
@@ -3761,6 +3824,7 @@ function AdventureScreen({
         handleSelectOwnedSlot={handleSelectOwnedSlot}
         handleSwapDoublesLeads={handleSwapDoublesLeads}
         executeStartRun={executeStartRun}
+        executeStartChristmasRun={executeStartChristmasRun}
         handleClickEmbark={handleClickEmbark}
       />
     );

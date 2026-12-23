@@ -9,6 +9,7 @@ import {
 import type { StarterBlindBoxOption } from '@rogue/battle-adapter';
 import {
   CAMPAIGNS_CATALOG,
+  CHRISTMAS_THEME_ID,
   countClearedOrthodoxGenerations,
   FRONTIER_PEDESTALS_CATALOG,
   GENERATIONS_CATALOG,
@@ -24,6 +25,7 @@ import {
   getWildIvFloorBonus,
   hasHubUpgrade,
   isCampaignsUnlocked,
+  isChristmasEventActive,
   isDoublesUnlocked,
   isGenerationsUnlocked,
   isHardDifficultyUnlocked,
@@ -56,6 +58,7 @@ import {
   Lock,
   Play,
   SlidersHorizontal,
+  Snowflake,
   Sparkles,
 } from 'lucide-react';
 import { lazyAdventure as lazy } from './AdventureRecovery';
@@ -69,13 +72,16 @@ import { TrainerAvatar } from './TrainerAvatar';
 import { TypeBadge } from './TypeBadge';
 import { UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfModal, WfSearchInput, WfSegment } from './WfUi';
-import { apiFetch } from '../utils/basePath';
+import { apiFetch, withBase } from '../utils/basePath';
 
 const InitialStarterModal = lazy(() =>
   import('./InitialStarterModal').then((m) => ({ default: m.InitialStarterModal }))
 );
 const PartnerCultivationSheet = lazy(() =>
   import('./PartnerCultivationSheet').then((m) => ({ default: m.PartnerCultivationSheet }))
+);
+const ChristmasEventModal = lazy(() =>
+  import('./ChristmasEventModal').then((m) => ({ default: m.ChristmasEventModal }))
 );
 
 const DIFFICULTIES: Array<{ id: DifficultyPreset; label: string }> = [
@@ -130,6 +136,7 @@ export interface AdventureDepartureGateProps {
   handleSelectOwnedSlot: (role: 'starter' | 'partner', speciesId: string, uid?: string) => Promise<void>;
   handleSwapDoublesLeads: (lead: { id: string; uid?: string }, partner: { id: string; uid?: string }) => Promise<void>;
   executeStartRun: (randomOpt?: { choice: StarterBlindBoxOption; unchosenIds: string[] }) => Promise<void>;
+  executeStartChristmasRun: () => Promise<void>;
   handleClickEmbark: () => void;
 }
 
@@ -159,6 +166,7 @@ export function AdventureDepartureGate({
   handleSelectOwnedSlot,
   handleSwapDoublesLeads,
   executeStartRun,
+  executeStartChristmasRun,
   handleClickEmbark,
 }: AdventureDepartureGateProps) {
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
@@ -172,6 +180,7 @@ export function AdventureDepartureGate({
   const [confirmContractEmbark, setConfirmContractEmbark] = useState(false);
   const [starterPickerOpen, setStarterPickerOpen] = useState(false);
   const [safariZoneTab, setSafariZoneTab] = useState<'regular' | 'legends'>('regular');
+  const [christmasModalOpen, setChristmasModalOpen] = useState(false);
 
   const starterTypes = useMemo(() => {
     const set = new Set<string>();
@@ -378,6 +387,16 @@ export function AdventureDepartureGate({
         .slice(0, getUniqueLabMaxLocked(profile?.hubUpgrades))
     : [];
   const hasExoticLocked = lockedUniqueOffers.some((o) => o.rarity === 'EXOTIC');
+  const christmasActive = isChristmasEventActive();
+  const xmasState = profile?.christmasEvent;
+  const xmasThemeClaimed =
+    Boolean(xmasState?.themeClaimed) ||
+    Boolean(profile?.unlockedThemeIds?.includes(CHRISTMAS_THEME_ID));
+  const xmasHasRedDot = Boolean(
+    christmasActive &&
+      profile &&
+      (!xmasThemeClaimed || (xmasState?.milestoneEligible && !xmasState?.milestoneClaimed))
+  );
   const effectiveRainbowMode = Boolean(launchConfig.rainbowMode);
   const hasActiveRuleDeviations =
     effectiveRainbowMode ||
@@ -412,6 +431,51 @@ export function AdventureDepartureGate({
               </div>
             )}
           </div>
+        )}
+
+        {/* Standalone Seasonal Event Image Banner (Zero settings, direct modal entry) */}
+        {christmasActive && profile && !needsFirstAdopt && (
+          <button
+            type="button"
+            onClick={() => setChristmasModalOpen(true)}
+            className="theme-keep-dark group wf-panel relative flex h-[86px] w-full items-center justify-between overflow-hidden !border-[#15803d]/55 px-3.5 py-2.5 text-left transition active:scale-[0.99]"
+          >
+            <img
+              src={withBase('/events/christmas-banner.jpg')}
+              alt=""
+              draggable={false}
+              className="pixelated pointer-events-none absolute inset-0 h-full w-full object-cover object-[76%_50%] transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0a1626]/85 via-[#0a1626]/45 to-transparent"
+            />
+
+            <div className="relative z-10 flex min-w-0 flex-col items-start gap-1.5">
+              <div className="flex items-center gap-1.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#15803d]/90 text-white shadow-sm ring-1 ring-white/25">
+                  <Snowflake className="h-3.5 w-3.5" />
+                </span>
+                <span
+                  className="wf-keep-white truncate text-[14px] font-black tracking-wide text-white"
+                  style={{ textShadow: '0 1px 4px rgba(0,0,0,0.85)' }}
+                >
+                  冬夜圣诞活动
+                </span>
+              </div>
+              <span className="font-pixel-num wf-keep-white inline-flex items-center rounded-full bg-[#b91c1c]/85 px-2 py-0.5 text-[9.5px] font-black text-white shadow-sm ring-1 ring-white/25">
+                12/23–1/05
+              </span>
+            </div>
+
+            <span className="wf-keep-white relative z-10 self-start inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-950/60 px-2 py-0.5 text-[10.5px] font-black text-white ring-1 ring-white/20 backdrop-blur-[2px]">
+              {xmasHasRedDot && (
+                <span className="h-2 w-2 rounded-full bg-[#ef4444] ring-1 ring-white" />
+              )}
+              <span>活动</span>
+              <ChevronRight className="h-3 w-3" />
+            </span>
+          </button>
         )}
 
         {/* Hero Partner Stage (Single .wf-panel, internal dividers only — zero nested bordered boxes) */}
@@ -550,6 +614,7 @@ export function AdventureDepartureGate({
                               speciesId={meta.id}
                               dexNum={meta.dexNum || undefined}
                               shiny={meta.shiny}
+                              costumeId={meta.uniqueMeta?.exoticTemplateId}
                               variant="sky-gen9"
                               className="wf-town-unit relative z-10 mb-1 max-h-16 max-w-16 object-contain drop-shadow-[0_4px_6px_rgba(36,52,71,0.28)]"
                             />
@@ -714,6 +779,7 @@ export function AdventureDepartureGate({
                       speciesId={selectedStarterMeta.id}
                       dexNum={selectedStarterMeta.dexNum || undefined}
                       shiny={selectedStarterMeta.shiny}
+                      costumeId={selectedStarterMeta.uniqueMeta?.exoticTemplateId}
                       variant="sky-gen9"
                       className="wf-town-unit relative z-10 mb-1.5 max-h-22 max-w-22 object-contain drop-shadow-[0_6px_8px_rgba(36,52,71,0.3)]"
                     />
@@ -1884,6 +1950,7 @@ export function AdventureDepartureGate({
                         speciesId={sp.id}
                         dexNum={sp.dexNum || undefined}
                         shiny={sp.shiny}
+                        costumeId={sp.uniqueMeta?.exoticTemplateId}
                         variant="sky-gen9"
                         className="h-14 w-14"
                       />
@@ -1962,6 +2029,21 @@ export function AdventureDepartureGate({
             onClaim={async (choice: StarterBlindBoxOption, unchosenIds: string[]) => {
               await executeStartRun({ choice, unchosenIds });
             }}
+          />
+        </Suspense>
+      )}
+
+      {christmasModalOpen && profile && (
+        <Suspense fallback={null}>
+          <ChristmasEventModal
+            profile={profile}
+            launching={loading}
+            onStartExpedition={async () => {
+              setChristmasModalOpen(false);
+              await executeStartChristmasRun();
+            }}
+            onProfileUpdated={onProfileUpdated}
+            onClose={() => setChristmasModalOpen(false)}
           />
         </Suspense>
       )}

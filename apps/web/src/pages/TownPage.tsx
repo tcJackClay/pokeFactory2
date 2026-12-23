@@ -254,9 +254,11 @@ export function TownPage({
         dexNum: dex?.num ?? rec.dexNum ?? 0,
         zhName: rec.uniqueMeta?.titleZh || getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
         shiny: Boolean(rec.shiny),
+        costumeId: rec.uniqueMeta?.exoticTemplateId,
       };
     }
-    return ownedChoices.find((c) => c.id === preferredStarter) ?? null;
+    const fb = ownedChoices.find((c) => c.id === preferredStarter);
+    return fb ? { ...fb, costumeId: undefined } : null;
   }, [pcMons, ownedChoices, preferredStarter, profile?.preferredStarterUid]);
   const partnerMonInfo = useMemo(() => {
     const rec =
@@ -1266,6 +1268,7 @@ export function TownPage({
                   speciesId={starterMonInfo.id}
                   dexNum={starterMonInfo.dexNum || undefined}
                   shiny={starterMonInfo.shiny}
+                  costumeId={starterMonInfo.costumeId}
                   variant="sky-gen9"
                   className="pixelated h-24 w-24 object-contain"
                 />

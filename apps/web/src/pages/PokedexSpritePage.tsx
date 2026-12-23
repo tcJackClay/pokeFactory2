@@ -1,7 +1,11 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { getDexSpeciesById, getDexSpeciesList } from '@rogue/battle-adapter/dex';
-import { getAbilityZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
-import { UNIQUE_LAB_SIGNALS_CATALOG } from '@rogue/core';
+import {
+  getDexSpeciesById,
+  getDexSpeciesList,
+  isLegendaryOrMythicalSpecies,
+} from '@rogue/battle-adapter/dex';
+import { getMoveZh, getSpeciesZh } from '@rogue/assets/client';
+import { getMasteryAchievementsForSpecies, UNIQUE_LAB_SIGNALS_CATALOG } from '@rogue/core';
 import type { PlayerProfile, UniqueLabSignalDefinition } from '@rogue/shared';
 import { Crown } from 'lucide-react';
 import { PatchModeIcon } from '../components/BattleIcons';
@@ -10,23 +14,31 @@ import {
   PokedexDetailModal,
   type EnrichedDexSpecies,
 } from '../components/PokedexDetailModal';
+import {
+  PokemonActiveFilterChips,
+  PokemonFilterModal,
+  PokemonQuickFilterChips,
+  PokemonSearchFilterRow,
+  PokemonSortControl,
+} from '../components/PokemonFilterControls';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
-
-const GENERATIONS = [
-  { id: 0, label: '全世代' },
-  { id: 1, label: 'G1 关都' },
-  { id: 2, label: 'G2 城都' },
-  { id: 3, label: 'G3 丰缘' },
-  { id: 4, label: 'G4 神奥' },
-  { id: 5, label: 'G5 合众' },
-  { id: 6, label: 'G6 卡洛斯' },
-  { id: 7, label: 'G7 阿罗拉' },
-  { id: 8, label: 'G8 伽勒尔' },
-  { id: 9, label: 'G9 帕底亚' },
-];
+import {
+  COMMON_SORT_OPTIONS,
+  DEFAULT_COMMON_POKEMON_FILTER,
+  buildNormalizedSpeciesIdSet,
+  comparePokemonSortMetrics,
+  countAdvancedPanelFilters,
+  formatSortMetricBadge,
+  getDefaultSortDirection,
+  hasAnyCommonFilter,
+  matchesCommonPokemonFilters,
+  type CommonPokemonFilterState,
+  type DexSortKey,
+  type SortDirection,
+} from '../utils/pokemonFilters';
 
 const PAGE_SIZE = 60; // Exact multiple of 5-column (12 rows) grid
 
@@ -40,6 +52,7 @@ function getEnrichedSpeciesList(): EnrichedDexSpecies[] {
   }
   return cachedEnrichedSpecies;
 }
+
 type DexMode = 'national' | 'exotic';
 type CollectionFilter = 'all' | 'caught' | 'uncaught';
 
@@ -56,11 +69,12 @@ interface PokedexSpritePageProps {
 
 export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps) {
   const [dexMode, setDexMode] = useState<DexMode>(focusMode?.mode ?? 'national');
-  const [query, setQuery] = useState('');
-  const [selectedGen, setSelectedGen] = useState(0);
+  const [filters, setFilters] = useState<CommonPokemonFilterState>(DEFAULT_COMMON_POKEMON_FILTER);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sortKey, setSortKey] = useState<DexSortKey>('dex');
+  const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [collectionFilter, setCollectionFilter] = useState<CollectionFilter>('all');
-  const [onlyShiny, setOnlyShiny] = useState(false);
-  const [onlyMastered, setOnlyMastered] = useState(false);
+  const [exoticQuery, setExoticQuery] = useState('');
   const [exoticFilter, setExoticFilter] = useState<CollectionFilter>('all');
   const [exoticOnlyShiny, setExoticOnlyShiny] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -68,14 +82,40 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
   const [selectedExotic, setSelectedExotic] = useState<UniqueLabSignalDefinition | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
+  const patchFilters = (patch: Partial<CommonPokemonFilterState>) => {
+    setFilters((prev) => {
+      const next = { ...prev, ...patch };
+      if ((patch.onlyShiny || patch.masteryFilter === 'mastered') && collectionFilter === 'uncaught') {
+        setCollectionFilter('all');
+      }
+      return next;
+    });
+    setVisibleCount(PAGE_SIZE);
+  };
+
+  const resetNationalFilters = () => {
+    setFilters(DEFAULT_COMMON_POKEMON_FILTER);
+    setCollectionFilter('all');
+    setVisibleCount(PAGE_SIZE);
+  };
+
   useEffect(() => {
     if (!focusMode) return;
     setDexMode(focusMode.mode);
   }, [focusMode]);
 
-  const caughtSet = useMemo(() => new Set(profile?.safariSpeciesIds ?? []), [profile?.safariSpeciesIds]);
-  const shinySet = useMemo(() => new Set(profile?.shinySafariSpeciesIds ?? []), [profile?.shinySafariSpeciesIds]);
-  const masteredSet = useMemo(() => new Set(profile?.masteredSpeciesIds ?? []), [profile?.masteredSpeciesIds]);
+  const caughtSet = useMemo(
+    () => buildNormalizedSpeciesIdSet(profile?.safariSpeciesIds, getDexSpeciesById),
+    [profile?.safariSpeciesIds]
+  );
+  const shinySet = useMemo(
+    () => buildNormalizedSpeciesIdSet(profile?.shinySafariSpeciesIds, getDexSpeciesById),
+    [profile?.shinySafariSpeciesIds]
+  );
+  const masteredSet = useMemo(
+    () => buildNormalizedSpeciesIdSet(profile?.masteredSpeciesIds, getDexSpeciesById),
+    [profile?.masteredSpeciesIds]
+  );
   const isPatchMode = Boolean(profile?.patchMode);
   const exoticNormalSet = useMemo(() => new Set(profile?.collectedExoticIds ?? []), [profile?.collectedExoticIds]);
   const exoticShinySet = useMemo(
@@ -84,7 +124,9 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
   );
   const totalExotics = UNIQUE_LAB_SIGNALS_CATALOG.length;
 
-  const deferredQuery = useDeferredValue(query);
+  const deferredQuery = useDeferredValue(filters.query);
+  const deferredExoticQuery = useDeferredValue(exoticQuery);
+
   const allSpecies = useMemo<EnrichedDexSpecies[]>(() => {
     const base = getEnrichedSpeciesList();
     if (!isPatchMode) return base;
@@ -99,29 +141,46 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
     () => allSpecies.reduce((acc, s) => acc + (caughtSet.has(s.id) ? 1 : 0), 0),
     [allSpecies, caughtSet]
   );
+  const shinyCount = useMemo(
+    () => allSpecies.reduce((acc, s) => acc + (shinySet.has(s.id) ? 1 : 0), 0),
+    [allSpecies, shinySet]
+  );
+  const masteredCount = useMemo(
+    () => allSpecies.reduce((acc, s) => acc + (masteredSet.has(s.id) ? 1 : 0), 0),
+    [allSpecies, masteredSet]
+  );
 
   const matched = useMemo(() => {
-    const kw = deferredQuery.trim().toLowerCase();
-    const normTypeKw = kw === '超能力' ? '超能' : kw;
-    return allSpecies.filter((s) => {
-      if (selectedGen > 0 && s.gen !== selectedGen) return false;
+    const effectiveFilter: CommonPokemonFilterState = { ...filters, query: deferredQuery };
+    const list = allSpecies.filter((s) => {
       if (collectionFilter === 'caught' && !caughtSet.has(s.id)) return false;
       if (collectionFilter === 'uncaught' && caughtSet.has(s.id)) return false;
-      if (onlyShiny && !shinySet.has(s.id)) return false;
-      if (onlyMastered && !masteredSet.has(s.id)) return false;
-      if (!kw) return true;
-      return (
-        s.zhName.toLowerCase().includes(kw) ||
-        s.name.toLowerCase().includes(kw) ||
-        s.id.includes(kw) ||
-        String(s.num) === kw ||
-        s.types.some((t) => t.toLowerCase().includes(kw) || getTypeZh(t).includes(normTypeKw)) ||
-        Object.values(s.abilities).some(
-          (ab) => Boolean(ab) && (ab.toLowerCase().includes(kw) || getAbilityZh(ab, ab).toLowerCase().includes(kw))
-        )
+      return matchesCommonPokemonFilters(
+        {
+          speciesId: s.id,
+          name: s.name,
+          zhName: s.zhName,
+          num: s.num,
+          gen: s.gen,
+          types: s.types,
+          abilities: Object.values(s.abilities).filter(Boolean) as string[],
+          isShiny: shinySet.has(s.id),
+          isMastered: masteredSet.has(s.id),
+          isLegendary: isLegendaryOrMythicalSpecies(s.id),
+          hasMasteryReward: getMasteryAchievementsForSpecies(s.id).length > 0,
+        },
+        effectiveFilter
       );
     });
-  }, [allSpecies, deferredQuery, selectedGen, collectionFilter, onlyShiny, onlyMastered, caughtSet, shinySet, masteredSet]);
+    return [...list].sort((a, b) =>
+      comparePokemonSortMetrics(
+        { dexNum: a.num, stats: { ...a.baseStats, bst: a.bst } },
+        { dexNum: b.num, stats: { ...b.baseStats, bst: b.bst } },
+        sortKey,
+        sortDir
+      )
+    );
+  }, [allSpecies, filters, deferredQuery, collectionFilter, caughtSet, shinySet, masteredSet, sortKey, sortDir]);
 
   const exoticLoggedSet = useMemo(
     () => new Set([...exoticNormalSet, ...exoticShinySet]),
@@ -129,7 +188,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
   );
 
   const filteredExotics = useMemo(() => {
-    const kw = deferredQuery.trim().toLowerCase();
+    const kw = deferredExoticQuery.trim().toLowerCase();
     return UNIQUE_LAB_SIGNALS_CATALOG.filter((sig) => {
       const isLogged = exoticLoggedSet.has(sig.id);
       if (exoticFilter === 'caught' && !isLogged) return false;
@@ -146,13 +205,16 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
         moveNames.includes(kw)
       );
     });
-  }, [deferredQuery, exoticFilter, exoticOnlyShiny, exoticLoggedSet, exoticShinySet]);
+  }, [deferredExoticQuery, exoticFilter, exoticOnlyShiny, exoticLoggedSet, exoticShinySet]);
 
   const filtered = useMemo(() => matched.slice(0, visibleCount), [matched, visibleCount]);
   const hasMore = dexMode === 'national' && visibleCount < matched.length;
   const dexPct = allSpecies.length > 0 ? Math.round((caughtCount / allSpecies.length) * 100) : 0;
   const exoticPct =
     totalExotics > 0 ? Math.round((exoticLoggedSet.size / totalExotics) * 100) : 0;
+
+  const advancedFilterCount = countAdvancedPanelFilters(filters);
+  const anyNationalFilterActive = hasAnyCommonFilter(filters) || collectionFilter !== 'all';
 
   useEffect(() => {
     if (!hasMore) return;
@@ -172,14 +234,13 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
 
   return (
     <div className="relative flex flex-col gap-2 px-3 pb-5 pt-2 text-[var(--wf-ink)]">
-      {/* Unified Top Mode Switch + Compact Progress + Filter Panel */}
+      {/* Unified Top Mode Switch + Compact Progress + Aligned Filter Panel */}
       <div className="wf-panel space-y-2 p-2.5">
         <WfSegment
           size="sm"
           value={dexMode}
           onChange={(next) => {
             setDexMode(next);
-            setQuery('');
             setVisibleCount(PAGE_SIZE);
           }}
           options={[
@@ -195,62 +256,22 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
 
         {dexMode === 'national' ? (
           <>
-            {/* Progress Strip + Orthogonal Shiny/Mastered Toggle Chips */}
-            <div className="space-y-1.5">
+            {/* Compact Progress Strip */}
+            <div className="space-y-1">
               <div className="flex items-center justify-between gap-1.5">
-                <div className="font-pixel-num flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
-                  <span className="shrink-0 text-[color:var(--skin-accent-strong)]">
-                    {caughtCount}/{allSpecies.length}
-                    <span className="ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">({dexPct}%)</span>
+                <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
+                  {caughtCount}/{allSpecies.length}
+                  <span className="ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">({dexPct}%)</span>
+                </span>
+                {isPatchMode && (
+                  <span
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#7c3aed]/35 bg-[#7c3aed]/14"
+                    title="补丁模式已开启"
+                    aria-label="补丁模式已开启"
+                  >
+                    <PatchModeIcon variant="badge" className="h-4 w-4" />
                   </span>
-                  <button
-                    type="button"
-                    aria-pressed={onlyShiny}
-                    onClick={() => {
-                      const next = !onlyShiny;
-                      setOnlyShiny(next);
-                      if (next && collectionFilter === 'uncaught') setCollectionFilter('all');
-                      setVisibleCount(PAGE_SIZE);
-                    }}
-                    title="筛选已收录闪光（可与精通叠加）"
-                    className={`inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border px-2.5 text-[10.5px] font-black transition active:scale-95 ${
-                      onlyShiny
-                        ? 'border-[#f59e0b] bg-amber-500/25 text-[#92400e] dark:bg-amber-400/25 dark:text-[#fde047]'
-                        : 'border-amber-500/25 bg-amber-500/12 text-[#b45309] dark:text-[#fbbf24]'
-                    }`}
-                  >
-                    <ShinyIcon className="h-3 w-3" />
-                    <span>{shinySet.size}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={onlyMastered}
-                    onClick={() => {
-                      const next = !onlyMastered;
-                      setOnlyMastered(next);
-                      if (next && collectionFilter === 'uncaught') setCollectionFilter('all');
-                      setVisibleCount(PAGE_SIZE);
-                    }}
-                    title="筛选名人堂精通（可与闪光叠加）"
-                    className={`inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border px-2.5 text-[10.5px] font-black transition active:scale-95 ${
-                      onlyMastered
-                        ? 'border-[#0284c7] bg-sky-500/22 text-[#0369a1] dark:border-sky-400 dark:bg-sky-400/25 dark:text-sky-200'
-                        : 'border-sky-500/25 bg-sky-500/12 text-[#0369a1] dark:text-sky-300'
-                    }`}
-                  >
-                    <Crown className="h-3 w-3" />
-                    <span>{masteredSet.size}</span>
-                  </button>
-                  {isPatchMode && (
-                    <span
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#7c3aed]/35 bg-[#7c3aed]/14"
-                      title="补丁模式已开启"
-                      aria-label="补丁模式已开启"
-                    >
-                      <PatchModeIcon variant="badge" className="h-4.5 w-4.5" />
-                    </span>
-                  )}
-                </div>
+                )}
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                 <div
@@ -260,43 +281,67 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
               </div>
             </div>
 
-            {/* Row 1: Search Input + Compact Generation Select */}
-            <div className="flex items-center gap-1.5">
-              <WfSearchInput
-                value={query}
-                onChange={(v) => {
-                  setQuery(v);
+            {/* Row 1: Wide Search + Filter Sheet Button */}
+            <PokemonSearchFilterRow
+              query={filters.query}
+              onQueryChange={(v) => patchFilters({ query: v })}
+              placeholder="搜索名称 / 编号 / 属性 / 特性..."
+              filterOpen={filterOpen}
+              onOpenFilter={() => setFilterOpen(true)}
+              advancedFilterCount={advancedFilterCount}
+            />
+
+            {/* Row 2: Quick Shiny/Mastery Chips + Joined Sort & Direction Control */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <PokemonQuickFilterChips
+                  onlyShiny={filters.onlyShiny}
+                  shinyCount={shinyCount}
+                  onToggleShiny={() => patchFilters({ onlyShiny: !filters.onlyShiny })}
+                  masteryFilter={filters.masteryFilter}
+                  masteredCount={masteredCount}
+                  onToggleMastery={() =>
+                    patchFilters({
+                      masteryFilter: filters.masteryFilter === 'mastered' ? 'all' : 'mastered',
+                    })
+                  }
+                />
+              </div>
+              <PokemonSortControl
+                sortValue={sortKey}
+                sortDir={sortDir}
+                sortOptions={COMMON_SORT_OPTIONS}
+                onSortChange={(next) => {
+                  setSortKey(next);
+                  setSortDir(getDefaultSortDirection(next));
                   setVisibleCount(PAGE_SIZE);
                 }}
-                placeholder="搜索名称 / 编号 / 属性 / 特性..."
-                className="min-w-0 flex-1"
+                onToggleSortDir={() => {
+                  setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+                  setVisibleCount(PAGE_SIZE);
+                }}
               />
-              <select
-                aria-label="筛选世代"
-                value={selectedGen}
-                onChange={(e) => {
-                  setSelectedGen(Number(e.target.value));
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                className="h-9 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-xs font-black text-[var(--wf-ink)] focus:border-[color:var(--skin-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/40"
-              >
-                {GENERATIONS.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
             </div>
 
-            {/* Row 2: Pure Mutually Exclusive 3-State Collection Filter */}
+            {/* Active Advanced Filter Chips */}
+            <PokemonActiveFilterChips
+              state={filters}
+              onChange={patchFilters}
+              onReset={resetNationalFilters}
+            />
+
+            {/* Mutually Exclusive 3-State Collection Filter */}
             <WfSegment
               size="sm"
               value={collectionFilter}
               onChange={(v) => {
                 setCollectionFilter(v);
                 if (v === 'uncaught') {
-                  setOnlyShiny(false);
-                  setOnlyMastered(false);
+                  setFilters((prev) => ({
+                    ...prev,
+                    onlyShiny: false,
+                    masteryFilter: prev.masteryFilter === 'mastered' ? 'all' : prev.masteryFilter,
+                  }));
                 }
                 setVisibleCount(PAGE_SIZE);
               }}
@@ -309,7 +354,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
           </>
         ) : (
           <>
-            {/* Exotic Progress Strip + Orthogonal Shiny Chip (Matches National Layout 1:1) */}
+            {/* Exotic Progress Strip + Orthogonal Shiny Chip */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-pixel-num flex items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
@@ -346,8 +391,8 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
             </div>
 
             <WfSearchInput
-              value={query}
-              onChange={setQuery}
+              value={exoticQuery}
+              onChange={setExoticQuery}
               placeholder="搜索异域名称 / 特性 / 专属招式..."
             />
 
@@ -368,16 +413,16 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
         )}
       </div>
 
-      {/* Main Content: National 4/5-Col Grid OR Exotic Dual-Color List */}
+      {/* Main Content: National 5-Col Grid OR Exotic Grid */}
       {dexMode === 'exotic' ? (
         filteredExotics.length === 0 ? (
           <div className="wf-panel flex flex-col items-center gap-2 py-6">
             <WfEmptyState size="sm">暂无匹配异域宝可梦</WfEmptyState>
-            {(query.trim() || exoticFilter !== 'all' || exoticOnlyShiny) && (
+            {(exoticQuery.trim() || exoticFilter !== 'all' || exoticOnlyShiny) && (
               <button
                 type="button"
                 onClick={() => {
-                  setQuery('');
+                  setExoticQuery('');
                   setExoticFilter('all');
                   setExoticOnlyShiny(false);
                 }}
@@ -441,17 +486,10 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
       ) : filtered.length === 0 ? (
         <div className="wf-panel flex flex-col items-center gap-2 py-6">
           <WfEmptyState size="sm">暂无匹配宝可梦</WfEmptyState>
-          {(query || selectedGen > 0 || collectionFilter !== 'all' || onlyShiny || onlyMastered) && (
+          {anyNationalFilterActive && (
             <button
               type="button"
-              onClick={() => {
-                setQuery('');
-                setSelectedGen(0);
-                setCollectionFilter('all');
-                setOnlyShiny(false);
-                setOnlyMastered(false);
-                setVisibleCount(PAGE_SIZE);
-              }}
+              onClick={resetNationalFilters}
               className="wf-btn wf-btn-slate h-9 !rounded-lg px-3.5 text-xs"
             >
               重置筛选
@@ -464,6 +502,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
             const isCaught = caughtSet.has(mon.id);
             const isShinyCaught = shinySet.has(mon.id);
             const isMastered = masteredSet.has(mon.id);
+            const sortMetricLabel = formatSortMetricBadge(sortKey, { ...mon.baseStats, bst: mon.bst });
             return (
               <button
                 key={mon.id}
@@ -499,6 +538,11 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                 <span className="mt-0.5 w-full truncate text-center text-[9.5px] font-black leading-tight text-[var(--wf-ink)]">
                   {mon.zhName}
                 </span>
+                {sortMetricLabel && (
+                  <span className="font-pixel-num mt-0.5 rounded bg-[color:var(--skin-accent)]/14 px-1 text-[8.5px] font-black leading-tight text-[color:var(--skin-accent-strong)]">
+                    {sortMetricLabel}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -516,6 +560,18 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
           </button>
         </div>
       )}
+
+      {/* Unified Filter Bottom Sheet (National Dex) */}
+      <PokemonFilterModal
+        open={dexMode === 'national' && filterOpen}
+        onClose={() => setFilterOpen(false)}
+        state={filters}
+        onChange={patchFilters}
+        onReset={resetNationalFilters}
+        matchedCount={matched.length}
+        totalCount={allSpecies.length}
+        hasAnyFilter={anyNationalFilterActive}
+      />
 
       {/* 4-Tab Detail Modal (Stats / Moves / Evolutions / Forms) */}
       {selected && (

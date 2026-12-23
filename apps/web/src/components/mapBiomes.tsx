@@ -17,7 +17,8 @@ const BIOMES: Record<MapBiomeId, MapBiomeMeta> = {
 };
 
 /** Stage → biome. Gyms 1-2 meadow, 3-4 coast, 5-6 canyon, 7-8 snow, Elite Four victory road, Champion hall. */
-export function getMapBiome(stage: number, victoryLap = 0): MapBiomeMeta {
+export function getMapBiome(stage: number, victoryLap = 0, seasonalEventId?: string): MapBiomeMeta {
+  if (seasonalEventId === 'christmas_2026') return BIOMES.snow;
   if (victoryLap > 0 || stage >= 12) return BIOMES.hall;
   if (stage >= 8) return BIOMES.victory;
   if (stage >= 6) return BIOMES.snow;
