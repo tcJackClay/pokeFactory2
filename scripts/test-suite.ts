@@ -1196,8 +1196,9 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
       1
     );
 
-    // All curated achievements have positive gold rewards and valid 4-category taxonomy
-    assert.equal(ACHIEVEMENTS_CATALOG.length, 96);
+    // All curated achievements have positive gold rewards and valid 4-category taxonomy (96 permanent + 1 seasonal)
+    assert.equal(ACHIEVEMENTS_CATALOG.length, 97);
+    assert.equal(ACHIEVEMENTS_CATALOG.filter((q) => !q.flags.includes('SEASONAL_EVENT')).length, 96);
     for (const q of ACHIEVEMENTS_CATALOG) {
       assert.ok(computeQuestRewards(q).money > 0, `Achievement ${q.id} must grant Gold`);
     }

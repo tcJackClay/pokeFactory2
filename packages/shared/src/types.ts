@@ -64,7 +64,8 @@ export type AvatarFrameMotif =
   | 'ten_crowns'
   | 'mirror'
   | 'town'
-  | 'element';
+  | 'element'
+  | 'wreath';
 
 export interface CardFrameDefinition {
   id: string;
@@ -187,7 +188,8 @@ export type UiThemeId =
   | 'cynthia_gold'
   | 'red_silver'
   | 'n_cube'
-  | 'marnie_punk';
+  | 'marnie_punk'
+  | 'christmas_eve';
 
 export type UiThemeUnlockType = 'town' | 'achievement';
 export type UiThemeGroup = 'legendary' | 'character';
@@ -222,7 +224,8 @@ export interface UiThemeDefinition {
       | 'cynthia'
       | 'redcap'
       | 'ncube'
-      | 'marnie';
+      | 'marnie'
+      | 'snowflake';
   };
 }
 
@@ -546,6 +549,17 @@ export interface PlayerProfile {
   uniqueLabRefreshCount?: number;
   collectedExoticIds?: string[];
   collectedShinyExoticIds?: string[];
+  /** Seasonal Christmas event state (isolated from Prof Lab slots & permanent Pokédex denominators). */
+  christmasEvent?: {
+    offer?: DynamicUniqueOffer | null;
+    tracking?: boolean;
+    refreshCount?: number;
+    themeClaimed?: boolean;
+    milestoneEligible?: boolean;
+    milestoneClaimed?: boolean;
+    caughtTemplateIds?: string[];
+    caughtShinyTemplateIds?: string[];
+  };
   /** Cross-run player habit summary for high-tier BOSS/Rival/Champion/TeamBoss AI (C3). */
   aiPlayerModel?: import('./ai.js').AiPlayerModelSnapshot;
   pendingStarterOffer?: PendingStarterOffer | null;

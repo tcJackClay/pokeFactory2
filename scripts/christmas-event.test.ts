@@ -1,0 +1,284 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  generateWildEncounter,
+  getDexSpeciesById,
+  rollSeasonalUniqueOffer,
+  UNIQUE_ALLOWED_ABILITIES_SET,
+  UNIQUE_ALLOWED_MOVES_SET,
+} from '../packages/battle-adapter/src/index.js';
+import {
+  createLocalGameEngine,
+  LocalProfileStore,
+  sanitizeImportedProfile,
+} from '../packages/game-engine/src/index.js';
+import {
+  ACHIEVEMENTS_CATALOG,
+  CARD_FRAMES_CATALOG,
+  CHRISTMAS_ACHIEVEMENT_ID,
+  CHRISTMAS_BADGE_ID,
+  CHRISTMAS_EVENT_END_MS,
+  CHRISTMAS_EVENT_REFRESH_COST,
+  CHRISTMAS_EVENT_START_MS,
+  CHRISTMAS_FRAME_ID,
+  CHRISTMAS_THEME_ID,
+  CHRISTMAS_TITLE_ID,
+  CHRISTMAS_UNIQUE_CATALOG,
+  getUnlockedThemeIds,
+  isChristmasEventActive,
+  isChristmasUniqueId,
+  resolveActiveThemeId,
+  UNIQUE_LAB_SIGNALS_CATALOG,
+} from '../packages/rogue-core/src/index.js';
+import type { DynamicUniqueOffer, PlayerProfile } from '../packages/shared/src/index.js';
+
+async function jsonReq(app: Awaited<ReturnType<typeof createLocalGameEngine>>, path: string, init?: RequestInit) {
+  const res = await app.handleFetch(path, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+  });
+  const body = await res.json();
+  return { status: res.status, ok: res.ok, body };
+}
+
+test('Christmas event time window activates on Dec 23 2026 - Jan 5 2027 UTC+8 and deactivates outside', () => {
+  assert.equal(isChristmasEventActive(CHRISTMAS_EVENT_START_MS - 1000), false);
+  assert.equal(isChristmasEventActive(CHRISTMAS_EVENT_START_MS), true);
+  assert.equal(isChristmasEventActive(Date.UTC(2026, 11, 25, 12, 0, 0)), true);
+  assert.equal(isChristmasEventActive(CHRISTMAS_EVENT_END_MS), true);
+  assert.equal(isChristmasEventActive(CHRISTMAS_EVENT_END_MS + 1000), false);
+});
+
+test('3 Christmas Exotics have valid dex species, curated whitelisted abilities/moves, and do not pollute permanent 24-Exotic catalog', () => {
+  assert.equal(CHRISTMAS_UNIQUE_CATALOG.length, 3);
+  assert.equal(UNIQUE_LAB_SIGNALS_CATALOG.length, 24);
+  const permIds = new Set(UNIQUE_LAB_SIGNALS_CATALOG.map((s) => s.id));
+
+  for (const tpl of CHRISTMAS_UNIQUE_CATALOG) {
+    assert.ok(isChristmasUniqueId(tpl.id));
+    assert.ok(!permIds.has(tpl.id), `${tpl.id} must stay isolated from permanent 24 Exotics`);
+    const dex = getDexSpeciesById(tpl.speciesId);
+    assert.ok(dex && dex.num > 0, `invalid species ${tpl.speciesId}`);
+    assert.ok(
+      UNIQUE_ALLOWED_ABILITIES_SET.has(tpl.ability.toLowerCase()),
+      `ability ${tpl.ability} must be whitelisted`
+    );
+    const moves = [tpl.signatureMoveId, ...(tpl.extraMoveIds ?? [])];
+    assert.equal(moves.length, 4, `${tpl.id} must have 4 moves`);
+    for (const mv of moves) {
+      assert.ok(UNIQUE_ALLOWED_MOVES_SET.has(mv), `move ${mv} must be whitelisted`);
+    }
+  }
+
+  // Permanent achievement catalog includes seasonal christmas_festival flagged with SEASONAL_EVENT
+  const ach = ACHIEVEMENTS_CATALOG.find((a) => a.id === CHRISTMAS_ACHIEVEMENT_ID);
+  assert.ok(ach);
+  assert.ok(ach.flags.includes('SEASONAL_EVENT'));
+  assert.equal(ach.rewardFrameId, CHRISTMAS_FRAME_ID);
+  assert.equal(ach.rewardTitleId, CHRISTMAS_TITLE_ID);
+  assert.equal(ach.rewardBadgeId, CHRISTMAS_BADGE_ID);
+  assert.ok(CARD_FRAMES_CATALOG.some((f) => f.id === CHRISTMAS_FRAME_ID && f.motif === 'wreath'));
+});
+
+test('Isolated seasonal sub-seed never perturbs main encounter RNG or Lab unique offers', () => {
+  const seasonalOffer = rollSeasonalUniqueOffer({
+    catalog: CHRISTMAS_UNIQUE_CATALOG,
+    rng: () => 0.5, // non-shiny
+  });
+  assert.ok(seasonalOffer.id.startsWith('xmas_'));
+  assert.equal(seasonalOffer.rarity, 'EXOTIC');
+  assert.equal(seasonalOffer.lockCost, 0);
+
+  // 1. Baseline wild encounter without seasonal offer vs with seasonal offer (rollChance=0) -> 100% identical!
+  const baseWild = generateWildEncounter({
+    stage: 1,
+    levelCap: 16,
+    diffBonus: 0,
+    roomType: 'ROUTE',
+    doubles: false,
+    shinyCharm: false,
+    seed: 'FIXED-SEED-XMAS-001',
+    routeTypeHint: 'Ice',
+  });
+  const withDormantSeasonal = generateWildEncounter({
+    stage: 1,
+    levelCap: 16,
+    diffBonus: 0,
+    roomType: 'ROUTE',
+    doubles: false,
+    shinyCharm: false,
+    seed: 'FIXED-SEED-XMAS-001',
+    routeTypeHint: 'Ice',
+    seasonalUniqueOffer: seasonalOffer,
+    seasonalUniqueRollChance: 0,
+  });
+  assert.equal(withDormantSeasonal.enemyTeam[0].speciesId, baseWild.enemyTeam[0].speciesId);
+  assert.equal(withDormantSeasonal.enemyTeam[0].nature, baseWild.enemyTeam[0].nature);
+  assert.deepEqual(withDormantSeasonal.enemyTeam[0].ivs, baseWild.enemyTeam[0].ivs);
+  assert.equal(withDormantSeasonal.triggeredSeasonalUniqueId, undefined);
+
+  // 2. When seasonal triggers (rollChance=1), returns 4x31 Christmas Exotic with curated kit & triggeredSeasonalUniqueId
+  const triggered = generateWildEncounter({
+    stage: 2,
+    levelCap: 24,
+    diffBonus: 0,
+    roomType: 'ROUTE',
+    doubles: false,
+    shinyCharm: false,
+    seed: 'FIXED-SEED-XMAS-002',
+    routeTypeHint: 'Grass',
+    seasonalUniqueOffer: seasonalOffer,
+    seasonalUniqueRollChance: 1,
+  });
+  assert.equal(triggered.triggeredSeasonalUniqueId, seasonalOffer.id);
+  assert.equal(triggered.triggeredUniqueSignalId, undefined);
+  const triggeredMon = triggered.enemyTeam[0];
+  assert.equal(triggeredMon.speciesId, seasonalOffer.speciesId);
+  assert.equal(triggeredMon.ability, seasonalOffer.exoticAbility);
+  assert.equal(triggeredMon.uniqueMeta?.rarity, 'EXOTIC');
+  assert.equal(triggeredMon.uniqueMeta?.exoticTemplateId, seasonalOffer.exoticTemplateId);
+  const perfectIvCount = Object.values(triggeredMon.ivs).filter((v) => v === 31).length;
+  assert.ok(perfectIvCount >= 4, `expected >= 4x31 IVs, got ${perfectIvCount}`);
+
+  // 3. When regular Lab uniqueOffer ALSO triggers on the same node, Lab wins and seasonal is NOT consumed!
+  const labOffer: DynamicUniqueOffer = {
+    id: 'lab_test_offer_1',
+    speciesId: 'pikachu',
+    dexNum: 25,
+    name: 'Pikachu',
+    rarity: 'EPIC',
+    exoticMoveIds: ['surf'],
+    nature: 'Timid',
+    runsRemaining: 2,
+    lockCost: 1000,
+    locked: true,
+    paid: true,
+  };
+  const bothActive = generateWildEncounter({
+    stage: 2,
+    levelCap: 24,
+    diffBonus: 0,
+    roomType: 'ROUTE',
+    doubles: false,
+    shinyCharm: false,
+    seed: 'FIXED-SEED-XMAS-003',
+    routeTypeHint: 'Electric',
+    uniqueOffers: [labOffer],
+    uniqueRollChance: 1,
+    seasonalUniqueOffer: seasonalOffer,
+    seasonalUniqueRollChance: 1,
+  });
+  assert.equal(bothActive.triggeredUniqueSignalId, labOffer.id);
+  assert.equal(bothActive.triggeredSeasonalUniqueId, undefined);
+  assert.equal(bothActive.enemyTeam[0].speciesId, 'pikachu');
+});
+
+test('Christmas event engine endpoints work with zero Lab unlock, preserve isolation, and survive save sanitization', async () => {
+  const store = new LocalProfileStore();
+  const app = await createLocalGameEngine(store, { localMode: true });
+
+  // Create a brand-new guest profile with zero town districts and zero Lab upgrades
+  const guestRes = await jsonReq(app, '/api/auth/guest', {
+    method: 'POST',
+    body: JSON.stringify({ nickname: '冬夜新手' }),
+  });
+  assert.equal(guestRes.status, 200);
+  const profileId = (guestRes.body.profile as PlayerProfile).id;
+  const authToken = (guestRes.body.authToken ?? guestRes.body.token) as string | undefined;
+  const authHeaders = authToken ? { 'X-Profile-Token': authToken } : {};
+
+  // Give starter + money for refresh test
+  const p0 = store.get(profileId)!;
+  p0.money = 1200;
+  p0.townDistricts = [];
+  p0.hubUpgrades = [];
+  store.saveProfile(p0);
+
+  // 1. GET /events/christmas works with ZERO unlocks and rolls 1 of the 3 Christmas Exotics
+  const info = await jsonReq(app, `/api/profile/${profileId}/events/christmas`, { headers: authHeaders });
+  assert.equal(info.status, 200);
+  assert.equal(info.body.active, true);
+  assert.equal(info.body.catalog.length, 3);
+  assert.ok(info.body.state.offer);
+  assert.ok(isChristmasUniqueId(info.body.state.offer.id));
+  assert.equal(info.body.state.tracking, false);
+  assert.equal((info.body.profile.uniqueLabOffers ?? []).length, 0);
+
+  // 2. Toggle 活动追踪 (₽0) — does not cost money and does not touch uniqueLabOffers
+  const trackOn = await jsonReq(app, `/api/profile/${profileId}/events/christmas/track`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ tracking: true }),
+  });
+  assert.equal(trackOn.status, 200);
+  assert.equal(trackOn.body.tracking, true);
+  assert.equal(trackOn.body.profile.money, 1200);
+  assert.equal((trackOn.body.profile.uniqueLabOffers ?? []).length, 0);
+
+  // 3. Refresh offer costs ₽500 and rotates to a different Christmas Exotic
+  const prevTemplate = trackOn.body.state.offer.exoticTemplateId;
+  const refreshed = await jsonReq(app, `/api/profile/${profileId}/events/christmas/refresh`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({}),
+  });
+  assert.equal(refreshed.status, 200);
+  assert.equal(refreshed.body.paid, CHRISTMAS_EVENT_REFRESH_COST);
+  assert.equal(refreshed.body.profile.money, 1200 - CHRISTMAS_EVENT_REFRESH_COST);
+  assert.notEqual(refreshed.body.state.offer.exoticTemplateId, prevTemplate);
+  assert.equal(refreshed.body.state.tracking, false);
+
+  // 4. Claim free permanent theme 冬夜暖灯
+  const themeClaim = await jsonReq(app, `/api/profile/${profileId}/events/christmas/claim-theme`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ equip: true }),
+  });
+  assert.equal(themeClaim.status, 200);
+  assert.equal(themeClaim.body.state.themeClaimed, true);
+  assert.ok(getUnlockedThemeIds(themeClaim.body.profile).includes(CHRISTMAS_THEME_ID));
+  assert.equal(resolveActiveThemeId(themeClaim.body.profile), CHRISTMAS_THEME_ID);
+
+  // 5. Milestone claim rejects before eligibility
+  const earlyClaim = await jsonReq(app, `/api/profile/${profileId}/events/christmas/claim-milestone`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({}),
+  });
+  assert.equal(earlyClaim.status, 400);
+
+  // 6. Simulate catching a Christmas Exotic -> milestone becomes eligible, permanent 24-Exotic stays untouched
+  const pMid = store.get(profileId)!;
+  pMid.christmasEvent = {
+    ...pMid.christmasEvent!,
+    milestoneEligible: true,
+    caughtTemplateIds: ['xmas_delibird'],
+  };
+  store.saveProfile(pMid);
+
+  const milestoneClaim = await jsonReq(app, `/api/profile/${profileId}/events/christmas/claim-milestone`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({}),
+  });
+  assert.equal(milestoneClaim.status, 200);
+  const afterProfile = milestoneClaim.body.profile as PlayerProfile;
+  assert.equal(afterProfile.christmasEvent?.milestoneClaimed, true);
+  assert.ok(afterProfile.unlockedFrameIds?.includes(CHRISTMAS_FRAME_ID));
+  assert.ok(afterProfile.unlockedTitleIds?.includes(CHRISTMAS_TITLE_ID));
+  assert.ok(afterProfile.unlockedBadgeIds?.includes(CHRISTMAS_BADGE_ID));
+  assert.ok(afterProfile.completedQuests.includes(CHRISTMAS_ACHIEVEMENT_ID));
+  assert.equal((afterProfile.collectedExoticIds ?? []).length, 0);
+
+  // 7. Save sanitization preserves christmasEvent offer, theme, frame, title, badge & caught templates
+  const sanitized = sanitizeImportedProfile(afterProfile, { signed: true, safeProfileId: profileId });
+  assert.equal(sanitized.christmasEvent?.themeClaimed, true);
+  assert.equal(sanitized.christmasEvent?.milestoneClaimed, true);
+  assert.deepEqual(sanitized.christmasEvent?.caughtTemplateIds, ['xmas_delibird']);
+  assert.ok(sanitized.christmasEvent?.offer?.exoticTemplateId);
+  assert.ok(sanitized.unlockedThemeIds?.includes(CHRISTMAS_THEME_ID));
+  assert.ok(sanitized.unlockedFrameIds?.includes(CHRISTMAS_FRAME_ID));
+});

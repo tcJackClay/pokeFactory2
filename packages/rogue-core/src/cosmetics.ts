@@ -163,6 +163,13 @@ export const TITLES_CATALOG: TitleDefinition[] = [
     descZh: '开启彩虹模式通关冒险进入名人堂。',
   },
   {
+    id: 'title_christmas_courier',
+    nameZh: '雪夜送礼人',
+    rarity: 'epic',
+    sourceAchievementId: 'christmas_festival',
+    descZh: '参与圣诞节限定活动获得。',
+  },
+  {
     id: 'title_solo_hero',
     nameZh: '孤胆冠军',
     rarity: 'epic',
@@ -594,6 +601,19 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     surfaceTintClass: 'bg-gradient-to-br from-[#ec4899]/12 via-[#f59e0b]/10 to-[#06b6d4]/12',
   },
   {
+    id: 'christmas_wreath',
+    nameZh: '圣诞花环',
+    descZh: '圣诞节限定纪念花环',
+    rarity: 'epic',
+    unlockType: 'achievement',
+    sourceAchievementId: 'christmas_festival',
+    borderClass: '!border-[#15803d] ring-2 ring-[#dc2626]/45',
+    accentHex: '#15803d',
+    secondaryHex: '#dc2626',
+    motif: 'wreath',
+    surfaceTintClass: 'bg-gradient-to-br from-[#15803d]/12 via-[#f59e0b]/10 to-[#dc2626]/12',
+  },
+  {
     id: 'league_crown',
     nameZh: '联盟王冠',
     descZh: '首次通关进入名人堂',
@@ -903,6 +923,14 @@ export const HONOR_BADGES_CATALOG: HonorBadgeDefinition[] = [
     rarity: 'epic',
     sourceAchievementId: 'taste_the_rainbow',
     descZh: '开启彩虹模式通关进入名人堂。',
+  },
+  {
+    id: 'badge_christmas',
+    nameZh: '圣诞雪星',
+    icon: '❄️',
+    rarity: 'epic',
+    sourceAchievementId: 'christmas_festival',
+    descZh: '参与圣诞节限定活动获得。',
   },
 ];
 

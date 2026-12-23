@@ -17,6 +17,7 @@ const SKIN_IDS: readonly UiThemeId[] = [
   'red_silver',
   'n_cube',
   'marnie_punk',
+  'christmas_eve',
 ];
 
 const LEGACY_SKIN_MAP: Readonly<Record<string, UiThemeId>> = {

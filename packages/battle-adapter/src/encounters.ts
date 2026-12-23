@@ -277,6 +277,9 @@ export interface WildEncounterParams {
   uniqueSignals?: UniqueLabSignalDefinition[];
   uniqueOffers?: DynamicUniqueOffer[];
   uniqueRollChance?: number;
+  /** Seasonal Event tracked Unique offer (uses completely isolated sub-seed so Lab & main seed RNG are never perturbed). */
+  seasonalUniqueOffer?: DynamicUniqueOffer | null;
+  seasonalUniqueRollChance?: number;
   patchMode?: boolean;
 }
 
@@ -442,6 +445,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
   enemyName: string;
   enemyTeam: RogueMonInstance[];
   triggeredUniqueSignalId?: string;
+  triggeredSeasonalUniqueId?: string;
 } {
   const rng = createEncounterRng(params.seed);
   const pools = getVariantSpeciesPools(params.pokedexVariant);
@@ -585,6 +589,49 @@ export function generateWildEncounter(params: WildEncounterParams): {
           enemyName: `独特奇遇 · ${label}`,
           enemyTeam: [uniqueMon],
           triggeredUniqueSignalId: offer.id,
+        };
+      }
+    }
+  }
+
+  // Isolated seasonal event encounter check (`${seed}-seasonal-unique`):
+  // Runs strictly AFTER regular Lab offers so it NEVER steals Lab slots or perturbs main seed RNG.
+  const seasonalOffer = params.seasonalUniqueOffer ?? null;
+  if (
+    !params.forcedSpeciesId &&
+    seasonalOffer &&
+    (params.roomType === 'ROUTE' || isWildDen || isHoneyTree)
+  ) {
+    const seasonalDex = Dex.species.get(seasonalOffer.speciesId);
+    const matchesHoney =
+      !isHoneyTree ||
+      activeTypeHints.length === 0 ||
+      (seasonalDex.exists && matchesHoneyTypes(seasonalDex.types));
+    if (seasonalDex.exists && matchesHoney) {
+      const seasonalRng = createEncounterRng(`${params.seed}-seasonal-unique`);
+      const seasonalRollChance = params.seasonalUniqueRollChance ?? (isWildDen ? 0.5 : 0.4);
+      if (seasonalRng() < seasonalRollChance) {
+        const baseUniqueMinIv = isWildDen ? 20 : paidHoney ? 18 : 16;
+        const uniqueMinIv = Math.max(20, baseUniqueMinIv);
+        const uniqueMon = buildUniqueMonFromOffer(seasonalOffer, {
+          level: Math.min(100, baseLevel),
+          shiny: Boolean(seasonalOffer.isShiny) || seasonalRng() < shinyChance,
+          minIv: Math.min(31, uniqueMinIv + ivBonus),
+          rng: seasonalRng,
+          patchMode: Boolean(params.patchMode),
+        });
+        if (paidHoney && !uniqueMon.item) {
+          uniqueMon.item =
+            rollWildHeldItem(seasonalDex, seasonalRng, params.roomType) ??
+            WILD_TYPE_HELD_DROPS[seasonalDex.types[0]] ??
+            'Sitrus Berry';
+        }
+        if (params.wildIvCharmDelta) applyWildIvCharmDelta(uniqueMon, params.wildIvCharmDelta);
+        const label = seasonalOffer.titleZh || getSpeciesZh(seasonalDex.id, seasonalDex.name);
+        return {
+          enemyName: `圣诞奇遇 · ${label}`,
+          enemyTeam: [uniqueMon],
+          triggeredSeasonalUniqueId: seasonalOffer.id,
         };
       }
     }

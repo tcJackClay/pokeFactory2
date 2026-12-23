@@ -11,6 +11,7 @@ import {
   getGimmickConsumableMeta,
   getHeldItemZh,
   getTitleById,
+  isChristmasEventActive,
   RARITY_STYLE_MAP,
 } from '@rogue/core';
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
@@ -153,7 +154,18 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
     };
   }, [category, query]);
 
-  const standardValidIdSet = useMemo(() => new Set(ACHIEVEMENTS_CATALOG.map((q) => q.id)), []);
+  const visibleStandardCatalog = useMemo(() => {
+    const seasonalOpen = isChristmasEventActive();
+    const earnedSet = new Set([...(profile?.completedQuests ?? []), ...(profile?.claimedQuests ?? [])]);
+    return ACHIEVEMENTS_CATALOG.filter(
+      (q) => !q.flags.includes('SEASONAL_EVENT') || seasonalOpen || earnedSet.has(q.id)
+    );
+  }, [profile?.completedQuests, profile?.claimedQuests]);
+
+  const standardValidIdSet = useMemo(
+    () => new Set(visibleStandardCatalog.map((q) => q.id)),
+    [visibleStandardCatalog]
+  );
   const masteryValidIdSet = useMemo(() => new Set(MASTERY_ACHIEVEMENTS_CATALOG.map((q) => q.id)), []);
   const allValidIdSet = useMemo(
     () => new Set([...standardValidIdSet, ...masteryValidIdSet]),
@@ -170,8 +182,8 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
   );
 
   const standardCompletedCount = useMemo(
-    () => ACHIEVEMENTS_CATALOG.reduce((n, q) => n + (completedSet.has(q.id) ? 1 : 0), 0),
-    [completedSet]
+    () => visibleStandardCatalog.reduce((n, q) => n + (completedSet.has(q.id) ? 1 : 0), 0),
+    [visibleStandardCatalog, completedSet]
   );
   const masteryCompletedCount = useMemo(
     () => MASTERY_ACHIEVEMENTS_CATALOG.reduce((n, q) => n + (completedSet.has(q.id) ? 1 : 0), 0),
@@ -179,13 +191,14 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
   );
 
   const sortedItems = useMemo(() => {
-    const filtered = onlyCompleted ? items.filter((q) => completedSet.has(q.id)) : items;
+    const visibleItems = items.filter((q) => allValidIdSet.has(q.id));
+    const filtered = onlyCompleted ? visibleItems.filter((q) => completedSet.has(q.id)) : visibleItems;
     return [...filtered].sort((a, b) => {
       const aScore = completedSet.has(a.id) && !claimedSet.has(a.id) ? 3 : completedSet.has(a.id) ? 1 : 2;
       const bScore = completedSet.has(b.id) && !claimedSet.has(b.id) ? 3 : completedSet.has(b.id) ? 1 : 2;
       return bScore - aScore;
     });
-  }, [items, onlyCompleted, completedSet, claimedSet]);
+  }, [items, allValidIdSet, onlyCompleted, completedSet, claimedSet]);
 
   const displayedItems = useMemo(() => {
     if (!isMasteryTab || query.trim()) return sortedItems;
@@ -307,7 +320,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
 
   const claimableByCategory = useMemo(() => {
     const counts: Record<string, number> = { ALL: 0, MASTERY: 0 };
-    for (const q of ACHIEVEMENTS_CATALOG) {
+    for (const q of visibleStandardCatalog) {
       if (completedSet.has(q.id) && !claimedSet.has(q.id)) {
         counts.ALL += 1;
         counts[q.category] = (counts[q.category] ?? 0) + 1;
@@ -319,11 +332,11 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
       }
     }
     return counts;
-  }, [completedSet, claimedSet]);
+  }, [visibleStandardCatalog, completedSet, claimedSet]);
 
   const activeClaimableCount = isMasteryTab ? claimableByCategory.MASTERY : claimableByCategory.ALL;
   const headerCompleted = isMasteryTab ? masteryCompletedCount : standardCompletedCount;
-  const headerTotal = isMasteryTab ? MASTERY_ACHIEVEMENTS_CATALOG.length : ACHIEVEMENTS_CATALOG.length;
+  const headerTotal = isMasteryTab ? MASTERY_ACHIEVEMENTS_CATALOG.length : visibleStandardCatalog.length;
   const progressPct = headerTotal > 0 ? Math.round((headerCompleted / headerTotal) * 100) : 0;
 
   return (

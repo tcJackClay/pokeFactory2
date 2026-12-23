@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
+  CHRISTMAS_THEME_ID,
   getUnlockedThemeIds,
+  isChristmasEventActive,
   resolveActiveThemeId,
   UI_THEMES_CATALOG,
 } from '@rogue/core';
@@ -14,7 +16,7 @@ interface ThemeSwatchGridProps {
   onGoTownStyle?: (styleId: TownStyleId) => void;
 }
 
-/** Unified display order: default -> 4 town styles (by price) -> 7 achievement themes (no group split). */
+/** Unified display order: default -> 4 town styles (by price) -> 7 achievement themes -> seasonal theme. */
 const UNIFIED_THEME_ORDER: readonly UiThemeId[] = [
   'wooden',
   'red_brick',
@@ -28,6 +30,7 @@ const UNIFIED_THEME_ORDER: readonly UiThemeId[] = [
   'kyogre_abyss',
   'rainbow_prism',
   'cynthia_gold',
+  'christmas_eve',
 ];
 
 const ORDERED_THEMES: readonly UiThemeDefinition[] = UNIFIED_THEME_ORDER.map((id) =>
@@ -100,6 +103,10 @@ function buildSwatchPatternStyle(
     case 'marnie':
       size = '22px 22px';
       svg = `<svg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'><path d='M0 18L18 0L36 18L18 36Z' stroke='${p}' stroke-opacity='${opA}' stroke-width='1.05' fill='none'/><path d='M0 0L36 36M36 0L0 36' stroke='${s}' stroke-opacity='0.12' stroke-width='0.85' stroke-dasharray='2.5 2.5'/><path d='M18 15L21 18L18 21L15 18Z' fill='${p}' fill-opacity='${opB}'/></svg>`;
+      break;
+    case 'snowflake':
+      size = '26px 26px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><g stroke='${p}' stroke-opacity='${opB}' stroke-width='1.05' stroke-linecap='round' fill='none'><path d='M20 9V31M10.5 14.5L29.5 25.5M29.5 14.5L10.5 25.5'/></g><circle cx='20' cy='20' r='2.1' fill='${s}' fill-opacity='${opB}'/></svg>`;
       break;
   }
 
@@ -175,6 +182,9 @@ export function ThemeSwatchGrid({
 
   const activeThemeId = resolveActiveThemeId(profile);
   const unlockedSet = new Set<UiThemeId>(profile ? getUnlockedThemeIds(profile) : ['wooden']);
+  const visibleThemes = ORDERED_THEMES.filter(
+    (t) => t.id !== CHRISTMAS_THEME_ID || isChristmasEventActive() || unlockedSet.has(t.id)
+  );
 
   const handlePick = async (theme: UiThemeDefinition) => {
     setHintMsg(null);
@@ -198,7 +208,7 @@ export function ThemeSwatchGrid({
   return (
     <div className="space-y-2" role="radiogroup" aria-label="主题皮肤">
       <div className="grid grid-cols-2 gap-1.5">
-        {ORDERED_THEMES.map((theme) => {
+        {visibleThemes.map((theme) => {
           const owned = unlockedSet.has(theme.id);
           const active = activeThemeId === theme.id;
           const surfaceBg = isDark ? theme.preview.surfaceDark : theme.preview.surfaceLight;

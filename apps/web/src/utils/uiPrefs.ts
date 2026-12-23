@@ -25,6 +25,14 @@ const FROSTED_GLASS = 'pref-frosted-glass';
 const AMBIENT_BACKDROP = 'pref-ambient-backdrop';
 const HAPTICS_ENABLED = 'pref-haptics-enabled';
 
+export const UI_PREFS_CHANGE_EVENT = 'rogue-ui-prefs-change';
+
+function emitUiPrefsChange(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(UI_PREFS_CHANGE_EVENT));
+  }
+}
+
 export function applyVisualPrefs(): void {
   if (typeof document === 'undefined') return;
   const glass = readBool(FROSTED_GLASS, true);
@@ -98,5 +106,6 @@ export const uiPrefs = {
       writeBool(AMBIENT_BACKDROP, false);
     }
     applyVisualPrefs();
+    emitUiPrefsChange();
   },
 };

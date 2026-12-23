@@ -17,6 +17,7 @@ import type {
 import { Trophy } from 'lucide-react';
 import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/MobileViewportShell';
 import { UpdateBanner } from './components/UpdateBanner';
+import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { NoticeBar } from './components/WfUi';
 import { hasUnreadChangelog, type SettingsPageTab } from './data/releaseMeta';
 import { AdventureMapPage } from './pages/AdventureMapPage';
@@ -485,6 +486,13 @@ export default function App() {
           />
         </div>
       </div>
+
+      {/* Seasonal gentle snowfall on Town & Embark Gate only (single instance) */}
+      {!settingsTab &&
+        !leaderboardOpen &&
+        (activeTab === 'town' || (activeTab === 'adventure' && !topBarMeta?.stageDepthLabel)) && (
+          <SnowfallOverlay />
+        )}
 
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}
       <AdventureKeepAlive

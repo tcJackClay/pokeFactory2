@@ -1144,6 +1144,37 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     progress: (profile) => makeProgress(profile?.completedQuests.includes('taste_the_rainbow') ? 1 : 0, 1),
   },
   {
+    def: {
+      ...defBase({
+        id: 'christmas_festival',
+        nameZh: '冬夜奇迹',
+        descriptionZh: '圣诞活动期间捕获任意 1 只圣诞独特宝可梦，或单局推进满 3 关。',
+        category: 'COLLECTION',
+        displayGroup: '节日限定',
+        rarity: 'epic',
+        money: 5000,
+        supplies: 8,
+        rewardTitleId: 'title_christmas_courier',
+        rewardFrameId: 'christmas_wreath',
+        rewardBadgeId: 'badge_christmas',
+      }),
+      flags: ['SEASONAL_EVENT'],
+    },
+    money: 5000,
+    supplies: 8,
+    events: [],
+    check: () => false,
+    progress: (profile) =>
+      makeProgress(
+        profile?.completedQuests.includes('christmas_festival') ||
+          profile?.christmasEvent?.milestoneClaimed ||
+          profile?.christmasEvent?.milestoneEligible
+          ? 1
+          : 0,
+        1
+      ),
+  },
+  {
     def: defBase({
       id: 'no_legend_clear',
       nameZh: '凡躯弑神',

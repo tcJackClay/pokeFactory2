@@ -934,7 +934,82 @@
   --skin-map-c: rgba(190, 24, 93, 0.12);
 }
 
-/* ── Global Dark-Mode Accent Ink/Strong High-Contrast Lift (all 12 skins) ── */
+/* ═══════════════════════════════════════════════════════════════════════
+   13. 冬夜暖灯 (christmas_eve) — Fir Evergreen × Berry Crimson × Snowflake
+   ═══════════════════════════════════════════════════════════════════════ */
+:root[data-skin="christmas_eve"] {
+  --skin-accent: #15803d;
+  --skin-accent-strong: #166534;
+  --skin-accent-ink: #14532d;
+  --skin-accent-light: #86efac;
+  --skin-accent-bright: #22c55e;
+  --skin-accent-2: #dc2626;
+  --skin-btn-from: #22c55e;
+  --skin-btn-to: #15803d;
+  --skin-btn-edge: #166534;
+  --skin-btn-lip: #14532d;
+  --skin-btn-shadow: rgba(20, 83, 45, 0.36);
+  --wf-bg-panel: #f7fcf8;
+  --wf-bg-card: #eef7f1;
+  --wf-border-panel: #c2decb;
+  --wf-border-card: #d2e8d9;
+  --wf-seg-bg: #e2f1e7;
+  --wf-seg-border: #bddbc7;
+  --wf-pill-bg: #fafdfb;
+  --wf-pill-border: #c5e0ce;
+  --wf-bar-from: #fafdfb;
+  --wf-bar-via: #f1f9f4;
+  --wf-bar-to: #e6f3eb;
+  --wf-dock-from: #f2faf5;
+  --wf-dock-to: #e4f2e9;
+  --wf-dock-border: #c2decb;
+  --skin-panel-lip: rgba(112, 166, 130, 0.34);
+  --skin-card-lip: rgba(128, 178, 145, 0.28);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(21, 128, 61, 0.62) 26%, rgba(220, 38, 38, 0.56) 50%, rgba(245, 158, 11, 0.54) 74%, transparent 96%);
+  --skin-halo-a: rgba(21, 128, 61, 0.055);
+  --skin-halo-b: rgba(220, 38, 38, 0.042);
+  --skin-pattern-size: 44px 44px;
+  --skin-drift-x: 44px;
+  --skin-drift-y: 88px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cg stroke='%2315803d' stroke-opacity='0.065' stroke-width='0.85' stroke-linecap='round' fill='none'%3E%3Cpath d='M22 12V32M13.34 17L30.66 27M30.66 17L13.34 27'/%3E%3Cpath d='M20 14L22 16L24 14M20 30L22 28L24 30'/%3E%3C/g%3E%3Ccircle cx='22' cy='22' r='1.6' fill='%23dc2626' fill-opacity='0.11'/%3E%3Ccircle cx='4' cy='4' r='1.1' fill='%2315803d' fill-opacity='0.08'/%3E%3C/svg%3E");
+  --skin-shell-from: #eef7f1;
+  --skin-shell-to: #e2efe7;
+  --skin-map-0: #e9f5ee;
+  --skin-map-1: #f4faf6;
+  --skin-map-2: #e1f0e7;
+  --skin-map-a: rgba(21, 128, 61, 0.12);
+  --skin-map-b: rgba(220, 38, 38, 0.08);
+  --skin-map-c: rgba(245, 158, 11, 0.1);
+}
+:root[data-theme="dark"][data-skin="christmas_eve"] {
+  --wf-bg-panel: #111d18;
+  --wf-bg-card: #172720;
+  --wf-border-panel: #284738;
+  --wf-border-card: #213c2f;
+  --wf-seg-bg: #0c1511;
+  --wf-seg-border: #264335;
+  --wf-pill-bg: #13211b;
+  --wf-pill-border: #2c4e3e;
+  --wf-bar-from: #15251e;
+  --wf-bar-via: #101d17;
+  --wf-bar-to: #0b1410;
+  --wf-dock-from: #14221c;
+  --wf-dock-to: #0b130f;
+  --wf-dock-border: #284738;
+  --skin-panel-lip: rgba(3, 12, 8, 0.68);
+  --skin-card-lip: rgba(3, 12, 8, 0.54);
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cg stroke='%2386efac' stroke-opacity='0.068' stroke-width='0.85' stroke-linecap='round' fill='none'%3E%3Cpath d='M22 12V32M13.34 17L30.66 27M30.66 17L13.34 27'/%3E%3Cpath d='M20 14L22 16L24 14M20 30L22 28L24 30'/%3E%3C/g%3E%3Ccircle cx='22' cy='22' r='1.6' fill='%23fca5a5' fill-opacity='0.14'/%3E%3Ccircle cx='4' cy='4' r='1.1' fill='%23fde68a' fill-opacity='0.12'/%3E%3C/svg%3E");
+  --skin-shell-from: #0f1a15;
+  --skin-shell-to: #09110d;
+  --skin-map-0: #11201a;
+  --skin-map-1: #0e1a15;
+  --skin-map-2: #0a130f;
+  --skin-map-a: rgba(34, 197, 94, 0.14);
+  --skin-map-b: rgba(248, 113, 113, 0.11);
+  --skin-map-c: rgba(251, 191, 36, 0.12);
+}
+
+/* ── Global Dark-Mode Accent Ink/Strong High-Contrast Lift (all 13 skins) ── */
 :root[data-theme="dark"],
 :root[data-theme="dark"][data-skin] {
   --skin-accent-strong: var(--skin-accent-bright);
@@ -1160,5 +1235,37 @@
   .anim-shiny-burst,
   .anim-omen-flip {
     animation: none;
+  }
+}
+
+/* Seasonal gentle snowfall overlay (Town & Departure Gate) */
+@keyframes wf-snow-fall {
+  0% {
+    transform: translate3d(0, -14px, 0);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 14px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(calc(var(--snow-drift, 14px) * -0.45), 104vh, 0);
+  }
+}
+.wf-snowflake {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  pointer-events: none;
+  will-change: transform;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #dbeafe 65%, rgba(191, 219, 254, 0) 100%);
+  box-shadow: 0 0 4px rgba(59, 130, 246, 0.28);
+  animation: wf-snow-fall var(--snow-dur, 11s) linear var(--snow-delay, 0s) infinite;
+}
+:root[data-theme="dark"] .wf-snowflake {
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #e0f2fe 62%, rgba(224, 242, 254, 0) 100%);
+  box-shadow: 0 0 6px rgba(224, 242, 254, 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-snowflake {
+    display: none;
   }
 }

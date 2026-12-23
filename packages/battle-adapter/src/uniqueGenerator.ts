@@ -146,6 +146,7 @@ const CURATED_EXOTIC_ABILITIES = [
   'Storm Drain',
   'Moxie',
   'Poison Puppeteer',
+  'Slush Rush',
 ];
 
 const CURATED_EXOTIC_MOVES = [
@@ -227,6 +228,10 @@ const CURATED_EXOTIC_MOVES = [
   'pounce',
   'suckerpunch',
   'milkdrink',
+  'auroraveil',
+  'iciclecrash',
+  'psyshieldbash',
+  'morningsun',
 ];
 
 /**
@@ -515,6 +520,73 @@ export function tickUniqueLabOffersAfterRun(opts: {
     rng: opts.rng,
     forceRefreshUnlocked: false,
   });
+}
+
+/**
+ * Rolls 1 random seasonal Unique offer from a curated seasonal catalog (e.g. 3 Christmas Exotics).
+ * - Never exposes shiny probability to UI; stamps `isShiny` silently when rolled shiny.
+ * - Prefers templates missing normal or shiny collection; avoids back-to-back identical template when refreshing.
+ */
+export function rollSeasonalUniqueOffer(opts: {
+  catalog: readonly UniqueLabSignalDefinition[];
+  previousTemplateId?: string | null;
+  hasShinyResearch?: boolean;
+  collectedTemplateIds?: string[];
+  collectedShinyTemplateIds?: string[];
+  rng?: () => number;
+}): DynamicUniqueOffer | null {
+  const catalog = opts.catalog;
+  if (!catalog || catalog.length === 0) return null;
+  const rng = opts.rng ?? Math.random;
+  const collNorm = new Set(opts.collectedTemplateIds ?? []);
+  const collShiny = new Set(opts.collectedShinyTemplateIds ?? []);
+
+  const withoutPrev =
+    opts.previousTemplateId && catalog.length > 1
+      ? catalog.filter((s) => s.id !== opts.previousTemplateId)
+      : [...catalog];
+  const basePool = withoutPrev.length > 0 ? withoutPrev : [...catalog];
+
+  const missingNormal = basePool.filter((s) => !collNorm.has(s.id));
+  const missingShiny = basePool.filter((s) => !collShiny.has(s.id));
+  const pool =
+    missingNormal.length > 0 && rng() < 0.72
+      ? missingNormal
+      : missingShiny.length > 0 && rng() < 0.85
+        ? missingShiny
+        : basePool;
+
+  const picked = pool[Math.floor(rng() * pool.length)] ?? basePool[0]!;
+  const dex = Dex.species.get(picked.speciesId);
+
+  const alreadyHasNormal = collNorm.has(picked.id);
+  const alreadyHasShiny = collShiny.has(picked.id);
+  const shinyChance =
+    alreadyHasNormal && !alreadyHasShiny
+      ? opts.hasShinyResearch
+        ? 0.14
+        : 0.1
+      : opts.hasShinyResearch
+        ? 0.1
+        : 0.06;
+  const isShiny = rng() < shinyChance;
+
+  return {
+    id: `${picked.id}_${makeOfferId(rng).slice(-6)}`,
+    speciesId: picked.speciesId,
+    dexNum: dex.exists ? dex.num : 225,
+    name: dex.exists ? dex.name : picked.speciesId,
+    rarity: 'EXOTIC',
+    exoticTemplateId: picked.id,
+    titleZh: picked.nameZh,
+    exoticAbility: picked.ability,
+    exoticMoveIds: [picked.signatureMoveId, ...(picked.extraMoveIds ?? [])].slice(0, 4),
+    nature: picked.nature,
+    ...(isShiny ? { isShiny: true } : {}),
+    runsRemaining: 1,
+    lockCost: 0,
+    locked: false,
+  };
 }
 
 /**

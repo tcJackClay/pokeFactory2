@@ -27,6 +27,7 @@ export * from './gameshowPrizes.js';
 export * from './safariThrowGuard.js';
 export * from './uiThemes.js';
 export * from './trainerLooks.js';
+export * from './seasonalEvents.js';
 
 export function getSelectableNodeIds(run: RunState): string[] {
   if (run.status !== 'ACTIVE') return [];
