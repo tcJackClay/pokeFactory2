@@ -18,7 +18,10 @@ import {
   CHRISTMAS_ACHIEVEMENT_ID,
   CHRISTMAS_BADGE_ID,
   CHRISTMAS_EVENT_END_MS,
+  CHRISTMAS_EVENT_ID,
   CHRISTMAS_EVENT_REFRESH_COST,
+  CHRISTMAS_EVENT_RUN_STAGES,
+  CHRISTMAS_EVENT_STARTER_LEVEL,
   CHRISTMAS_EVENT_START_MS,
   CHRISTMAS_FRAME_ID,
   CHRISTMAS_THEME_ID,
@@ -255,7 +258,7 @@ test('Christmas event engine endpoints work with zero Lab unlock, preserve isola
   pMid.christmasEvent = {
     ...pMid.christmasEvent!,
     milestoneEligible: true,
-    caughtTemplateIds: ['xmas_delibird'],
+    caughtTemplateIds: ['xmas_snorlax'],
   };
   store.saveProfile(pMid);
 
@@ -277,8 +280,96 @@ test('Christmas event engine endpoints work with zero Lab unlock, preserve isola
   const sanitized = sanitizeImportedProfile(afterProfile, { signed: true, safeProfileId: profileId });
   assert.equal(sanitized.christmasEvent?.themeClaimed, true);
   assert.equal(sanitized.christmasEvent?.milestoneClaimed, true);
-  assert.deepEqual(sanitized.christmasEvent?.caughtTemplateIds, ['xmas_delibird']);
+  assert.deepEqual(sanitized.christmasEvent?.caughtTemplateIds, ['xmas_snorlax']);
   assert.ok(sanitized.christmasEvent?.offer?.exoticTemplateId);
   assert.ok(sanitized.unlockedThemeIds?.includes(CHRISTMAS_THEME_ID));
   assert.ok(sanitized.unlockedFrameIds?.includes(CHRISTMAS_FRAME_ID));
+});
+
+test('Direction A: 3-stage Winter Expedition ignores all Embark Panel configs and guarantees seasonal offer', async () => {
+  const store = new LocalProfileStore();
+  const app = await createLocalGameEngine(store, { localMode: true });
+
+  const guestRes = await jsonReq(app, '/api/auth/guest', {
+    method: 'POST',
+    body: JSON.stringify({ nickname: '冬夜远征员' }),
+  });
+  assert.equal(guestRes.status, 200);
+  const profileId = (guestRes.body.profile as PlayerProfile).id;
+  const authToken = (guestRes.body.authToken ?? guestRes.body.token) as string | undefined;
+  const authHeaders = authToken ? { 'X-Profile-Token': authToken } : {};
+
+  // Adopt a starter & enable hardcore unlocks on profile so we prove the expedition ignores every panel setting
+  const p = store.get(profileId)!;
+  const now = new Date().toISOString();
+  p.hasClaimedInitialStarter = true;
+  p.safariSpeciesIds = ['mudkip', 'eevee'];
+  p.preferredStarterSpeciesId = 'mudkip';
+  p.preferredStarterUid = 'starter_mudkip';
+  p.safariMons = [
+    {
+      uid: 'starter_mudkip',
+      speciesId: 'mudkip',
+      dexNum: 258,
+      name: 'Mudkip',
+      nature: 'Adamant',
+      ability: 'Torrent',
+      shiny: false,
+      ivs: { hp: 31, atk: 31, def: 31, spa: 20, spd: 25, spe: 31 },
+      pokeball: 'poke-ball',
+      caughtAt: now,
+    },
+  ];
+  p.townDistricts = ['town_square', 'prof_lab', 'challenge_frontier'];
+  p.hubUpgrades = [
+    'town_square_hard',
+    'town_square_doubles',
+    'town_square_campaigns',
+    'town_lab_dex_rules',
+    'town_lab_unique_mon',
+    'frontier_mega',
+  ];
+  p.patchMode = true;
+  store.saveProfile(p);
+
+  const startRes = await jsonReq(app, '/api/runs/start', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      profileId,
+      starterSpeciesId: 'mudkip',
+      starterUid: 'starter_mudkip',
+      daycarePartnerSpeciesId: 'eevee',
+      difficulty: 'BRUTAL',
+      battleFormat: 'DOUBLES',
+      campaignId: 'one_hp',
+      patchMode: true,
+      enabledGimmicks: ['mega'],
+      enemyGimmicksEnabled: true,
+      configLab: { expAll: true, overLevel: true, evGain: false, releaseOnFaint: true, bagWipe: true, rainbowMode: true },
+      seed: 'HARDCORE-FIXED-SEED',
+      seasonalEventId: CHRISTMAS_EVENT_ID,
+    }),
+  });
+  assert.equal(startRes.status, 200);
+  const run = startRes.body.run;
+  assert.equal(run.seasonalEventId, CHRISTMAS_EVENT_ID);
+  assert.equal(run.maxStages, CHRISTMAS_EVENT_RUN_STAGES);
+  assert.equal(run.difficulty, 'EASY');
+  assert.equal(run.battleFormat, 'SINGLES');
+  assert.equal(run.campaignId, 'standard');
+  assert.equal(run.patchMode, false);
+  assert.equal(run.configLab.releaseOnFaint, false);
+  assert.equal(run.configLab.bagWipe, false);
+  assert.equal(run.configLab.rainbowMode, false);
+  assert.equal(run.enabledGimmicks.length, 0);
+  assert.equal(run.enemyGimmicksEnabled, false);
+  assert.equal(run.usedCustomSeed, undefined);
+  assert.ok(String(run.seed).startsWith('XMAS-'));
+  assert.equal(run.party.length, 1);
+  assert.equal(run.party[0].level, CHRISTMAS_EVENT_STARTER_LEVEL);
+  assert.ok(run.bag.balls['poke-ball'] >= 8);
+  assert.ok(run.bag.balls['great-ball'] >= 4);
+  assert.equal(run.trackedUniqueOffers.length, 0);
+  assert.ok(run.seasonalUniqueOffer && isChristmasUniqueId(run.seasonalUniqueOffer.id));
 });

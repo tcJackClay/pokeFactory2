@@ -258,6 +258,7 @@ export function HoneyTreeView({
                 speciesId={currentMon.speciesId}
                 dexNum={currentMon.dexNum}
                 shiny={currentMon.shiny}
+                costumeId={currentMon.uniqueMeta?.exoticTemplateId}
                 variant="sky-gen9"
                 className="animate-sprite-idle h-[clamp(84px,14dvh,112px)] w-[clamp(84px,14dvh,112px)] object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.6)]"
               />

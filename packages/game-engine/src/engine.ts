@@ -110,11 +110,14 @@ import {
   CHRISTMAS_EVENT_ID,
   CHRISTMAS_EVENT_MILESTONE_STAGES,
   CHRISTMAS_EVENT_REFRESH_COST,
+  CHRISTMAS_EVENT_RUN_STAGES,
+  CHRISTMAS_EVENT_STARTER_LEVEL,
   CHRISTMAS_EVENT_START_MS,
   CHRISTMAS_FRAME_ID,
   CHRISTMAS_THEME_ID,
   CHRISTMAS_TITLE_ID,
   CHRISTMAS_UNIQUE_CATALOG,
+  CHRISTMAS_UNIQUE_TEMPLATE_ID_SET,
   getChristmasUniqueTemplate,
   isChristmasEventActive,
   isChristmasUniqueId,
@@ -3375,8 +3378,11 @@ function syncChristmasEventState(
   );
 
   let offer = prev.offer ?? null;
-  let tracking = Boolean(prev.tracking && offer && active);
-  if (active && (!offer || opts?.forceReroll)) {
+  const offerStale = Boolean(
+    offer && !CHRISTMAS_UNIQUE_TEMPLATE_ID_SET.has(offer.exoticTemplateId ?? '')
+  );
+  let tracking = Boolean(prev.tracking && offer && !offerStale && active);
+  if (active && (!offer || offerStale || opts?.forceReroll)) {
     offer = rollSeasonalUniqueOffer({
       catalog: CHRISTMAS_UNIQUE_CATALOG,
       previousTemplateId: opts?.forceReroll ? (prev.offer?.exoticTemplateId ?? null) : null,
@@ -5112,9 +5118,11 @@ function settleRunOutcome(
     // Refresh Top-Down Safari Overworld roamers with newly caught pool entries on run settlement
     refreshSafariOverworldRoamers(profile, profile.safariOverworld?.area ?? 'grass', false);
 
-    // Tick Dynamic Unique Lab rotation countdowns after legitimate runs (>= 1 badge or Victory)
+    const isSeasonalRun = Boolean(run.seasonalEventId);
+
+    // Tick Dynamic Unique Lab rotation countdowns after legitimate main runs (>= 1 badge or Victory)
     const uniqueSlots = getUniqueLabSlotCount(profile.hubUpgrades);
-    if (uniqueSlots > 0 && (isVictory || run.badges >= 1)) {
+    if (!isSeasonalRun && uniqueSlots > 0 && (isVictory || run.badges >= 1)) {
       const { collectedExoticIds, collectedShinyExoticIds } = getEffectiveExoticCollection(profile);
       profile.uniqueLabOffers = tickUniqueLabOffersAfterRun({
         existingOffers: profile.uniqueLabOffers,
@@ -5127,13 +5135,13 @@ function settleRunOutcome(
       });
     }
 
-    // Seasonal Christmas Event: unlock milestone on >= 3 stages/badges & rotate untracked offer after >= 1 badge
+    // Seasonal Christmas Event: unlock milestone on >= 3 stages/badges (or Winter Expedition clear) & rotate offer
     if (isChristmasEventActive()) {
       const xmas = syncChristmasEventState(profile);
       if (isVictory || run.badges >= CHRISTMAS_EVENT_MILESTONE_STAGES || run.stage >= CHRISTMAS_EVENT_MILESTONE_STAGES) {
         xmas.milestoneEligible = true;
       }
-      if ((isVictory || run.badges >= 1) && !xmas.tracking) {
+      if ((isVictory || run.badges >= 1) && !xmas.tracking && !run.seasonalUniqueResolved) {
         xmas.offer = rollSeasonalUniqueOffer({
           catalog: CHRISTMAS_UNIQUE_CATALOG,
           previousTemplateId: xmas.offer?.exoticTemplateId ?? null,
@@ -5154,7 +5162,7 @@ function settleRunOutcome(
       profile.ballGuyAvailable = true;
     }
 
-    if (isVictory) {
+    if (isVictory && !isSeasonalRun) {
       profile.hallOfFameCount += 1;
       profile.maxBadgesReached = Math.max(profile.maxBadgesReached ?? 0, run.badges, 14);
       const normDiff = normalizeVictoryLapDifficulty(run.difficulty);
@@ -5200,7 +5208,7 @@ function settleRunOutcome(
       profile.bestPartySpeciesIds = run.party.map((m) => m.speciesId).slice(0, 6);
     }
 
-    const isRanked = isRankedDifficulty(run.difficulty);
+    const isRanked = !isSeasonalRun && isRankedDifficulty(run.difficulty);
 
     if (isRanked && isVictory && (run.victoryLapCount ?? 0) === 0 && !run.hallOfFameChampionId && run.party.length > 0) {
       const hofChamp = store.recordHallOfFameChampion(
@@ -5259,10 +5267,19 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     enemyGimmicksEnabled,
     patchMode,
     seed,
+    seasonalEventId,
   } = req.body;
   const profile = store.get(profileId);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
-  const resolvedPatchMode = patchMode !== undefined ? Boolean(patchMode) : Boolean(profile.patchMode);
+  const isChristmasRun = seasonalEventId === CHRISTMAS_EVENT_ID;
+  if (isChristmasRun && !isChristmasEventActive()) {
+    return reply.code(400).send({ error: '圣诞活动已结束' });
+  }
+  const resolvedPatchMode = isChristmasRun
+    ? false
+    : patchMode !== undefined
+      ? Boolean(patchMode)
+      : Boolean(profile.patchMode);
 
   const ownedSpeciesSet = getPcOwnedSpeciesSet(profile);
   if (!isTemporaryRandomStarter && ownedSpeciesSet.size === 0) {
@@ -5276,23 +5293,36 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
   const labDexRulesUnlocked = isLabDexRulesUnlocked(profile.hubUpgrades);
 
   const requestedDifficulty = normalizeVictoryLapDifficulty(difficulty);
-  const sanitizedDifficulty: DifficultyPreset =
-    requestedDifficulty === 'BRUTAL' && !hardDiffUnlocked ? 'AVERAGE' : requestedDifficulty;
-  const sanitizedBattleFormat =
-    battleFormat === 'DOUBLES' && !doublesUnlocked ? 'SINGLES' : battleFormat || 'SINGLES';
-  const campaign = getCampaignById(campaignsUnlocked ? campaignId : 'standard');
+  const sanitizedDifficulty: DifficultyPreset = isChristmasRun
+    ? 'EASY'
+    : requestedDifficulty === 'BRUTAL' && !hardDiffUnlocked
+      ? 'AVERAGE'
+      : requestedDifficulty;
+  const sanitizedBattleFormat = isChristmasRun
+    ? 'SINGLES'
+    : battleFormat === 'DOUBLES' && !doublesUnlocked
+      ? 'SINGLES'
+      : battleFormat || 'SINGLES';
+  const campaign = isChristmasRun
+    ? getCampaignById('standard')
+    : getCampaignById(campaignsUnlocked ? campaignId : 'standard');
   // Decision #3: Pre-HoF always uses Option A default (modern 365-species pool); first HoF clear unlocks Gen 1~9!
   const generationsUnlocked = isGenerationsUnlocked(profile);
-  const selectedGen = generationsUnlocked
-    ? resolveGenerationByVariantKey(pokedexVariant)
-    : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
+  const selectedGen =
+    !isChristmasRun && generationsUnlocked
+      ? resolveGenerationByVariantKey(pokedexVariant)
+      : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
   const variant = getPokedexVariantByKey(selectedGen.pokedexVariantKey);
-  const customSeedText = hardDiffUnlocked ? seed?.trim() ?? '' : '';
+  const customSeedText = !isChristmasRun && hardDiffUnlocked ? seed?.trim() ?? '' : '';
   const usedCustomSeed = Boolean(customSeedText);
-  const runSeed = customSeedText || `ROGUE-${randomBytesHex(3).toUpperCase()}`;
+  const runSeed = isChristmasRun
+    ? `XMAS-${randomBytesHex(3).toUpperCase()}`
+    : customSeedText || `ROGUE-${randomBytesHex(3).toUpperCase()}`;
   const evilTeam = pickEvilTeamForSeed(runSeed, selectedGen.regionKey);
   const townStartLevelBonus = hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0;
-  const startLevel = (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
+  const startLevel = isChristmasRun
+    ? CHRISTMAS_EVENT_STARTER_LEVEL
+    : (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
 
   // Authentic GBA Challenge Frontier unlock gate + Plan A individual gimmick pedestals:
   // Each built pedestal unlocks that gimmick for the player only; enemies only use gimmicks when enemyGimmicksEnabled is toggled on.
@@ -5302,22 +5332,23 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     'challenge_frontier'
   );
   const unlockedGimmicksSet = new Set<BattleGimmickId>(getUnlockedGimmicks(profile.hubUpgrades));
-  const sanitizedGimmicks: BattleGimmickId[] = frontierUnlocked
-    ? Array.from(
-        new Set(
-          (Array.isArray(enabledGimmicks) ? enabledGimmicks : []).filter((g): g is BattleGimmickId =>
-            unlockedGimmicksSet.has(g as BattleGimmickId)
+  const sanitizedGimmicks: BattleGimmickId[] =
+    !isChristmasRun && frontierUnlocked
+      ? Array.from(
+          new Set(
+            (Array.isArray(enabledGimmicks) ? enabledGimmicks : []).filter((g): g is BattleGimmickId =>
+              unlockedGimmicksSet.has(g as BattleGimmickId)
+            )
           )
         )
-      )
-    : [];
-  const sanitizedEnemyGimmicks = sanitizedGimmicks.length > 0 && Boolean(enemyGimmicksEnabled);
+      : [];
+  const sanitizedEnemyGimmicks = !isChristmasRun && sanitizedGimmicks.length > 0 && Boolean(enemyGimmicksEnabled);
   const resolvedHealingFlask = isHealingFlaskUnlocked(profile.hubUpgrades);
   // Decision #3: No out-of-run Hub Charms/Curses; runs always start clean (only campaign forcedCurses apply, preserving intentional stacks like 2x curse_party_limit)
-  const mergedCurses = [...campaign.forcedCurses];
+  const mergedCurses = isChristmasRun ? [] : [...campaign.forcedCurses];
   const clampedCharms: string[] = [];
   const maxParty = getMaxPartySize(mergedCurses);
-  const bagWipe = labDexRulesUnlocked ? Boolean(configLab?.bagWipe) : false;
+  const bagWipe = !isChristmasRun && labDexRulesUnlocked ? Boolean(configLab?.bagWipe) : false;
 
   let resolvedStarterId: string;
   let verifiedRandomStarterShiny = false;
@@ -5643,15 +5674,31 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     bag.balls['poke-ball'] = campaign.maxPokeballsOverride;
   }
 
+  if (isChristmasRun) {
+    bag.balls['poke-ball'] = Math.max(8, bag.balls['poke-ball'] ?? 0);
+    bag.balls['great-ball'] = Math.max(4, bag.balls['great-ball'] ?? 0);
+    bag.heals['super-potion'] = Math.max(3, bag.heals['super-potion'] ?? 0);
+  }
+
   // Reusable Hub Bank Coin Cases convert into starting run cash every run (without consuming Hub Coin Cases!)
-  const bankBonus = bagWipe
-    ? 0
-    : getHubStartMoneyBonus(profile.townDistricts, profile.hubUpgrades, profile.hubBag?.coinCases);
+  const bankBonus =
+    bagWipe || isChristmasRun
+      ? 0
+      : getHubStartMoneyBonus(profile.townDistricts, profile.hubUpgrades, profile.hubBag?.coinCases);
   const runTrPool = rollRunTrPool(runSeed);
   const maxFlask = getMaxFlaskCharges(profile.hubUpgrades);
   const initialHoneyBait: string | undefined = undefined;
   const schedule = createRunSchedule(runSeed);
-  const rainbowMode = Boolean(configLab?.rainbowMode);
+  const rainbowMode = isChristmasRun ? false : Boolean(configLab?.rainbowMode);
+  const christmasRunOffer = isChristmasRun
+    ? (() => {
+        const synced = syncChristmasEventState(profile);
+        store.saveProfile(profile);
+        return synced.offer ? { ...synced.offer } : null;
+      })()
+    : isChristmasEventActive() && profile.christmasEvent?.tracking && profile.christmasEvent.offer
+      ? { ...profile.christmasEvent.offer }
+      : null;
   const trainerPlan = createRunTrainerPlan({
     seed: runSeed,
     pokedexVariant: variant.key,
@@ -5705,11 +5752,16 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       ? unchosenRandomStarterIds.filter(Boolean).slice(0, 2)
       : undefined,
     configLab: {
-      expAll: configLab?.expAll ?? true,
+      expAll: isChristmasRun ? true : (configLab?.expAll ?? true),
       // Authentic GBA (rogue_settings.c:155): BRUTAL preset strictly disables Over Level
-      overLevel: labDexRulesUnlocked && sanitizedDifficulty !== 'BRUTAL' ? Boolean(configLab?.overLevel) : false,
-      evGain: labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
-      releaseOnFaint: Boolean((configLab?.releaseOnFaint ?? true) || mergedCurses.includes('curse_release_fainted')),
+      overLevel:
+        !isChristmasRun && labDexRulesUnlocked && sanitizedDifficulty !== 'BRUTAL'
+          ? Boolean(configLab?.overLevel)
+          : false,
+      evGain: isChristmasRun ? true : labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
+      releaseOnFaint: isChristmasRun
+        ? false
+        : Boolean((configLab?.releaseOnFaint ?? true) || mergedCurses.includes('curse_release_fainted')),
       bagWipe,
       rainbowMode,
     },
@@ -5737,17 +5789,18 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     bankInterestEarned: 0,
     activeUniqueSignalIds: [],
     seenUniqueSignalIds: [],
-    trackedUniqueOffers: hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
-      ? (profile.uniqueLabOffers ?? [])
-          .filter((o) => o.locked)
-          .slice(0, getUniqueLabMaxLocked(profile.hubUpgrades))
-          .map((o) => ({ ...o }))
-      : [],
+    trackedUniqueOffers:
+      !isChristmasRun && hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
+        ? (profile.uniqueLabOffers ?? [])
+            .filter((o) => o.locked)
+            .slice(0, getUniqueLabMaxLocked(profile.hubUpgrades))
+            .map((o) => ({ ...o }))
+        : [],
     resolvedUniqueOfferIds: [],
-    seasonalUniqueOffer:
-      isChristmasEventActive() && profile.christmasEvent?.tracking && profile.christmasEvent.offer
-        ? { ...profile.christmasEvent.offer }
-        : null,
+    ...(isChristmasRun
+      ? { seasonalEventId: CHRISTMAS_EVENT_ID, maxStages: CHRISTMAS_EVENT_RUN_STAGES }
+      : {}),
+    seasonalUniqueOffer: christmasRunOffer,
     seasonalUniqueResolved: false,
     shinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
     routeProgressByNode: {},
@@ -5755,10 +5808,10 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     assignedUniqueSignalByNode: {},
     honeyBaitAttractedNodes: [],
     shopBoughtRareByNode: {},
-    money: 600 + (card.startBonusMoney ?? 0) + bankBonus,
+    money: isChristmasRun ? 1000 : 600 + (card.startBonusMoney ?? 0) + bankBonus,
     party,
     bag,
-    nodes: generateStagePath(runSeed, 0, 5, campaign.id, schedule),
+    nodes: generateStagePath(runSeed, 0, isChristmasRun ? 4 : 5, campaign.id, schedule),
     currentNodeId: null,
     completedNodeIds: [],
     daycarePhoneUsedNodes: [],
@@ -6441,7 +6494,11 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run, node.id) : [],
           uniqueRollChance: isRareSlot && lockedUniqueId ? 1 : 0.35,
           seasonalUniqueOffer: isRareSlot ? getRunAvailableSeasonalUniqueOffer(run) : null,
-          seasonalUniqueRollChance: isRareSlot && run.assignedSeasonalUniqueNodeId === node.id ? 1 : 0.4,
+          seasonalUniqueRollChance:
+            isRareSlot &&
+            (run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === node.id)
+              ? 1
+              : 0.4,
           patchMode: Boolean(run.patchMode),
         });
         const mon = wEnc.enemyTeam[0];
@@ -7002,7 +7059,8 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
           uniqueRollChance: honeyLockedUniqueId ? 1 : 0.35,
           seasonalUniqueOffer: getRunAvailableSeasonalUniqueOffer(run),
-          seasonalUniqueRollChance: run.assignedSeasonalUniqueNodeId === node.id ? 1 : 0.4,
+          seasonalUniqueRollChance:
+            run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === node.id ? 1 : 0.4,
           patchMode: Boolean(run.patchMode),
         });
         if (honeyEnc.triggeredUniqueSignalId) {
@@ -7089,7 +7147,8 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run, node.id),
       uniqueRollChance: wildLockedUniqueId ? 1 : 0.45,
       seasonalUniqueOffer: isLegendRoom ? null : getRunAvailableSeasonalUniqueOffer(run),
-      seasonalUniqueRollChance: run.assignedSeasonalUniqueNodeId === node.id ? 1 : 0.5,
+      seasonalUniqueRollChance:
+        run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === node.id ? 1 : 0.5,
       patchMode: Boolean(run.patchMode),
     });
     if (wildEnc.triggeredUniqueSignalId) {
@@ -7388,7 +7447,8 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; targetTyp
       uniqueSignals: getRunAvailableUniqueSignals(run, nodeId),
       uniqueRollChance: 0.4,
       seasonalUniqueOffer: getRunAvailableSeasonalUniqueOffer(run),
-      seasonalUniqueRollChance: run.assignedSeasonalUniqueNodeId === nodeId ? 1 : 0.45,
+      seasonalUniqueRollChance:
+        run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === nodeId ? 1 : 0.45,
       patchMode: Boolean(run.patchMode),
     });
     if (wEnc.triggeredUniqueSignalId) {
@@ -9119,7 +9179,8 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     const maxParty = getMaxPartySize(run.activeCurses);
     const isBattleSim = node.roomType === 'BATTLE_SIM';
     const isGameshow = node.roomType === 'GAMESHOW';
-    const isFinalChampionWin = node.roomType === 'BOSS' && run.stage + 1 >= MAX_BOSS_STAGES && effectiveOutcome === 'WIN';
+    const runMaxStages = run.maxStages ?? MAX_BOSS_STAGES;
+    const isFinalChampionWin = node.roomType === 'BOSS' && run.stage + 1 >= runMaxStages && effectiveOutcome === 'WIN';
     // A contest reservation still contains every original teammate, before a
     // chosen replacement is applied. Never count its stale claim body instead.
     const reportedParty = reserved?.party ?? (Array.isArray(party) ? party : run.party);
@@ -9817,11 +9878,13 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       ];
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'EARN_BADGE', run, questCtx));
 
-      if (run.stage + 1 >= MAX_BOSS_STAGES) {
+      if (run.stage + 1 >= runMaxStages) {
         settleRunOutcome(run, profile, true);
-        pushUnlocks(evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
-        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
-        pushUnlocks(evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
+        if (!run.seasonalEventId) {
+          pushUnlocks(evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
+          pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
+          pushUnlocks(evaluateQuestUnlocks(ALL_ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
+        }
       } else {
         const prevStage = run.stage;
         const prevCap = run.levelCap;
@@ -9852,7 +9915,8 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.levelOffset = computeNextStageLevelOffset(prevCap, run.levelCap);
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
         const pathCampaign = (run.victoryLapCount ?? 0) > 0 ? 'gauntlet' : run.campaignId;
-        const pathLen = (run.victoryLapCount ?? 0) > 0 ? 2 : 5;
+        const pathLen =
+          (run.victoryLapCount ?? 0) > 0 ? 2 : run.seasonalEventId === CHRISTMAS_EVENT_ID ? 4 : 5;
         run.nodes = generateStagePath(run.seed, run.stage, pathLen, pathCampaign, run.schedule);
         run.activeNodeId = null;
         run.currentNodeId = null;
@@ -9868,6 +9932,7 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.shopBoughtRareByNode = {};
         run.assignedLegendaryByNode = {};
         run.assignedUniqueSignalByNode = {};
+        run.assignedSeasonalUniqueNodeId = undefined;
         run.honeyBaitAttractedNodes = [];
         run.daycarePhoneUsedNodes = [];
         run.randomanUsedNodes = [];

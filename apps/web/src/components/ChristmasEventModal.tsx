@@ -4,6 +4,7 @@ import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   CHRISTMAS_EVENT_MILESTONE_STAGES,
   CHRISTMAS_EVENT_REFRESH_COST,
+  CHRISTMAS_EVENT_RUN_STAGES,
   CHRISTMAS_FRAME_ID,
   CHRISTMAS_THEME_ID,
   CHRISTMAS_UNIQUE_CATALOG,
@@ -13,7 +14,7 @@ import {
 import type { PlayerProfile } from '@rogue/shared';
 
 type ChristmasEventState = NonNullable<PlayerProfile['christmasEvent']>;
-import { Check, Gift, RefreshCw, Snowflake, Sparkles, Target } from 'lucide-react';
+import { Check, Gift, Play, RefreshCw, Snowflake, Sparkles } from 'lucide-react';
 import { apiFetch } from '../utils/basePath';
 import { battleAudio } from '../utils/battleAudio';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
@@ -24,12 +25,16 @@ import { NoticeBar, WfModal } from './WfUi';
 
 interface ChristmasEventModalProps {
   profile: PlayerProfile;
+  launching?: boolean;
+  onStartExpedition?: () => Promise<void> | void;
   onProfileUpdated: (profile: PlayerProfile) => void;
   onClose: () => void;
 }
 
 export function ChristmasEventModal({
   profile,
+  launching = false,
+  onStartExpedition,
   onProfileUpdated,
   onClose,
 }: ChristmasEventModalProps) {
@@ -61,7 +66,6 @@ export function ChristmasEventModal({
 
   const effectiveState = eventState ?? profile.christmasEvent ?? null;
   const offer = effectiveState?.offer ?? null;
-  const tracking = Boolean(effectiveState?.tracking);
   const caughtNormalSet = new Set(effectiveState?.caughtTemplateIds ?? []);
   const caughtShinySet = new Set(effectiveState?.caughtShinyTemplateIds ?? []);
   const themeClaimed =
@@ -72,40 +76,6 @@ export function ChristmasEventModal({
   const milestoneClaimed = Boolean(effectiveState?.milestoneClaimed);
   const canAffordRefresh = profile.money >= CHRISTMAS_EVENT_REFRESH_COST;
   const trainerSprite = resolveEquippedTrainerSprite(profile);
-
-  const handleToggleTrack = async () => {
-    if (busyKey || !offer) return;
-    setBusyKey('track');
-    setNotice(null);
-    try {
-      const res = await apiFetch(`/api/profile/${profile.id}/events/christmas/track`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tracking: !tracking }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        tracking?: boolean;
-        state?: ChristmasEventState;
-        profile?: PlayerProfile;
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        setNotice({ tone: 'error', text: data.error ?? '操作失败' });
-        return;
-      }
-      if (data.state) setEventState(data.state);
-      if (data.profile) onProfileUpdated(data.profile);
-      setNotice({
-        tone: 'success',
-        text: data.tracking ? '已开启活动追踪，下局野外必遇' : '已取消活动追踪',
-      });
-    } catch {
-      setNotice({ tone: 'error', text: '网络异常，请稍后重试' });
-    } finally {
-      setBusyKey(null);
-    }
-  };
 
   const handleRefreshOffer = async () => {
     if (busyKey || !canAffordRefresh) return;
@@ -250,11 +220,9 @@ export function ChristmasEventModal({
           ) : offer ? (
             <div
               className={`flex flex-col gap-2 pl-2.5 ${
-                tracking
-                  ? 'border-l-2 border-l-[#15803d] dark:border-l-emerald-400'
-                  : offer.isShiny
-                    ? 'border-l-2 border-l-amber-400'
-                    : 'border-l-2 border-l-[#dc2626]/65'
+                offer.isShiny
+                  ? 'border-l-2 border-l-amber-400'
+                  : 'border-l-2 border-l-[#15803d] dark:border-l-emerald-400'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -263,8 +231,9 @@ export function ChristmasEventModal({
                     speciesId={offer.speciesId}
                     dexNum={offer.dexNum}
                     shiny={Boolean(offer.isShiny)}
+                    costumeId={offer.exoticTemplateId}
                     variant="gen5"
-                    className="h-12 w-12 shrink-0"
+                    className="h-14 w-14 shrink-0"
                   />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1">
@@ -300,26 +269,20 @@ export function ChristmasEventModal({
               </div>
 
               <div className="flex items-center gap-2 pt-0.5">
+                {onStartExpedition && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busyKey) || launching}
+                    onClick={() => void onStartExpedition()}
+                    className="wf-btn wf-btn-gold h-8 flex-1 gap-1 !rounded-lg text-xs"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span>{launching ? '出发中…' : `冬夜出发（${CHRISTMAS_EVENT_RUN_STAGES} 关）`}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => void handleToggleTrack()}
-                  className={`wf-btn h-8 flex-1 gap-1 !rounded-lg text-xs ${
-                    tracking ? 'wf-btn-emerald' : 'wf-btn-gold'
-                  }`}
-                >
-                  <Target className="h-3.5 w-3.5" />
-                  <span>
-                    {busyKey === 'track'
-                      ? '处理中…'
-                      : tracking
-                        ? '已开启活动追踪'
-                        : '活动追踪'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={Boolean(busyKey) || !canAffordRefresh}
+                  disabled={Boolean(busyKey) || launching || !canAffordRefresh}
                   onClick={() => void handleRefreshOffer()}
                   className={`wf-btn h-8 shrink-0 gap-1 !rounded-lg px-2.5 text-[11px] ${
                     canAffordRefresh ? 'wf-btn-slate' : 'wf-btn-slate opacity-55'
@@ -353,8 +316,9 @@ export function ChristmasEventModal({
                     speciesId={tpl.speciesId}
                     dexNum={dex?.num}
                     shiny={caughtShiny}
+                    costumeId={tpl.id}
                     variant="gen5"
-                    className={`h-7 w-7 shrink-0 ${caughtNormal || caughtShiny ? '' : 'opacity-65'}`}
+                    className={`h-8 w-8 shrink-0 ${caughtNormal || caughtShiny ? '' : 'opacity-75'}`}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[10px] font-black text-[var(--wf-ink)]">
@@ -382,7 +346,7 @@ export function ChristmasEventModal({
           </div>
 
           <p className="text-[10.5px] font-bold leading-snug text-[var(--wf-ink-muted)]">
-            开启活动追踪后下局必遇，与博士实验室及固定种子互不冲突；捕获后立即切换下一只。
+            独立 3 关雪原轻冒险（休闲不放生 · 不沿用准备配置），本局必遇当前活动独特，捕获后切换下一只。
           </p>
         </section>
 

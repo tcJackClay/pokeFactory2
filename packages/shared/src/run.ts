@@ -273,6 +273,8 @@ export interface RunState {
   trackedUniqueOffers?: import('./types.js').DynamicUniqueOffer[]; // Snapshot of locked Dynamic Unique Lab offers tracked into this run
   resolvedUniqueOfferIds?: string[]; // Only marked once actually caught or defeated (never wasted on unvisited routes!)
   /** Snapshot of the seasonal Christmas Event tracked Unique offer (isolated from Lab offers & main seed RNG). */
+  seasonalEventId?: string;
+  maxStages?: number;
   seasonalUniqueOffer?: import('./types.js').DynamicUniqueOffer | null;
   seasonalUniqueResolved?: boolean;
   assignedSeasonalUniqueNodeId?: string;
@@ -481,6 +483,7 @@ export interface StartRunRequest {
   healingFlaskMode?: boolean;
   patchMode?: boolean;
   seed?: string;
+  seasonalEventId?: string;
 }
 
 export interface CompleteNodeRequest {

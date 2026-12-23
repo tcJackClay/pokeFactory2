@@ -136,6 +136,7 @@ export interface AdventureDepartureGateProps {
   handleSelectOwnedSlot: (role: 'starter' | 'partner', speciesId: string, uid?: string) => Promise<void>;
   handleSwapDoublesLeads: (lead: { id: string; uid?: string }, partner: { id: string; uid?: string }) => Promise<void>;
   executeStartRun: (randomOpt?: { choice: StarterBlindBoxOption; unchosenIds: string[] }) => Promise<void>;
+  executeStartChristmasRun: () => Promise<void>;
   handleClickEmbark: () => void;
 }
 
@@ -165,6 +166,7 @@ export function AdventureDepartureGate({
   handleSelectOwnedSlot,
   handleSwapDoublesLeads,
   executeStartRun,
+  executeStartChristmasRun,
   handleClickEmbark,
 }: AdventureDepartureGateProps) {
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
@@ -387,8 +389,6 @@ export function AdventureDepartureGate({
   const hasExoticLocked = lockedUniqueOffers.some((o) => o.rarity === 'EXOTIC');
   const christmasActive = isChristmasEventActive();
   const xmasState = profile?.christmasEvent;
-  const christmasTrackingOffer =
-    christmasActive && xmasState?.tracking ? xmasState.offer : null;
   const xmasThemeClaimed =
     Boolean(xmasState?.themeClaimed) ||
     Boolean(profile?.unlockedThemeIds?.includes(CHRISTMAS_THEME_ID));
@@ -463,25 +463,16 @@ export function AdventureDepartureGate({
                   冬夜圣诞活动
                 </span>
               </div>
-              {christmasTrackingOffer ? (
-                <span className="wf-keep-white inline-flex max-w-[190px] items-center gap-1 rounded-full bg-[#15803d]/85 px-2.5 py-0.5 text-[10px] font-black text-white shadow-sm ring-1 ring-white/25 backdrop-blur-[2px]">
-                  {christmasTrackingOffer.isShiny && <ShinyIcon className="h-2.5 w-2.5 shrink-0" />}
-                  <span className="truncate">
-                    活动追踪 · {getSpeciesZh(christmasTrackingOffer.speciesId, christmasTrackingOffer.name)}
-                  </span>
-                </span>
-              ) : (
-                <span className="font-pixel-num wf-keep-white inline-flex items-center rounded-full bg-[#b91c1c]/85 px-2 py-0.5 text-[9.5px] font-black text-white shadow-sm ring-1 ring-white/25">
-                  12/23–1/05
-                </span>
-              )}
+              <span className="font-pixel-num wf-keep-white inline-flex items-center rounded-full bg-[#b91c1c]/85 px-2 py-0.5 text-[9.5px] font-black text-white shadow-sm ring-1 ring-white/25">
+                12/23–1/05
+              </span>
             </div>
 
             <span className="wf-keep-white relative z-10 self-start inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-950/60 px-2 py-0.5 text-[10.5px] font-black text-white ring-1 ring-white/20 backdrop-blur-[2px]">
               {xmasHasRedDot && (
                 <span className="h-2 w-2 rounded-full bg-[#ef4444] ring-1 ring-white" />
               )}
-              <span>进入</span>
+              <span>活动</span>
               <ChevronRight className="h-3 w-3" />
             </span>
           </button>
@@ -623,6 +614,7 @@ export function AdventureDepartureGate({
                               speciesId={meta.id}
                               dexNum={meta.dexNum || undefined}
                               shiny={meta.shiny}
+                              costumeId={meta.uniqueMeta?.exoticTemplateId}
                               variant="sky-gen9"
                               className="wf-town-unit relative z-10 mb-1 max-h-16 max-w-16 object-contain drop-shadow-[0_4px_6px_rgba(36,52,71,0.28)]"
                             />
@@ -787,6 +779,7 @@ export function AdventureDepartureGate({
                       speciesId={selectedStarterMeta.id}
                       dexNum={selectedStarterMeta.dexNum || undefined}
                       shiny={selectedStarterMeta.shiny}
+                      costumeId={selectedStarterMeta.uniqueMeta?.exoticTemplateId}
                       variant="sky-gen9"
                       className="wf-town-unit relative z-10 mb-1.5 max-h-22 max-w-22 object-contain drop-shadow-[0_6px_8px_rgba(36,52,71,0.3)]"
                     />
@@ -1957,6 +1950,7 @@ export function AdventureDepartureGate({
                         speciesId={sp.id}
                         dexNum={sp.dexNum || undefined}
                         shiny={sp.shiny}
+                        costumeId={sp.uniqueMeta?.exoticTemplateId}
                         variant="sky-gen9"
                         className="h-14 w-14"
                       />
@@ -2043,6 +2037,11 @@ export function AdventureDepartureGate({
         <Suspense fallback={null}>
           <ChristmasEventModal
             profile={profile}
+            launching={loading}
+            onStartExpedition={async () => {
+              setChristmasModalOpen(false);
+              await executeStartChristmasRun();
+            }}
             onProfileUpdated={onProfileUpdated}
             onClose={() => setChristmasModalOpen(false)}
           />

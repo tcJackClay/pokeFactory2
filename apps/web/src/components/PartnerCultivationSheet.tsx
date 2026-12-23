@@ -821,6 +821,7 @@ export function PartnerCultivationSheet({
               speciesId={activeMon.speciesId}
               dexNum={activeMon.dexNum || undefined}
               shiny={activeMon.shiny}
+              costumeId={activeMon.uniqueMeta?.exoticTemplateId}
               variant="sky-gen9"
               className="h-14 w-14 shrink-0 object-contain"
             />
@@ -919,7 +920,7 @@ export function PartnerCultivationSheet({
                     : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                 }`}
               >
-                <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="gen5" className="h-5 w-5" />
+                <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} costumeId={m.uniqueMeta?.exoticTemplateId} variant="gen5" className="h-5 w-5" />
                 <span>{getSpeciesZh(m.speciesId, m.name)}</span>
               </button>
             ))}

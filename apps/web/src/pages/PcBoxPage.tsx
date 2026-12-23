@@ -308,6 +308,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               speciesId={starterRecord.speciesId}
               dexNum={starterRecord.dexNum || undefined}
               shiny={starterRecord.shiny}
+              costumeId={starterRecord.uniqueMeta?.exoticTemplateId}
               variant="gen5"
               className="h-9 w-9 shrink-0"
             />
@@ -565,6 +566,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                         speciesId={mon.speciesId}
                         dexNum={mon.dexNum || undefined}
                         shiny={mon.shiny}
+                        costumeId={mon.uniqueMeta?.exoticTemplateId}
                         variant="sky-gen9"
                         className="mt-2 h-14 w-14 object-contain"
                       />

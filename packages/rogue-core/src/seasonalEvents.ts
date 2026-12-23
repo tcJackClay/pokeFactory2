@@ -9,6 +9,8 @@ export const CHRISTMAS_EVENT_END_MS = Date.UTC(2027, 0, 5, 15, 59, 59);
 
 export const CHRISTMAS_EVENT_REFRESH_COST = 500;
 export const CHRISTMAS_EVENT_MILESTONE_STAGES = 3;
+export const CHRISTMAS_EVENT_RUN_STAGES = 3;
+export const CHRISTMAS_EVENT_STARTER_LEVEL = 15;
 
 export const CHRISTMAS_THEME_ID = 'christmas_eve' as const;
 export const CHRISTMAS_FRAME_ID = 'christmas_wreath' as const;
@@ -28,39 +30,39 @@ export function isChristmasEventActive(now: Date | number = Date.now()): boolean
  */
 export const CHRISTMAS_UNIQUE_CATALOG: readonly UniqueLabSignalDefinition[] = [
   {
-    id: 'xmas_delibird',
-    speciesId: 'delibird',
-    nameZh: '圣诞礼官 · 信使鸟',
-    taglineZh: '降雪开墙 · 冰水通吃',
-    ability: 'Snow Warning',
-    abilityZh: '降雪',
-    signatureMoveId: 'freezedry',
-    signatureMoveZh: '冷冻干燥',
-    extraMoveIds: ['auroraveil', 'partingshot', 'icebeam'],
-    nature: 'Timid',
+    id: 'xmas_snorlax',
+    speciesId: 'snorlax',
+    nameZh: '圣诞卡比兽',
+    taglineZh: '再生厚盾 · 冰柱神速',
+    ability: 'Regenerator',
+    abilityZh: '再生力',
+    signatureMoveId: 'milkdrink',
+    signatureMoveZh: '喝牛奶',
+    extraMoveIds: ['bodypress', 'iciclecrash', 'extremespeed'],
+    nature: 'Adamant',
   },
   {
-    id: 'xmas_wyrdeer',
-    speciesId: 'wyrdeer',
-    nameZh: '雪橇领航 · 诡角鹿',
-    taglineZh: '拨雪高速 · 剑舞神速',
-    ability: 'Slush Rush',
-    abilityZh: '拨雪',
+    id: 'xmas_stantler',
+    speciesId: 'stantler',
+    nameZh: '驯鹿惊角鹿',
+    taglineZh: '加速雪橇 · 剑舞神速',
+    ability: 'Speed Boost',
+    abilityZh: '加速',
     signatureMoveId: 'iciclecrash',
     signatureMoveZh: '冰柱坠击',
     extraMoveIds: ['psyshieldbash', 'swordsdance', 'extremespeed'],
     nature: 'Jolly',
   },
   {
-    id: 'xmas_vulpixalola',
-    speciesId: 'vulpixalola',
-    nameZh: '冰晶绒尾 · 阿罗拉六尾',
-    taglineZh: '妖精皮肤 · 爆音波诡计',
-    ability: 'Pixilate',
-    abilityZh: '妖精皮肤',
-    signatureMoveId: 'boomburst',
-    signatureMoveZh: '爆音波',
-    extraMoveIds: ['icebeam', 'nastyplot', 'morningsun'],
+    id: 'xmas_pikachu',
+    speciesId: 'pikachu',
+    nameZh: '圣诞皮卡丘',
+    taglineZh: '降雪开墙 · 冰电双攻',
+    ability: 'Snow Warning',
+    abilityZh: '降雪',
+    signatureMoveId: 'freezedry',
+    signatureMoveZh: '冷冻干燥',
+    extraMoveIds: ['auroraveil', 'thunderbolt', 'nastyplot'],
     nature: 'Timid',
   },
 ];

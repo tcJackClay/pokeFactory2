@@ -2,7 +2,7 @@ import { getSpeciesZh } from '@rogue/assets/client';
 import { getEffectiveSpeciesBst } from '@rogue/battle-adapter/dex';
 import { evaluateCardLeaderboardContract, getMaxPartySize } from '@rogue/core';
 import type { RunState } from '@rogue/shared';
-import { Droplets, Lock, Shield, Star, Trophy } from 'lucide-react';
+import { Droplets, Lock, Shield, Snowflake, Star, Trophy } from 'lucide-react';
 import { FlatCrownIcon, GimmickIcon, PatchModeIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import type { PrepTab } from './PartyPrepDrawer';
@@ -42,16 +42,20 @@ export function RunHudHeader({
   onSelectMonUid,
   compact = false,
 }: RunHudHeaderProps) {
+  const isSeasonalRun = Boolean(run.seasonalEventId);
+  const seasonalTotalStages = run.maxStages ?? 3;
   const stageLabel =
-    (run.victoryLapCount ?? 0) > 0
-      ? `冠军连战 #${run.victoryLapCount}`
-      : run.stage < 8
-        ? `道馆 ${run.stage + 1}/8`
-        : run.stage < 12
-          ? `四天王 ${run.stage - 7}/4`
-          : run.stage === 12
-            ? '冠军战'
-            : '最终冠军';
+    isSeasonalRun
+      ? `冬夜收集 ${Math.min(run.stage + 1, seasonalTotalStages)}/${seasonalTotalStages}`
+      : (run.victoryLapCount ?? 0) > 0
+        ? `冠军连战 #${run.victoryLapCount}`
+        : run.stage < 8
+          ? `道馆 ${run.stage + 1}/8`
+          : run.stage < 12
+            ? `四天王 ${run.stage - 7}/4`
+            : run.stage === 12
+              ? '冠军战'
+              : '最终冠军';
 
   const flaskCharges = run.flaskCharges ?? 3;
   const flaskMax = run.flaskMaxCharges ?? 3;
@@ -74,14 +78,20 @@ export function RunHudHeader({
           <div className="flex min-w-0 items-center gap-1">
             <span
               className={`wf-keep-white inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-black text-white shadow-xs ${
-                run.stage >= 12
-                  ? 'bg-gradient-to-r from-[#f59e0b] to-[#ea580c]'
-                  : run.stage >= 8
-                    ? 'bg-gradient-to-r from-[#8b5cf6] to-[#6366f1]'
-                    : 'bg-gradient-to-r from-[color:var(--skin-btn-from)] to-[color:var(--skin-btn-to)]'
+                isSeasonalRun
+                  ? 'bg-gradient-to-r from-[#15803d] to-[#dc2626]'
+                  : run.stage >= 12
+                    ? 'bg-gradient-to-r from-[#f59e0b] to-[#ea580c]'
+                    : run.stage >= 8
+                      ? 'bg-gradient-to-r from-[#8b5cf6] to-[#6366f1]'
+                      : 'bg-gradient-to-r from-[color:var(--skin-btn-from)] to-[color:var(--skin-btn-to)]'
               }`}
             >
-              <Shield className="h-3 w-3 shrink-0" />
+              {isSeasonalRun ? (
+                <Snowflake className="h-3 w-3 shrink-0" />
+              ) : (
+                <Shield className="h-3 w-3 shrink-0" />
+              )}
               {stageLabel}
             </span>
             {run.patchMode && (
@@ -157,8 +167,48 @@ export function RunHudHeader({
           </div>
         )}
 
-        {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ — hidden in compact Reststop mode to save short-screen viewport) */}
-        {!compact && (
+        {/* Grouped Journey Progress (3-stage Winter Expedition vs 14-Stage Orthodox) */}
+        {!compact &&
+          (isSeasonalRun ? (
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="flex flex-1 items-center gap-1.5">
+                <span className="shrink-0 text-[10px] font-black text-[#166534] dark:text-emerald-300">
+                  雪原远征
+                </span>
+                <div className="flex flex-1 items-center gap-1">
+                  {Array.from({ length: seasonalTotalStages }, (_, idx) => {
+                    const done = idx < run.stage;
+                    const curr = idx === run.stage;
+                    return (
+                      <span
+                        key={idx}
+                        className={`h-1.5 flex-1 rounded-full transition-colors ${
+                          done
+                            ? 'bg-[#15803d] dark:bg-emerald-400'
+                            : curr
+                              ? 'bg-[#22c55e] ring-2 ring-[#22c55e]/35'
+                              : 'bg-[var(--wf-seg-bg)]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+              {run.seasonalUniqueOffer && (
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-black ${
+                    run.seasonalUniqueResolved
+                      ? 'bg-[#15803d]/15 text-[#166534] dark:bg-emerald-500/20 dark:text-emerald-300'
+                      : 'bg-[#dc2626]/12 text-[#b91c1c] dark:bg-rose-500/20 dark:text-rose-300'
+                  }`}
+                >
+                  {run.seasonalUniqueResolved
+                    ? '活动独特已收 ✓'
+                    : `目标·${getSpeciesZh(run.seasonalUniqueOffer.speciesId, run.seasonalUniqueOffer.name)}`}
+                </span>
+              )}
+            </div>
+          ) : (
         <div className="mt-1.5 flex items-center gap-2">
           <div className="flex flex-1 items-center gap-1">
             <span className="shrink-0 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">道馆</span>
@@ -226,9 +276,9 @@ export function RunHudHeader({
             </div>
           </div>
         </div>
-        )}
+          ))}
 
-        {(() => {
+        {!isSeasonalRun && (() => {
           const contract = evaluateCardLeaderboardContract(run, {
             getEffectiveBst: (m) =>
               getEffectiveSpeciesBst(m.speciesId, m.item, m.ability, Boolean(run.patchMode)),
@@ -360,6 +410,7 @@ export function RunHudHeader({
                   speciesId={m.speciesId}
                   dexNum={m.dexNum}
                   shiny={m.shiny}
+                  costumeId={m.uniqueMeta?.exoticTemplateId}
                   variant="sky-gen9"
                   className={`h-9 w-9 object-contain ${m.currentHp <= 0 ? 'grayscale opacity-60' : ''}`}
                 />

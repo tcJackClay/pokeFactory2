@@ -281,6 +281,15 @@ export function BattleArena({
   onFinish,
 }: BattleArenaProps) {
   const isRentalSim = Boolean(isRentalSimProp ?? roomType === 'BATTLE_SIM');
+  const costumeByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of [...initialParty, ...enemyTeam]) {
+      if (m.uniqueMeta?.exoticTemplateId) {
+        map.set(m.uid, m.uniqueMeta.exoticTemplateId);
+      }
+    }
+    return map;
+  }, [initialParty, enemyTeam]);
   const preBattlePendingMovesByUid = useMemo(() => {
     const map = new Map<string, Set<string>>();
     for (const m of initialParty) {
@@ -1687,6 +1696,7 @@ export function BattleArena({
                         speciesId={enemy.speciesId}
                         dexNum={enemy.dexNum}
                         shiny={enemy.shiny}
+                        costumeId={costumeByUid.get(enemy.uid)}
                         variant="sky-gen9"
                         priority="eager"
                         className="h-[88px] w-[88px] object-contain object-bottom drop-shadow-[0_3px_4px_rgba(0,0,0,0.3)]"
@@ -1827,6 +1837,7 @@ export function BattleArena({
                             speciesId={enemy.speciesId}
                             dexNum={enemy.dexNum}
                             shiny={enemy.shiny}
+                            costumeId={costumeByUid.get(enemy.uid)}
                             variant="sky-gen9"
                             priority="eager"
                             className={`${spriteSizeCls} object-contain object-bottom drop-shadow-[0_3px_4px_rgba(0,0,0,0.28)]`}
@@ -1895,6 +1906,7 @@ export function BattleArena({
                         speciesId={mon.speciesId}
                         dexNum={mon.dexNum}
                         shiny={mon.shiny}
+                        costumeId={costumeByUid.get(mon.uid)}
                         variant="sky-gen9-back"
                         priority="eager"
                         className="h-[104px] w-[104px] object-contain object-bottom drop-shadow-[0_4px_5px_rgba(0,0,0,0.34)]"
@@ -2033,6 +2045,7 @@ export function BattleArena({
                             speciesId={mon.speciesId}
                             dexNum={mon.dexNum}
                             shiny={mon.shiny}
+                            costumeId={costumeByUid.get(mon.uid)}
                             variant="sky-gen9-back"
                             priority="eager"
                             className={`${spriteSizeCls} object-contain object-bottom drop-shadow-[0_4px_5px_rgba(0,0,0,0.32)]`}
@@ -2150,6 +2163,7 @@ export function BattleArena({
                     speciesId={leadMon.speciesId}
                     dexNum={leadMon.dexNum}
                     shiny={leadMon.shiny}
+                    costumeId={leadMon.uniqueMeta?.exoticTemplateId}
                     variant="sky-gen9"
                     priority="eager"
                     className="h-24 w-24 object-contain"
@@ -2304,6 +2318,7 @@ export function BattleArena({
                                   speciesId={leadMon.speciesId}
                                   dexNum={leadMon.dexNum}
                                   shiny={leadMon.shiny}
+                                  costumeId={leadMon.uniqueMeta?.exoticTemplateId}
                                   variant="sky-gen9"
                                   priority="eager"
                                   className="max-h-16 max-w-16 object-contain drop-shadow-[0_0_16px_rgba(250,204,21,0.65)]"
@@ -3977,6 +3992,7 @@ export function BattleArena({
                                     name={m.name}
                                     dexNum={m.dexNum}
                                     shiny={m.shiny}
+                                    costumeId={costumeByUid.get(m.uid)}
                                     level={m.level}
                                     hp={m.hp}
                                     maxHp={m.maxHp}
@@ -4134,6 +4150,7 @@ export function BattleArena({
                         name={m.name}
                         dexNum={m.dexNum}
                         shiny={m.shiny}
+                        costumeId={costumeByUid.get(m.uid)}
                         level={m.level}
                         hp={m.hp}
                         maxHp={m.maxHp}

@@ -309,7 +309,7 @@ export function AdventurePathMap({
 
   const posMapRef = useRef(posMap);
   posMapRef.current = posMap;
-  const biome = getMapBiome(run.stage, run.victoryLapCount ?? 0);
+  const biome = getMapBiome(run.stage, run.victoryLapCount ?? 0, run.seasonalEventId);
   const decorObstacles = useMemo(
     () =>
       run.nodes.flatMap((n) => {
