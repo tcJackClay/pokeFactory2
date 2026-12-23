@@ -243,6 +243,8 @@ export interface RunState {
   embarkStarterUid?: string;
   /** Persistent PC SafariMonRecord UID embarked as Doubles co-lead partner. */
   embarkPartnerUid?: string;
+  /** Persistent PC SafariMonRecord UIDs summoned mid-run via Daycare Phone. */
+  summonedPcUids?: string[];
   usedRandomStarter?: boolean;
   labInitialSpeciesIds?: string[];
   configLab?: RunConfigLab;
@@ -425,6 +427,7 @@ export interface VictoryLapSettlement {
   milestoneSuppliesAwarded: number;
   newlyClaimedMilestones: number[];
   defeatedOpponents: VictoryLapDefeatedRecord[];
+  hubLevelsGained?: HubLevelGainEntry[];
   settledAt: string;
 }
 

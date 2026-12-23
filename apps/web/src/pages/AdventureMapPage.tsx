@@ -3963,24 +3963,18 @@ function AdventureScreen({
       )}
 
       {confirmAbandon && (() => {
-        const abandonHasProgress = Boolean(
-          run &&
-            (run.badges >= 1 ||
-              run.stage >= 1 ||
-              (run.stats?.battlesWon ?? 0) >= 1 ||
-              (run.completedNodeIds?.length ?? 0) >= 1)
-        );
+        const canSettleOnAbandon = Boolean(run && run.badges >= 1);
         return (
           <WfModal
             variant="dialog"
-            title={abandonHasProgress ? '结束本次冒险？' : '放弃本次冒险？'}
+            title={canSettleOnAbandon ? '结束本次冒险？' : '放弃本次冒险？'}
             onClose={() => setConfirmAbandon(false)}
             panelClassName="max-w-xs"
           >
             <p className="text-xs font-medium text-[var(--wf-ink-muted)]">
-              {abandonHasProgress
-                ? `按当前 ${stageLabel} 进度结算资金、建材与电脑搭档升级并结束本局`
-                : `当前尚未取得战果，将清空 ${stageLabel} 进度并返回出发页`}
+              {canSettleOnAbandon
+                ? `已获得 ${run!.badges} 枚徽章，将按失败结算发放资金、建材与电脑搭档升级并结束本局`
+                : `未获得徽章，将清空 ${stageLabel} 进度并放弃本局结算，已解锁图鉴与成就保留`}
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
@@ -3998,7 +3992,7 @@ function AdventureScreen({
                 }}
                 className="wf-btn wf-btn-danger h-10 text-xs"
               >
-                {abandonHasProgress ? '结算并结束' : '确认放弃'}
+                {canSettleOnAbandon ? '结算并结束' : '确认放弃'}
               </button>
             </div>
           </WfModal>

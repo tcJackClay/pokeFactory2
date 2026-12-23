@@ -4971,11 +4971,123 @@ function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[])
   }
 }
 
+function awardPostRunHubLevels(
+  run: RunState,
+  profile: PlayerProfile,
+  opts: { badges: number; victoryLapStreak: number; isVictory: boolean }
+): HubLevelGainEntry[] {
+  const pcMons = profile.safariMons ?? [];
+  const monByUid = new Map(pcMons.map((m) => [m.uid, m]));
+  const embarkCoreUids = Array.from(
+    new Set([run.embarkStarterUid, run.embarkPartnerUid].filter((u): u is string => Boolean(u)))
+  ).filter((u) => monByUid.has(u));
+
+  // Fallback for legacy runs missing embarkStarterUid (never matches temporary random starters)
+  if (embarkCoreUids.length === 0 && !run.usedRandomStarter && run.initialStarterSpeciesId) {
+    const fallbackStarter = resolvePcMonByUidOrSpecies(profile, {
+      uid:
+        run.initialStarterSpeciesId === profile.preferredStarterSpeciesId
+          ? profile.preferredStarterUid
+          : undefined,
+      speciesId: run.initialStarterSpeciesId,
+    });
+    if (fallbackStarter && monByUid.has(fallbackStarter.uid)) {
+      embarkCoreUids.push(fallbackStarter.uid);
+    }
+  }
+
+  const summonedUids = Array.from(
+    new Set((run.summonedPcUids ?? []).filter((u): u is string => Boolean(u)))
+  ).filter((u) => monByUid.has(u));
+
+  const baseGain = calculatePostRunHubLevelGain({
+    badges: opts.badges,
+    victoryLapStreak: opts.victoryLapStreak,
+    isVictory: opts.isVictory,
+    difficulty: run.difficulty,
+    embarkedPcMonCount: Math.max(1, embarkCoreUids.length),
+  });
+  if (baseGain <= 0) return [];
+
+  const startLvlForCheck =
+    STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+  const gains: HubLevelGainEntry[] = [];
+  const awardedUids = new Set<string>();
+  const applyLevelGain = (monUid: string, delta: number, source: 'embark' | 'daycare') => {
+    if (awardedUids.has(monUid) || delta <= 0) return;
+    const mon = monByUid.get(monUid);
+    if (!mon) return;
+    awardedUids.add(monUid);
+    const fromLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(mon.hubLevel ?? STARTER_MON_LEVEL)));
+    const toLevel = Math.min(100, fromLevel + delta);
+    if (toLevel <= fromLevel) return;
+    mon.hubLevel = toLevel;
+    const isHubPatch = Boolean(profile.patchMode);
+    const moveIds =
+      mon.customMoveIds && mon.customMoveIds.length > 0
+        ? mon.customMoveIds
+        : createRogueMon({ speciesId: mon.speciesId, level: startLvlForCheck, patchMode: isHubPatch }).moves.map((m) => m.id);
+    const checkMon = createRogueMon({
+      speciesId: mon.speciesId,
+      level: toLevel,
+      nature: mon.nature,
+      customMoves: moveIds,
+      patchMode: isHubPatch,
+    });
+    checkMon.ivs = { ...mon.ivs };
+    checkMon.item = mon.item ?? '';
+    const canEvolveNow = getHubEvolutionOptions(mon.speciesId, toLevel, {
+      mon: checkMon,
+      evoItemBag: profile.hubBag?.evoItems,
+      patchMode: isHubPatch,
+    }).some((o) => o.eligible);
+    gains.push({
+      monUid: mon.uid,
+      speciesId: mon.speciesId,
+      nameZh: getSpeciesZh(mon.speciesId, mon.name),
+      fromLevel,
+      toLevel,
+      source,
+      ...(canEvolveNow ? { canEvolveNow: true } : {}),
+    });
+  };
+
+  for (const uid of embarkCoreUids) {
+    applyLevelGain(uid, baseGain, 'embark');
+  }
+  for (const uid of summonedUids) {
+    applyLevelGain(uid, baseGain, 'embark');
+  }
+  const daycareSlotCap = getDaycareExpSlotCount(profile.hubUpgrades);
+  const shareRatio = getDaycareExpShareRatio(profile.hubUpgrades);
+  if (daycareSlotCap > 0 && shareRatio > 0 && profile.daycareSlotUids?.length) {
+    const daycareGain = Math.max(1, Math.round(baseGain * shareRatio));
+    for (const uid of profile.daycareSlotUids.slice(0, daycareSlotCap)) {
+      applyLevelGain(uid, daycareGain, 'daycare');
+    }
+  }
+  return gains;
+}
+
 function settleRunOutcome(
   run: RunState,
   profile: PlayerProfile,
   isVictory: boolean
 ): { score: number; hubMoneyAwarded: number; buildingSuppliesAwarded: number } {
+  const rawStats = (run.stats ?? {}) as Partial<RunState['stats']>;
+  run.stats = {
+    ...rawStats,
+    battlesWon: rawStats.battlesWon ?? 0,
+    monsCaught: rawStats.monsCaught ?? 0,
+    faintedCount: rawStats.faintedCount ?? 0,
+    shinyCaught: rawStats.shinyCaught ?? 0,
+    legendsCaught: rawStats.legendsCaught ?? 0,
+    roomsCleared: rawStats.roomsCleared ?? 0,
+  };
+  run.activeCharms = Array.isArray(run.activeCharms) ? run.activeCharms : [];
+  run.activeCurses = Array.isArray(run.activeCurses) ? run.activeCurses : [];
+  run.party = Array.isArray(run.party) ? run.party : [];
+  run.completedNodeIds = Array.isArray(run.completedNodeIds) ? run.completedNodeIds : [];
   run.status = isVictory ? 'VICTORY' : 'DEFEAT';
   if (isVictory) {
     syncRunContractStats(run);
@@ -5042,76 +5154,13 @@ function settleRunOutcome(
 
     // Authentic GBA Hub Partner Leveling + Daycare EXP Share (1..3 slots, 25%/50%/100%)
     if (isVictory || run.badges >= 1) {
-      const pcMons = profile.safariMons ?? [];
-      const monByUid = new Map(pcMons.map((m) => [m.uid, m]));
-      const embarkUids = Array.from(
-        new Set([run.embarkStarterUid, run.embarkPartnerUid].filter((u): u is string => Boolean(u)))
-      ).filter((u) => monByUid.has(u));
-      const baseGain = calculatePostRunHubLevelGain({
+      const gains = awardPostRunHubLevels(run, profile, {
         badges: run.badges,
         victoryLapStreak: run.victoryLap?.streak ?? 0,
         isVictory,
-        difficulty: run.difficulty,
-        embarkedPcMonCount: Math.max(1, embarkUids.length),
       });
-      if (baseGain > 0) {
-        const startLvlForCheck =
-          STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
-        const gains: HubLevelGainEntry[] = [];
-        const awardedUids = new Set<string>();
-        const applyLevelGain = (monUid: string, delta: number, source: 'embark' | 'daycare') => {
-          if (awardedUids.has(monUid) || delta <= 0) return;
-          const mon = monByUid.get(monUid);
-          if (!mon) return;
-          awardedUids.add(monUid);
-          const fromLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(mon.hubLevel ?? STARTER_MON_LEVEL)));
-          const toLevel = Math.min(100, fromLevel + delta);
-          if (toLevel <= fromLevel) return;
-          mon.hubLevel = toLevel;
-          const isHubPatch = Boolean(profile.patchMode);
-          const moveIds =
-            mon.customMoveIds && mon.customMoveIds.length > 0
-              ? mon.customMoveIds
-              : createRogueMon({ speciesId: mon.speciesId, level: startLvlForCheck, patchMode: isHubPatch }).moves.map((m) => m.id);
-          const checkMon = createRogueMon({
-            speciesId: mon.speciesId,
-            level: toLevel,
-            nature: mon.nature,
-            customMoves: moveIds,
-            patchMode: isHubPatch,
-          });
-          checkMon.ivs = { ...mon.ivs };
-          checkMon.item = mon.item ?? '';
-          const canEvolveNow = getHubEvolutionOptions(mon.speciesId, toLevel, {
-            mon: checkMon,
-            evoItemBag: profile.hubBag?.evoItems,
-            patchMode: isHubPatch,
-          }).some((o) => o.eligible);
-          gains.push({
-            monUid: mon.uid,
-            speciesId: mon.speciesId,
-            nameZh: getSpeciesZh(mon.speciesId, mon.name),
-            fromLevel,
-            toLevel,
-            source,
-            ...(canEvolveNow ? { canEvolveNow: true } : {}),
-          });
-        };
-
-        for (const uid of embarkUids) {
-          applyLevelGain(uid, baseGain, 'embark');
-        }
-        const daycareSlotCap = getDaycareExpSlotCount(profile.hubUpgrades);
-        const shareRatio = getDaycareExpShareRatio(profile.hubUpgrades);
-        if (daycareSlotCap > 0 && shareRatio > 0 && profile.daycareSlotUids?.length) {
-          const daycareGain = Math.max(1, Math.round(baseGain * shareRatio));
-          for (const uid of profile.daycareSlotUids.slice(0, daycareSlotCap)) {
-            applyLevelGain(uid, daycareGain, 'daycare');
-          }
-        }
-        if (gains.length > 0) {
-          settlement.hubLevelsGained = gains;
-        }
+      if (gains.length > 0) {
+        settlement.hubLevelsGained = gains;
       }
     }
 
@@ -5873,9 +5922,61 @@ app.get<{ Params: { profileId: string } }>('/api/runs/current/:profileId', async
 });
 
 protectedPost<{ Params: { profileId: string } }>('/api/runs/:profileId/abandon', (req) => {
-  store.clearRun(req.params.profileId);
-  const profile = store.get(req.params.profileId);
-  return { ok: true, profile: profile ?? undefined };
+  const profileId = req.params.profileId;
+  let settledRun: RunState | undefined;
+  const newlyUnlocked: AchievementUnlockNotice[] = [];
+
+  store.runInTransaction(() => {
+    const run = store.getActiveRun(profileId);
+    const profile = store.get(profileId);
+
+    if (run && profile && run.status === 'ACTIVE') {
+      if (run.victoryLap?.active && !run.victoryLap.settlement) {
+        const vlSettlement = settleVictoryLapOutcome(store, run, profile);
+        if (vlSettlement.totalWins > 0) {
+          const vlGains = awardPostRunHubLevels(run, profile, {
+            badges: 0,
+            victoryLapStreak: vlSettlement.totalWins,
+            isVictory: true,
+          });
+          if (vlGains.length > 0) {
+            vlSettlement.hubLevelsGained = vlGains;
+          }
+        }
+        store.saveProfile(profile);
+        settledRun = run;
+      } else if (!run.settlement) {
+        if (run.badges >= 1) {
+          settleRunOutcome(run, profile, false);
+          const completedSet = new Set(profile.completedQuests);
+          const questCtx = buildRunQuestEvalBase(profile, run.patchMode);
+          const unlocks = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx);
+          if (unlocks.length > 0) {
+            for (const u of unlocks) {
+              if (!completedSet.has(u.questId)) {
+                completedSet.add(u.questId);
+                profile.completedQuests.push(u.questId);
+                newlyUnlocked.push(u);
+              }
+            }
+            syncClaimedAchievementCosmetics(profile);
+          }
+          store.saveProfile(profile);
+          settledRun = run;
+        }
+      }
+    }
+
+    store.clearRun(profileId);
+  });
+
+  const latestProfile = store.get(profileId);
+  return {
+    ok: true,
+    profile: latestProfile ?? undefined,
+    ...(settledRun ? { settledRun } : {}),
+    ...(newlyUnlocked.length > 0 ? { newlyUnlocked } : {}),
+  };
 });
 
 protectedPost<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', (req, reply) => {
@@ -6079,6 +6180,16 @@ protectedPost<{
 
   // LOSE or FLED (in-battle surrender) -> finalize Victory Lap rewards & per-difficulty ranking
   const settlement = settleVictoryLapOutcome(store, run, profile);
+  if (settlement.totalWins > 0) {
+    const vlGains = awardPostRunHubLevels(run, profile, {
+      badges: 0,
+      victoryLapStreak: settlement.totalWins,
+      isVictory: true,
+    });
+    if (vlGains.length > 0) {
+      settlement.hubLevelsGained = vlGains;
+    }
+  }
   store.saveRunAndProfile(run, profile);
   return { ok: true, ended: true, run, profile, settlement };
 });
@@ -11092,6 +11203,9 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + callCost;
     run.stats.reststopMoneySpent = (run.stats.reststopMoneySpent ?? 0) + callCost;
     run.daycarePhoneUsedNodes = [...usedNodes, nodeId];
+    if (savedSafari?.uid) {
+      run.summonedPcUids = Array.from(new Set([...(run.summonedPcUids ?? []), savedSafari.uid]));
+    }
     store.saveRun(run);
     return { ok: true, run, profile };
   }
