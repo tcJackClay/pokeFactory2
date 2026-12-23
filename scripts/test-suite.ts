@@ -9287,6 +9287,68 @@ describe('Hub Leveling, Daycare EXP Share, Hub Evolution & Free Level-Up Recall'
       payload: { nodeId: 'n_full_no_phone', speciesId: 'charmander', monUid: 'pc_phone_char' },
     });
     assert.equal(fullPhoneRes.statusCode, 400, 'Daycare phone must be rejected on FULL reststop');
+
+    // H. Mid-run abandon with progress settles rewards + PC Hub levels (incl. legacy embark fallback & Daycare Phone summoned mons)
+    const runForRetire = store.getActiveRun(profile.id)!;
+    assert.deepEqual(runForRetire.summonedPcUids, ['pc_phone_char', 'pc_phone_gmax']);
+    const charBeforeRetire = store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_char')!.hubLevel ?? 10;
+    const eeveeBeforeRetire = store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_eevee')!.hubLevel ?? 10;
+    const phoneCharBeforeRetire = store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_phone_char')!.hubLevel ?? 10;
+    const moneyBeforeRetire = store.get(profile.id)!.money;
+    // Simulate a legacy run missing embarkStarterUid while still matching initialStarterSpeciesId -> pc_char
+    delete runForRetire.embarkStarterUid;
+    runForRetire.badges = 3;
+    runForRetire.stage = 3;
+    store.saveRun(runForRetire);
+
+    const retireRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/abandon`,
+      headers: actionHeaders(runForRetire.id),
+      payload: {},
+    });
+    assert.equal(retireRes.statusCode, 200, retireRes.body);
+    const retireBody = retireRes.json();
+    assert.equal(retireBody.ok, true);
+    assert.equal(store.getActiveRun(profile.id), null, 'Active run must be cleared after abandon');
+    assert.equal(retireBody.settledRun?.status, 'DEFEAT', 'Mid-run abandon with progress must settle as DEFEAT');
+    const retireGains = retireBody.settledRun?.settlement?.hubLevelsGained as import('../packages/shared/src/run.js').HubLevelGainEntry[];
+    assert.ok(Array.isArray(retireGains) && retireGains.length >= 4, 'Must award Hub levels to embarked starter, summoned PC mons & daycare slot');
+    // 3 badges AVERAGE solo embark => +6 for pc_char (fallback), pc_phone_char, pc_phone_gmax; +3 (50%) for pc_eevee
+    assert.equal(store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_char')!.hubLevel, charBeforeRetire + 6);
+    assert.equal(store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_phone_char')!.hubLevel, phoneCharBeforeRetire + 6);
+    assert.equal(store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_eevee')!.hubLevel, eeveeBeforeRetire + 3);
+    assert.ok(store.get(profile.id)!.money > moneyBeforeRetire, 'Mid-run abandon with progress must also award Hub money');
+
+    // I. Mid-run abandon with 0 badges (even after winning battles) skips settlement cleanly
+    const zeroStart = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'charizard',
+        starterUid: 'pc_char',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(zeroStart.statusCode, 200, zeroStart.body);
+    const zeroRun = store.getActiveRun(profile.id)!;
+    zeroRun.stats.battlesWon = 2;
+    store.saveRun(zeroRun);
+    const charBeforeZeroAbandon = store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_char')!.hubLevel;
+    const moneyBeforeZeroAbandon = store.get(profile.id)!.money;
+    const zeroAbandonRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/abandon`,
+      headers: actionHeaders(zeroRun.id),
+      payload: {},
+    });
+    assert.equal(zeroAbandonRes.statusCode, 200, zeroAbandonRes.body);
+    assert.equal(zeroAbandonRes.json().settledRun, undefined, '0-badge abandon must not trigger settlement');
+    assert.equal(store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_char')!.hubLevel, charBeforeZeroAbandon);
+    assert.equal(store.get(profile.id)!.money, moneyBeforeZeroAbandon);
   });
 
   test('3. saveSecurity clamps hubLevel & daycareSlotUids, and reviewPcCleanup protects daycare-slotted duplicates', () => {

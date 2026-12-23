@@ -376,6 +376,7 @@ function AdventureScreen({
   const openPrep = (monUid?: string, tab?: PrepTab) => setPrepTarget({ monUid, tab });
   const closePrep = () => setPrepTarget(null);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
+  const [settledPreviewRun, setSettledPreviewRun] = useState<RunState | null>(null);
 
   const handleQuickSetLead = async (fromIndex: number) => {
     const signal = checkpointOwner.current?.signal;
@@ -619,6 +620,7 @@ function AdventureScreen({
     setSyncNotice(null);
     setBusyNodeAction(false);
     setConfirmAbandon(false);
+    setSettledPreviewRun(null);
     setLoading(false);
     enteringNodeRef.current = false;
     savingRef.current = false;
@@ -964,6 +966,7 @@ function AdventureScreen({
         throw new Error(progressUi.invalid);
       }
       actions.acceptCheckpoint(data);
+      setSettledPreviewRun(null);
       setRun(checkpoint.run);
       if (data.profile) onProfileUpdated(data.profile);
       setSelectableNodeIds(checkpoint.selectableNodeIds);
@@ -1023,6 +1026,7 @@ function AdventureScreen({
         throw new Error(progressUi.invalid);
       }
       actions.acceptCheckpoint(data);
+      setSettledPreviewRun(null);
       setRun(checkpoint.run);
       if (data.profile) onProfileUpdated(data.profile);
       setSelectableNodeIds(checkpoint.selectableNodeIds);
@@ -1054,18 +1058,25 @@ function AdventureScreen({
     savingRef.current = true;
     setBusyNodeAction(true);
     try {
-      const data = await requestCheckpoint<{ ok?: boolean; profile?: PlayerProfile }>(
+      const data = await requestCheckpoint<{
+        ok?: boolean;
+        profile?: PlayerProfile;
+        settledRun?: RunState;
+        newlyUnlocked?: AchievementUnlockNotice[];
+      }>(
         checkpointFetch, `/api/runs/${profile.id}/abandon`, signal, {},
       );
       if (signal.aborted) return false;
       if (!data.ok || !validProfile(data.profile) || data.profile.id !== profile.id) throw new Error(progressUi.invalid);
       actions.acceptCheckpoint(data);
       onProfileUpdated(data.profile);
+      if (data.newlyUnlocked?.length) onAchievementsUnlocked(data.newlyUnlocked);
       setRun(null);
       setSelectableNodeIds([]);
       setSelectedNode(null);
       setActiveNodeData(null);
       setLaunchError(null);
+      setSettledPreviewRun(data.settledRun && validRun(data.settledRun, profile.id) ? data.settledRun : null);
       return true;
     } catch (error) {
       if (!signal.aborted) handleWriteFailure(error);
@@ -1999,6 +2010,7 @@ function AdventureScreen({
                     name={m.name}
                     dexNum={m.dexNum}
                     shiny={m.shiny}
+                    costumeId={m.uniqueMeta?.exoticTemplateId}
                     level={m.level}
                     hp={m.currentHp}
                     maxHp={m.maxHp}
@@ -2239,6 +2251,8 @@ function AdventureScreen({
                                 <PokemonSprite
                                   speciesId={pm.speciesId}
                                   dexNum={pm.dexNum}
+                                  shiny={pm.shiny}
+                                  costumeId={pm.uniqueMeta?.exoticTemplateId}
                                   variant="gen5"
                                   className={`h-7 w-7 ${fainted ? 'grayscale' : ''}`}
                                 />
@@ -2354,6 +2368,7 @@ function AdventureScreen({
                       speciesId={leadEnemy.speciesId}
                       dexNum={leadEnemy.dexNum}
                       shiny={leadEnemy.shiny}
+                      costumeId={leadEnemy.uniqueMeta?.exoticTemplateId}
                       variant="sky-gen9"
                       className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.68)]"
                     />
@@ -2432,6 +2447,7 @@ function AdventureScreen({
                           name={m.name}
                           dexNum={m.dexNum}
                           shiny={m.shiny}
+                          costumeId={m.uniqueMeta?.exoticTemplateId}
                           level={m.level}
                           hp={m.currentHp}
                           maxHp={m.maxHp}
@@ -3316,6 +3332,7 @@ function AdventureScreen({
                         name={m.name}
                         dexNum={m.dexNum}
                         shiny={m.shiny}
+                        costumeId={m.uniqueMeta?.exoticTemplateId}
                         level={m.level}
                         hp={m.currentHp}
                         maxHp={m.maxHp}
@@ -3748,6 +3765,7 @@ function AdventureScreen({
                       name={m.name}
                       dexNum={m.dexNum}
                       shiny={m.shiny}
+                      costumeId={m.uniqueMeta?.exoticTemplateId}
                       level={m.level}
                       hp={m.currentHp}
                       maxHp={m.maxHp}
@@ -3774,10 +3792,12 @@ function AdventureScreen({
   }
 
   // 4. Victory / Defeat Summary View (Extracted to RunSettlementView.tsx)
-  if (run && run.status !== 'ACTIVE') {
+  const summaryRun = run && run.status !== 'ACTIVE' ? run : !run ? settledPreviewRun : null;
+  if (summaryRun) {
+    const isPreviewOnly = !run && Boolean(settledPreviewRun);
     return (
       <RunSettlementView
-        run={run}
+        run={summaryRun}
         profile={profile}
         launchError={launchError}
         loading={loading}
@@ -3789,7 +3809,14 @@ function AdventureScreen({
         onHofNicknameChange={setHofNicknameInput}
         onSaveHofNickname={handleSaveHofNickname}
         onStartVictoryLap={handleStartVictoryLap}
-        onAbandonRun={handleAbandonRun}
+        onAbandonRun={
+          isPreviewOnly
+            ? async () => {
+                setSettledPreviewRun(null);
+                return true;
+              }
+            : handleAbandonRun
+        }
         onGoTown={onGoTown}
       />
     );
@@ -3935,15 +3962,19 @@ function AdventureScreen({
         </WfModal>
       )}
 
-      {confirmAbandon && (
-        <WfModal
-          variant="dialog"
-          title="放弃本次冒险？"
-          onClose={() => setConfirmAbandon(false)}
-          panelClassName="max-w-xs"
-        >
+      {confirmAbandon && (() => {
+        const canSettleOnAbandon = Boolean(run && run.badges >= 1);
+        return (
+          <WfModal
+            variant="dialog"
+            title={canSettleOnAbandon ? '结束本次冒险？' : '放弃本次冒险？'}
+            onClose={() => setConfirmAbandon(false)}
+            panelClassName="max-w-xs"
+          >
             <p className="text-xs font-medium text-[var(--wf-ink-muted)]">
-              清空 {stageLabel} 进度并放弃本局结算，已解锁图鉴与成就保留
+              {canSettleOnAbandon
+                ? `已获得 ${run!.badges} 枚徽章，将按失败结算发放资金、建材与电脑搭档升级并结束本局`
+                : `未获得徽章，将清空 ${stageLabel} 进度并放弃本局结算，已解锁图鉴与成就保留`}
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
@@ -3961,11 +3992,12 @@ function AdventureScreen({
                 }}
                 className="wf-btn wf-btn-danger h-10 text-xs"
               >
-                确认放弃
+                {canSettleOnAbandon ? '结算并结束' : '确认放弃'}
               </button>
             </div>
-        </WfModal>
-      )}
+          </WfModal>
+        );
+      })()}
     </div>
   );
 }

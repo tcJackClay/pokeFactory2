@@ -1258,6 +1258,7 @@ export function SafariZonePage({
                   speciesId={entry.speciesId}
                   dexNum={entry.dexNum}
                   shiny={entry.shiny}
+                  costumeId={entry.uniqueMeta?.exoticTemplateId}
                   variant="gen5"
                   className="h-14 w-14 drop-shadow-[0_3px_4px_rgba(0,0,0,0.45)]"
                 />
@@ -1559,6 +1560,7 @@ export function SafariZonePage({
                           speciesId={m.speciesId}
                           dexNum={m.dexNum}
                           shiny={m.shiny}
+                          costumeId={m.uniqueMeta?.exoticTemplateId}
                           variant="gen5"
                           className="h-10 w-10 shrink-0"
                         />

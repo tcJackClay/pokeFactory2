@@ -60,6 +60,7 @@ export function MonPickerStrip({
                 speciesId={m.speciesId}
                 dexNum={m.dexNum}
                 shiny={m.shiny}
+                costumeId={m.uniqueMeta?.exoticTemplateId}
                 variant="gen5"
                 className="h-5 w-5"
               />

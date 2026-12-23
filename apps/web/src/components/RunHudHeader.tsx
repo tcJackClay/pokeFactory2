@@ -138,7 +138,7 @@ export function RunHudHeader({
                   onClick={onRequestAbandon}
                   className="wf-btn wf-btn-slate h-8 !rounded-lg px-2 text-[10.5px] !text-[#be123c] dark:!text-[#fda4af]"
                 >
-                  放弃
+                  {run.badges >= 1 ? '结束' : '放弃'}
                 </button>
               </div>
             )}

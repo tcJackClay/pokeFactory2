@@ -2391,6 +2391,7 @@ export function BattleArena({
                                 speciesId={leadMon.speciesId}
                                 dexNum={leadMon.dexNum}
                                 shiny={leadMon.shiny}
+                                costumeId={leadMon.uniqueMeta?.exoticTemplateId}
                                 variant="sky-gen9"
                                 priority="eager"
                                 className="max-h-24 max-w-24 object-contain drop-shadow-[0_0_18px_rgba(250,204,21,0.65)]"

@@ -411,6 +411,7 @@ export function ReststopStallPanel({
                     speciesId={sp.id}
                     dexNum={sp.dexNum || undefined}
                     shiny={sp.shiny}
+                    costumeId={sp.uniqueMeta?.exoticTemplateId}
                     variant="gen5"
                     className="h-12 w-12"
                   />

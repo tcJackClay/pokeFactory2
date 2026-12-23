@@ -193,6 +193,38 @@ export function RunSettlementView({
                 </span>
               </div>
             )}
+            {vlSettlement.hubLevelsGained && vlSettlement.hubLevelsGained.length > 0 && (
+              <div className="flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
+                <div className="font-black text-[var(--wf-ink-muted)]">连战局外成长</div>
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {vlSettlement.hubLevelsGained.map((g) => (
+                    <span
+                      key={`vl-${g.monUid}-${g.source}`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--wf-seg-bg)] px-2 py-0.5 font-black text-[var(--wf-ink)]"
+                    >
+                      <PokemonSprite
+                        speciesId={g.speciesId}
+                        dexNum={getDexSpeciesById(g.speciesId)?.num || undefined}
+                        variant="gen5"
+                        className="h-4 w-4 shrink-0"
+                      />
+                      <span>{g.nameZh || getSpeciesZh(g.speciesId, g.speciesId)}</span>
+                      <span className="font-pixel-num text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                        Lv.{g.fromLevel}→{g.toLevel}
+                      </span>
+                      {g.source === 'daycare' && (
+                        <span className="rounded bg-[#0284c7]/15 px-1 text-[10px] text-[#0369a1] dark:text-[#7dd3fc]">寄放</span>
+                      )}
+                      {g.canEvolveNow && (
+                        <span className="rounded bg-emerald-500/15 px-1 text-[10px] text-emerald-700 dark:text-emerald-300">
+                          可进化
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             {vlSettlement.defeatedOpponents.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <div className="text-[10.5px] font-black text-[var(--wf-ink-muted)]">
@@ -458,7 +490,14 @@ export function RunSettlementView({
           <div className="flex flex-wrap justify-center gap-3 border-t border-[var(--wf-border-card)] pt-3">
             {run.party.map((m) => (
               <div key={m.uid} className="flex flex-col items-center">
-                <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="sky-gen9" className="h-11 w-11" />
+                <PokemonSprite
+                  speciesId={m.speciesId}
+                  dexNum={m.dexNum}
+                  shiny={m.shiny}
+                  costumeId={m.uniqueMeta?.exoticTemplateId}
+                  variant="sky-gen9"
+                  className="h-11 w-11"
+                />
                 <span className="text-[10px] font-extrabold text-[var(--wf-ink)]">{getSpeciesZh(m.speciesId, m.name)}</span>
                 <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">Lv.{m.level}</span>
               </div>
