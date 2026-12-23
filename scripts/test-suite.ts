@@ -97,6 +97,7 @@ import {
   pickEvilTeamForSeed,
   pickLabAdoptionPair,
   refreshPendingEvolutions,
+  getDexSpeciesById,
   resolveHeldItemFormSpecies,
   RogueBattleSession,
   shouldUseCompetitiveSet,
@@ -104,6 +105,14 @@ import {
   syncHeldItemFormOnMon,
   syncKeldeoResoluteForm,
 } from '../packages/battle-adapter/src/index.js';
+import {
+  DEFAULT_COMMON_POKEMON_FILTER,
+  buildNormalizedSpeciesIdSet,
+  countAdvancedPanelFilters,
+  isSpeciesInNormalizedSet,
+  matchesCommonPokemonFilters,
+  toggleTypeSelection,
+} from '../apps/web/src/utils/pokemonFilters.js';
 import {
   ACHIEVEMENTS_CATALOG,
   ALL_ACHIEVEMENTS_CATALOG,
@@ -11538,5 +11547,97 @@ describe('Full Species & Special-Form Localization + Sprite Slug Regression (All
     assert.ok(testProfile.unlockedShopItems.includes('charizarditex'));
     assert.ok(testProfile.unlockedShopItems.includes('charizarditey'));
     assert.ok(testProfile.unlockedGmaxSpeciesIds.includes('charizard'));
+  });
+
+  test('Aligned PC Box & Pokedex filters: dual-type intersection, gen, mastery 3-state, special pool, search & form normalization', () => {
+    // 1. toggleTypeSelection caps at 2 and replaces oldest when 3rd selected
+    let types = toggleTypeSelection([], 'Water', 2);
+    assert.deepEqual(types, ['Water']);
+    types = toggleTypeSelection(types, 'Ground', 2);
+    assert.deepEqual(types, ['Water', 'Ground']);
+    types = toggleTypeSelection(types, 'Dragon', 2);
+    assert.deepEqual(types, ['Ground', 'Dragon']);
+    types = toggleTypeSelection(types, 'Ground', 2);
+    assert.deepEqual(types, ['Dragon']);
+
+    // 2. Form-to-base normalization (rotomwash -> rotom)
+    const masteredSet = buildNormalizedSpeciesIdSet(['rotomwash', 'swampert'], getDexSpeciesById);
+    assert.ok(isSpeciesInNormalizedSet('rotom', masteredSet, getDexSpeciesById));
+    assert.ok(isSpeciesInNormalizedSet('rotomwash', masteredSet, getDexSpeciesById));
+    assert.ok(!isSpeciesInNormalizedSet('pikachu', masteredSet, getDexSpeciesById));
+
+    // 3. Common matcher: dual-type, gen, mastery, special pool, and search (#num / 超能力 / ability / nature)
+    const swampert = {
+      speciesId: 'swampert',
+      name: 'Swampert',
+      zhName: '巨沼怪',
+      num: 260,
+      gen: 3,
+      types: ['Water', 'Ground'],
+      abilities: ['Torrent', 'Damp'],
+      isShiny: true,
+      isMastered: true,
+      isLegendary: false,
+      hasMasteryReward: true,
+      extraSearchTokens: ['固执'],
+    };
+    const gardevoir = {
+      speciesId: 'gardevoir',
+      name: 'Gardevoir',
+      zhName: '沙奈朵',
+      num: 282,
+      gen: 3,
+      types: ['Psychic', 'Fairy'],
+      abilities: ['Trace', 'Synchronize'],
+      isShiny: false,
+      isMastered: false,
+      isLegendary: false,
+      hasMasteryReward: true,
+    };
+
+    assert.ok(
+      matchesCommonPokemonFilters(swampert, {
+        ...DEFAULT_COMMON_POKEMON_FILTER,
+        selectedGen: 3,
+        selectedTypes: ['Water', 'Ground'],
+        onlyShiny: true,
+        masteryFilter: 'mastered',
+        specialFilter: 'has_mastery_reward',
+      })
+    );
+    assert.ok(
+      !matchesCommonPokemonFilters(gardevoir, {
+        ...DEFAULT_COMMON_POKEMON_FILTER,
+        selectedTypes: ['Water', 'Ground'],
+      })
+    );
+    assert.ok(
+      matchesCommonPokemonFilters(gardevoir, {
+        ...DEFAULT_COMMON_POKEMON_FILTER,
+        query: '超能力',
+        masteryFilter: 'unmastered',
+      })
+    );
+    assert.ok(
+      matchesCommonPokemonFilters(swampert, {
+        ...DEFAULT_COMMON_POKEMON_FILTER,
+        query: '#260',
+      })
+    );
+    assert.ok(
+      matchesCommonPokemonFilters(swampert, {
+        ...DEFAULT_COMMON_POKEMON_FILTER,
+        query: '固执',
+      })
+    );
+    assert.equal(
+      countAdvancedPanelFilters({
+        selectedGen: 3,
+        selectedTypes: ['Water', 'Ground'],
+        masteryFilter: 'unmastered',
+        specialFilter: 'has_mastery_reward',
+      }),
+      5
+    );
   });
 });

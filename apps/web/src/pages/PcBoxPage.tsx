@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReleaseButton } from '../components/ReleaseButton';
 import { PcCleanupList } from '../components/ReleaseMembers';
 import { getDexSpeciesById, getEffectiveSpeciesTypes, getHubEvolutionOptions } from '@rogue/battle-adapter/battle';
-import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
+import { getNatureZh, getSpeciesZh } from '@rogue/assets/client';
 import {
   classifyPcBoxBucket,
+  getMasteryAchievementsForSpecies,
   getPcBoxBucketCounts,
   hasHubUpgrade,
   reviewPcCleanup,
@@ -18,20 +20,44 @@ import {
   type PlayerProfile,
   type SafariMonRecord,
 } from '@rogue/shared';
+import { Crown, RotateCcw } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
 import { PartnerCultivationSheet } from '../components/PartnerCultivationSheet';
+import {
+  PokemonAdvancedFilterPanel,
+  PokemonFilterToolbar,
+  PokemonQuickFilterChips,
+  type SortOption,
+} from '../components/PokemonFilterControls';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { UniqueBadge } from '../components/UniqueBadge';
-import { NoticeBar, WfSearchInput, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 import { checkPcRelease } from '../utils/releaseResult';
 import { battleAudio } from '../utils/battleAudio';
+import {
+  DEFAULT_COMMON_POKEMON_FILTER,
+  buildNormalizedSpeciesIdSet,
+  countAdvancedPanelFilters,
+  hasAnyCommonFilter,
+  isSpeciesInNormalizedSet,
+  matchesCommonPokemonFilters,
+  type CommonPokemonFilterState,
+} from '../utils/pokemonFilters';
 import { getIvTotal } from '../utils/pokemonStats';
 
 type BoxTab = 'regular' | 'unique' | 'exotic' | 'legends';
-type SortMode = 'recent' | 'iv' | 'shiny';
+type PcSortMode = 'recent' | 'dex' | 'iv' | 'level' | 'shiny';
 const PC_BOX_PAGE_SIZE = 30;
+
+const PC_SORT_OPTIONS: Array<SortOption<PcSortMode>> = [
+  { id: 'recent', label: '最新获得' },
+  { id: 'dex', label: '图鉴编号' },
+  { id: 'iv', label: '高个体' },
+  { id: 'level', label: '高等级' },
+  { id: 'shiny', label: '闪光优先' },
+];
 
 interface PcBoxPageProps {
   profile: PlayerProfile | null;
@@ -43,17 +69,28 @@ interface PcBoxPageProps {
 /**
  * PC Storage Box (电脑): Manages the player's actually owned individual Pokémon
  * (stored pokéball, nature, ability, 6x 0-31 IVs, set default starter / daycare partner, release).
- * Distinct from Pokédex (图鉴), which is the read-only species encyclopedia & collection tracker.
+ * Shares unified search/type/gen/shiny/mastery/special filtering with Pokédex (图鉴).
  */
 export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }: PcBoxPageProps) {
   const [boxTab, setBoxTab] = useState<BoxTab>('regular');
-  const [sortMode, setSortMode] = useState<SortMode>('recent');
-  const [query, setQuery] = useState('');
+  const [sortMode, setSortMode] = useState<PcSortMode>('recent');
+  const [filters, setFilters] = useState<CommonPokemonFilterState>(DEFAULT_COMMON_POKEMON_FILTER);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const listTopRef = useRef<HTMLDivElement>(null);
   const [busyCleanup, setBusyCleanup] = useState(false);
+
+  const patchFilters = (patch: Partial<CommonPokemonFilterState>) => {
+    setFilters((prev) => ({ ...prev, ...patch }));
+    setPage(1);
+  };
+
+  const resetFilters = () => {
+    setFilters(DEFAULT_COMMON_POKEMON_FILTER);
+    setPage(1);
+  };
 
   const goToPage = (nextPage: number) => {
     setPage(nextPage);
@@ -63,6 +100,10 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
   const daycareSlotSet = useMemo(() => new Set(profile?.daycareSlotUids ?? []), [profile?.daycareSlotUids]);
+  const masteredSet = useMemo(
+    () => buildNormalizedSpeciesIdSet(profile?.masteredSpeciesIds, getDexSpeciesById),
+    [profile?.masteredSpeciesIds]
+  );
 
   const storedMons = useMemo<SafariMonRecord[]>(() => {
     const raw = profile?.safariMons ?? [];
@@ -104,8 +145,33 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
     () => storedMons.filter((m) => classifyPcBoxBucket(m) === 'legend'),
     [storedMons]
   );
+  const currentBucketMons = useMemo(
+    () =>
+      boxTab === 'legends'
+        ? legendMons
+        : boxTab === 'unique'
+          ? uniqueMons
+          : boxTab === 'exotic'
+            ? exoticMons
+            : regularMons,
+    [boxTab, legendMons, uniqueMons, exoticMons, regularMons]
+  );
+
+  const bucketShinyCount = useMemo(
+    () => currentBucketMons.reduce((acc, m) => acc + (m.shiny ? 1 : 0), 0),
+    [currentBucketMons]
+  );
+  const bucketMasteredCount = useMemo(
+    () =>
+      currentBucketMons.reduce(
+        (acc, m) => acc + (isSpeciesInNormalizedSet(m.speciesId, masteredSet, getDexSpeciesById) ? 1 : 0),
+        0
+      ),
+    [currentBucketMons, masteredSet]
+  );
+
   const review = useMemo(() => reviewPcCleanup(profile ?? {}), [profile]);
-  const positions = useMemo(() => new Map(review.rows.map(row => [row.mon.uid, row.position])), [review]);
+  const positions = useMemo(() => new Map(review.rows.map((row) => [row.mon.uid, row.position])), [review]);
   const cleanupPlan = review.plan;
 
   useEffect(() => {
@@ -119,12 +185,20 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
     setBusyCleanup(true);
     setCleanupNotice(null);
     try {
-      const res = await apiFetch(`/api/profile/${profile.id}/pc-cleanup-duplicates`, {
-        method: 'POST',
-        body: JSON.stringify({ actionExpected }),
-      }, checkPcRelease(profile, removeUids, actionExpected.refundMoney));
+      const res = await apiFetch(
+        `/api/profile/${profile.id}/pc-cleanup-duplicates`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ actionExpected }),
+        },
+        checkPcRelease(profile, removeUids, actionExpected.refundMoney)
+      );
       const data = (await res.json()) as {
-        removedCount: number; removedUids: string[]; refundMoney: number; profile?: PlayerProfile; error?: string;
+        removedCount: number;
+        removedUids: string[];
+        refundMoney: number;
+        profile?: PlayerProfile;
+        error?: string;
       };
       if (!res.ok || !data.profile) {
         setCleanupNotice({ tone: 'error', text: data.error ?? '请重新读取进度，核对仓库和金币。' });
@@ -133,7 +207,12 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
       onProfileUpdated(data.profile);
       setCleanupNotice({
         tone: 'success',
-        text: '已清理 ' + data.removedCount + ' 只重复个体，研究补贴 +₽' + data.refundMoney.toLocaleString() + ' 已到账。',
+        text:
+          '已清理 ' +
+          data.removedCount +
+          ' 只重复个体，研究补贴 +₽' +
+          data.refundMoney.toLocaleString() +
+          ' 已到账。',
       });
     } catch {
       setCleanupNotice({ tone: 'error', text: '结果待核对，请重新读取进度，查看仓库和金币。' });
@@ -148,39 +227,55 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
   const preferredPartnerUid = profile?.preferredDaycarePartnerUid;
 
   const filteredMons = useMemo(() => {
-    const base =
-      boxTab === 'legends'
-        ? legendMons
-        : boxTab === 'unique'
-          ? uniqueMons
-          : boxTab === 'exotic'
-            ? exoticMons
-            : regularMons;
-    const kw = query.trim().toLowerCase();
     const isPatch = Boolean(profile?.patchMode);
-    const list = base.filter((m) => {
-      if (!kw) return true;
-      const zh = getSpeciesZh(m.speciesId, m.name).toLowerCase();
-      const titleZh = (m.uniqueMeta?.titleZh ?? '').toLowerCase();
+    const list = currentBucketMons.filter((m) => {
+      const dex = getDexSpeciesById(m.speciesId);
       const effTypes = getEffectiveSpeciesTypes(m.speciesId, isPatch);
-      return (
-        zh.includes(kw) ||
-        titleZh.includes(kw) ||
-        m.speciesId.includes(kw) ||
-        getNatureZh(m.nature).includes(kw) ||
-        effTypes.some((t) => getTypeZh(t).includes(kw) || t.toLowerCase().includes(kw))
+      const isMastered = isSpeciesInNormalizedSet(m.speciesId, masteredSet, getDexSpeciesById);
+      const abilities = [m.ability, ...Object.values(dex?.abilities ?? {})].filter(Boolean) as string[];
+      return matchesCommonPokemonFilters(
+        {
+          speciesId: m.speciesId,
+          name: dex?.name ?? m.name,
+          zhName: getSpeciesZh(m.speciesId, m.name),
+          num: m.dexNum || dex?.num || 0,
+          gen: dex?.gen ?? 0,
+          types: effTypes,
+          abilities,
+          isShiny: Boolean(m.shiny),
+          isMastered,
+          isLegendary: Boolean(m.isLegendary) || isLegendaryOrMythicalSpecies(m.speciesId),
+          hasMasteryReward: getMasteryAchievementsForSpecies(m.speciesId).length > 0,
+          extraSearchTokens: [getNatureZh(m.nature), m.uniqueMeta?.titleZh ?? ''].filter(Boolean),
+        },
+        filters
       );
     });
     const sorted = [...list];
-    if (sortMode === 'iv') {
+    if (sortMode === 'dex') {
+      sorted.sort((a, b) => {
+        const aNum = a.dexNum || getDexSpeciesById(a.speciesId)?.num || 9999;
+        const bNum = b.dexNum || getDexSpeciesById(b.speciesId)?.num || 9999;
+        return aNum - bNum || getIvTotal(b.ivs) - getIvTotal(a.ivs);
+      });
+    } else if (sortMode === 'iv') {
       sorted.sort((a, b) => getIvTotal(b.ivs) - getIvTotal(a.ivs));
+    } else if (sortMode === 'level') {
+      sorted.sort(
+        (a, b) =>
+          (b.hubLevel ?? STARTER_MON_LEVEL) - (a.hubLevel ?? STARTER_MON_LEVEL) ||
+          getIvTotal(b.ivs) - getIvTotal(a.ivs)
+      );
     } else if (sortMode === 'shiny') {
       sorted.sort((a, b) => Number(b.shiny) - Number(a.shiny) || getIvTotal(b.ivs) - getIvTotal(a.ivs));
     } else {
       sorted.reverse();
     }
     return sorted;
-  }, [boxTab, legendMons, regularMons, uniqueMons, exoticMons, query, sortMode, profile?.patchMode]);
+  }, [currentBucketMons, filters, sortMode, profile?.patchMode, masteredSet]);
+
+  const advancedFilterCount = countAdvancedPanelFilters(filters);
+  const anyFilterActive = hasAnyCommonFilter(filters);
 
   const starterRecord =
     (preferredStarterUid && storedMons.find((m) => m.uid === preferredStarterUid)) ||
@@ -193,7 +288,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
 
   return (
     <div className="relative flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      {/* Compact Active Partner Bar (Theme-synced panel, zero white border or subtitle bloat) */}
+      {/* Compact Active Partner Bar */}
       <div className="wf-panel flex items-center justify-between gap-2.5 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           {starterRecord && (
@@ -241,7 +336,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
         )}
       </div>
 
-      {/* Box Selector & Filter Panel */}
+      {/* Box Selector & Aligned Filter Panel */}
       <div ref={listTopRef} className="wf-panel scroll-mt-2 space-y-2 p-2.5">
         <WfSegment
           size="sm"
@@ -258,31 +353,9 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           ]}
         />
 
-        <div className="flex items-center gap-2">
-          <WfSearchInput
-            value={query}
-            onChange={(val) => {
-              setQuery(val);
-              setPage(1);
-            }}
-            placeholder="搜索名称 / 性格 / 属性"
-            className="flex-1"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setSortMode((m) => (m === 'recent' ? 'iv' : m === 'iv' ? 'shiny' : 'recent'));
-              setPage(1);
-            }}
-            className="wf-btn wf-btn-slate h-9 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-          >
-            {sortMode === 'recent' ? '最新' : sortMode === 'iv' ? '高个体' : '闪光'}
-          </button>
-        </div>
-
-        {/* Current bucket capacity */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
-          <div className="font-pixel-num font-bold text-[var(--wf-ink-muted)]">
+        {/* Quick Status Strip: Capacity + Aligned Shiny/Mastery Chips */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="font-pixel-num flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
             {(() => {
               const cur =
                 boxTab === 'regular'
@@ -293,28 +366,101 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                       ? { label: '异域仓', used: bucketCounts.exotic, cap: PC_BOX_EXOTIC_CAPACITY }
                       : { label: '传说仓', used: bucketCounts.legend, cap: PC_BOX_LEGEND_CAPACITY };
               return (
-                <span className={cur.used >= cur.cap ? 'text-rose-600 dark:text-rose-400' : ''}>
+                <span
+                  className={
+                    cur.used >= cur.cap
+                      ? 'shrink-0 text-rose-600 dark:text-rose-400'
+                      : 'shrink-0 text-[color:var(--skin-accent-strong)]'
+                  }
+                >
                   {cur.label} {cur.used}/{cur.cap}
                 </span>
               );
             })()}
+            <PokemonQuickFilterChips
+              onlyShiny={filters.onlyShiny}
+              shinyCount={bucketShinyCount}
+              onToggleShiny={() => patchFilters({ onlyShiny: !filters.onlyShiny })}
+              masteryFilter={filters.masteryFilter}
+              masteredCount={bucketMasteredCount}
+              onToggleMastery={() =>
+                patchFilters({
+                  masteryFilter: filters.masteryFilter === 'mastered' ? 'all' : 'mastered',
+                })
+              }
+            />
           </div>
+          {anyFilterActive && !filterOpen && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-[var(--wf-seg-bg)] px-2 text-[10px] font-black text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]"
+            >
+              <RotateCcw className="h-2.5 w-2.5" />
+              <span>重置</span>
+            </button>
+          )}
         </div>
+
+        {/* Aligned Toolbar Row: Search + Filter Drawer Toggle + Sort Select */}
+        <PokemonFilterToolbar
+          query={filters.query}
+          onQueryChange={(val) => patchFilters({ query: val })}
+          placeholder="搜索名称 / 属性 / 特性..."
+          filterOpen={filterOpen}
+          onToggleFilterOpen={() => setFilterOpen((v) => !v)}
+          advancedFilterCount={advancedFilterCount}
+          sortValue={sortMode}
+          sortOptions={PC_SORT_OPTIONS}
+          onSortChange={(next) => {
+            setSortMode(next);
+            setPage(1);
+          }}
+        />
+
+        {filterOpen && (
+          <PokemonAdvancedFilterPanel
+            state={filters}
+            onChange={patchFilters}
+            onReset={resetFilters}
+            matchedCount={filteredMons.length}
+            totalCount={currentBucketMons.length}
+            hasAnyFilter={anyFilterActive}
+          />
+        )}
+
         {profile && cleanupPlan.removeCount > 0 && (
           <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
             <p className="text-xs font-bold text-[var(--wf-ink-muted)]">
               重复 {cleanupPlan.removeCount} 只
             </p>
             <ReleaseButton
-              title="全仓清理重复" count={cleanupPlan.removeCount} disabled={busyCleanup}
+              title="全仓清理重复"
+              count={cleanupPlan.removeCount}
+              disabled={busyCleanup}
               className="wf-btn wf-btn-slate min-h-11 shrink-0 px-3 text-xs"
               consequence={`全仓将放生 ${cleanupPlan.removeCount} 只，预计补贴 +₽${cleanupPlan.refundMoney.toLocaleString()}。放生后不可撤销。`}
-              snapshot={[profile.id, profile.money, profile.safariMons, profile.preferredStarterUid,
-                profile.preferredStarterSpeciesId, profile.preferredDaycarePartnerUid,
-                profile.preferredDaycarePartnerId, profile.daycareSlotUids, boxTab, sortMode, query, page, selectedUid, cleanupPlan]}
+              snapshot={[
+                profile.id,
+                profile.money,
+                profile.safariMons,
+                profile.preferredStarterUid,
+                profile.preferredStarterSpeciesId,
+                profile.preferredDaycarePartnerUid,
+                profile.preferredDaycarePartnerId,
+                profile.daycareSlotUids,
+                boxTab,
+                sortMode,
+                filters,
+                page,
+                selectedUid,
+                cleanupPlan,
+              ]}
               preview={() => <PcCleanupList rows={review.rows} />}
               onConfirm={handleBulkCleanup}
-            >{busyCleanup ? '清理中…' : '全仓清理重复'}</ReleaseButton>
+            >
+              {busyCleanup ? '清理中…' : '全仓清理重复'}
+            </ReleaseButton>
           </div>
         )}
         {review.ambiguous && <NoticeBar tone="warning">仓位信息有冲突，请重新读取进度后核对。</NoticeBar>}
@@ -335,8 +481,8 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
       ) : filteredMons.length === 0 ? (
         <div className="wf-panel flex flex-col items-center gap-3 border-dashed px-4 py-8 text-center">
           <p className="text-xs font-bold text-[var(--wf-ink-muted)]">
-            {query.trim()
-              ? `未找到匹配「${query.trim()}」的宝可梦`
+            {anyFilterActive
+              ? '暂无匹配当前筛选条件的宝可梦'
               : boxTab === 'legends'
                 ? hasLegendsCave
                   ? '暂无传说宝可梦'
@@ -347,16 +493,13 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                     ? '暂无异域宝可梦'
                     : '电脑盒子为空'}
           </p>
-          {query.trim() ? (
+          {anyFilterActive ? (
             <button
               type="button"
-              onClick={() => {
-                setQuery('');
-                setPage(1);
-              }}
+              onClick={resetFilters}
               className="wf-btn wf-btn-slate h-8 px-4 text-xs"
             >
-              清空搜索
+              重置筛选
             </button>
           ) : boxTab === 'regular' && storedMons.length === 0 ? (
             <button
@@ -378,89 +521,98 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             <>
               <div className="grid grid-cols-3 gap-2">
                 {pageMons.map((mon) => {
-            const ivTotal = getIvTotal(mon.ivs);
-            const hubLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(mon.hubLevel ?? STARTER_MON_LEVEL)));
-            const inDaycare = daycareSlotSet.has(mon.uid);
-            const canEvolveNow = getHubEvolutionOptions(mon.speciesId, hubLevel, {
-              item: mon.item,
-              evoItemBag: profile?.hubBag?.evoItems,
-              patchMode: Boolean(profile?.patchMode),
-            }).some((o) => o.eligible);
-            const isStarter = starterRecord ? starterRecord.uid === mon.uid : preferredStarter === mon.speciesId;
-            const isPartner = partnerRecord ? partnerRecord.uid === mon.uid : preferredPartner === mon.speciesId;
-            const isLegacyCard = !mon.uid || mon.uid.startsWith('legacy-') || review.ambiguous;
-            return (
-              <button
-                key={mon.uid}
-                type="button"
-                onClick={() => {
-                  battleAudio.playCry(mon.speciesId);
-                  if (!isLegacyCard) setSelectedUid(mon.uid);
-                }}
-                className={`wf-card wf-card-interactive relative flex flex-col items-center p-2 pt-3 text-center active:scale-[0.98] ${
-                  isStarter
-                    ? '!border-[color:var(--skin-accent)] ring-1 ring-[color:var(--skin-accent)]/35'
-                    : isPartner
-                      ? '!border-[#ff9421] ring-1 ring-[#ff9421]/35'
-                      : ''
-                }`}
-              >
-                <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5">
-                  <ItemSprite itemKey={mon.pokeball || 'poke-ball'} className="h-3.5 w-3.5" />
-                  {mon.item && <ItemSprite itemKey={mon.item} className="h-3.5 w-3.5" />}
-                </div>
-                <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
-                  {mon.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
-                  {(mon.uniqueMeta || mon.isUniqueVariant) && (
-                    <UniqueBadge rarity={mon.uniqueMeta?.rarity ?? 'EXOTIC'} iconOnly compact />
-                  )}
-                </div>
+                  const ivTotal = getIvTotal(mon.ivs);
+                  const hubLevel = Math.max(
+                    STARTER_MON_LEVEL,
+                    Math.min(100, Math.floor(mon.hubLevel ?? STARTER_MON_LEVEL))
+                  );
+                  const inDaycare = daycareSlotSet.has(mon.uid);
+                  const isMastered = isSpeciesInNormalizedSet(mon.speciesId, masteredSet, getDexSpeciesById);
+                  const canEvolveNow = getHubEvolutionOptions(mon.speciesId, hubLevel, {
+                    item: mon.item,
+                    evoItemBag: profile?.hubBag?.evoItems,
+                    patchMode: Boolean(profile?.patchMode),
+                  }).some((o) => o.eligible);
+                  const isStarter = starterRecord
+                    ? starterRecord.uid === mon.uid
+                    : preferredStarter === mon.speciesId;
+                  const isPartner = partnerRecord
+                    ? partnerRecord.uid === mon.uid
+                    : preferredPartner === mon.speciesId;
+                  const isLegacyCard = !mon.uid || mon.uid.startsWith('legacy-') || review.ambiguous;
+                  return (
+                    <button
+                      key={mon.uid}
+                      type="button"
+                      onClick={() => {
+                        battleAudio.playCry(mon.speciesId);
+                        if (!isLegacyCard) setSelectedUid(mon.uid);
+                      }}
+                      className={`wf-card wf-card-interactive relative flex flex-col items-center p-2 pt-3 text-center active:scale-[0.98] ${
+                        isStarter
+                          ? '!border-[color:var(--skin-accent)] ring-1 ring-[color:var(--skin-accent)]/35'
+                          : isPartner
+                            ? '!border-[#ff9421] ring-1 ring-[#ff9421]/35'
+                            : ''
+                      }`}
+                    >
+                      <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5">
+                        <ItemSprite itemKey={mon.pokeball || 'poke-ball'} className="h-3.5 w-3.5" />
+                        {mon.item && <ItemSprite itemKey={mon.item} className="h-3.5 w-3.5" />}
+                      </div>
+                      <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
+                        {isMastered && <Crown className="h-3.5 w-3.5 text-[#0ea5e9] dark:text-sky-400" />}
+                        {mon.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
+                        {(mon.uniqueMeta || mon.isUniqueVariant) && (
+                          <UniqueBadge rarity={mon.uniqueMeta?.rarity ?? 'EXOTIC'} iconOnly compact />
+                        )}
+                      </div>
 
-                <PokemonSprite
-                  speciesId={mon.speciesId}
-                  dexNum={mon.dexNum || undefined}
-                  shiny={mon.shiny}
-                  variant="sky-gen9"
-                  className="mt-2 h-14 w-14 object-contain"
-                />
-                <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
-                  {mon.uniqueMeta?.titleZh || getSpeciesZh(mon.speciesId, mon.name)}
-                </span>
-                <div className="font-pixel-num mt-0.5 flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  <span className="font-black text-[color:var(--skin-accent-strong)]">Lv.{hubLevel}</span>
-                  {!isLegacyCard && positions.has(mon.uid) && (
-                    <span>#{positions.get(mon.uid)}</span>
-                  )}
-                </div>
-                <div className="mt-0.5 flex max-w-full flex-wrap items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  {isStarter && (
-                    <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[10px] font-black leading-tight text-white">
-                      搭档
-                    </span>
-                  )}
-                  {!isStarter && isPartner && (
-                    <span className="wf-keep-white rounded bg-[#ff9421] px-1 text-[10px] font-black leading-tight text-white">
-                      双打
-                    </span>
-                  )}
-                  {inDaycare && (
-                    <span className="wf-keep-white rounded bg-[#0284c7] px-1 text-[10px] font-black leading-tight text-white">
-                      寄放
-                    </span>
-                  )}
-                  {canEvolveNow && (
-                    <span className="wf-keep-white rounded bg-emerald-600 px-1 text-[10px] font-black leading-tight text-white">
-                      可进化
-                    </span>
-                  )}
-                  <span className="truncate">
-                    {getNatureZh(mon.nature)}·
-                    <strong className="font-pixel-num text-[#c2410c] dark:text-[#fbbf24]">{ivTotal}</strong>
-                  </span>
-                </div>
-              </button>
-            );
-          })}
+                      <PokemonSprite
+                        speciesId={mon.speciesId}
+                        dexNum={mon.dexNum || undefined}
+                        shiny={mon.shiny}
+                        variant="sky-gen9"
+                        className="mt-2 h-14 w-14 object-contain"
+                      />
+                      <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
+                        {mon.uniqueMeta?.titleZh || getSpeciesZh(mon.speciesId, mon.name)}
+                      </span>
+                      <div className="font-pixel-num mt-0.5 flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        <span className="font-black text-[color:var(--skin-accent-strong)]">Lv.{hubLevel}</span>
+                        {!isLegacyCard && positions.has(mon.uid) && <span>#{positions.get(mon.uid)}</span>}
+                      </div>
+                      <div className="mt-0.5 flex max-w-full flex-wrap items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        {isStarter && (
+                          <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[10px] font-black leading-tight text-white">
+                            搭档
+                          </span>
+                        )}
+                        {!isStarter && isPartner && (
+                          <span className="wf-keep-white rounded bg-[#ff9421] px-1 text-[10px] font-black leading-tight text-white">
+                            双打
+                          </span>
+                        )}
+                        {inDaycare && (
+                          <span className="wf-keep-white rounded bg-[#0284c7] px-1 text-[10px] font-black leading-tight text-white">
+                            寄放
+                          </span>
+                        )}
+                        {canEvolveNow && (
+                          <span className="wf-keep-white rounded bg-emerald-600 px-1 text-[10px] font-black leading-tight text-white">
+                            可进化
+                          </span>
+                        )}
+                        <span className="truncate">
+                          {getNatureZh(mon.nature)}·
+                          <strong className="font-pixel-num text-[#c2410c] dark:text-[#fbbf24]">
+                            {ivTotal}
+                          </strong>
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
               {totalPages > 1 && (
                 <div className="wf-panel mt-1 flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
@@ -513,7 +665,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           profile={profile}
           monUid={selectedUid}
           showPcActions
-          onReleased={text => setCleanupNotice({ tone: 'success', text })}
+          onReleased={(text) => setCleanupNotice({ tone: 'success', text })}
           onProfileUpdated={onProfileUpdated}
           onClose={() => setSelectedUid(null)}
           onGoTown={onGoTown}
