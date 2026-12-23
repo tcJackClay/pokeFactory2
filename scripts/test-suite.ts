@@ -11560,6 +11560,53 @@ describe('Full Species & Special-Form Localization + Sprite Slug Regression (All
       darkraiUrls.some((u) => u.endsWith('/sprites/gen5/darkrai.png')),
       `darkraimega must include darkrai base Showdown fallback: ${darkraiUrls.join(', ')}`
     );
+
+    // All 21 Showdown-back-missing Z-A/Champions Megas resolve primary Sky Front/Back/Shiny pixel sprites first
+    const expectedSkyMegas: Array<[string, string]> = [
+      ['absolmegaz', 'ABSOL_2'],
+      ['barbaraclemega', 'BARBARACLE_1'],
+      ['baxcaliburmega', 'BAXCALIBUR_1'],
+      ['darkraimega', 'DARKRAI_1'],
+      ['dragalgemega', 'DRAGALGE_1'],
+      ['eelektrossmega', 'EELEKTROSS_1'],
+      ['falinksmega', 'FALINKS_1'],
+      ['garchompmegaz', 'GARCHOMP_2'],
+      ['golisopodmega', 'GOLISOPOD_1'],
+      ['lucariomegaz', 'LUCARIO_2'],
+      ['magearnamega', 'MAGEARNA_2'],
+      ['magearnaoriginalmega', 'MAGEARNA_3'],
+      ['malamarmega', 'MALAMAR_1'],
+      ['pyroarmega', 'PYROAR_1'],
+      ['raichumegax', 'RAICHU_2'],
+      ['raichumegay', 'RAICHU_3'],
+      ['scolipedemega', 'SCOLIPEDE_1'],
+      ['scraftymega', 'SCRAFTY_1'],
+      ['staraptormega', 'STARAPTOR_1'],
+      ['zeraoramega', 'ZERAORA_1'],
+      ['zygardemega', 'ZYGARDE_4'],
+    ];
+    for (const [megaId, skyFile] of expectedSkyMegas) {
+      const backUrls = getPokemonSpriteUrls({ speciesId: megaId, variant: 'sky-gen9-back' });
+      const backShinyUrls = getPokemonSpriteUrls({ speciesId: megaId, shiny: true, variant: 'sky-gen9-back' });
+      const frontUrls = getPokemonSpriteUrls({ speciesId: megaId, variant: 'sky-gen9' });
+      const frontShinyUrls = getPokemonSpriteUrls({ speciesId: megaId, shiny: true, variant: 'sky-gen9' });
+      assert.ok(
+        backUrls[0]?.endsWith(`/Graphics/Pokemon/Back/${skyFile}.png`),
+        `${megaId} back primary must be Sky Back/${skyFile}.png, got ${backUrls[0]}`
+      );
+      assert.ok(
+        backShinyUrls[0]?.endsWith(`/Graphics/Pokemon/Back%20shiny/${skyFile}.png`),
+        `${megaId} shiny back primary must be Sky Back%20shiny/${skyFile}.png, got ${backShinyUrls[0]}`
+      );
+      assert.ok(
+        frontUrls[0]?.endsWith(`/Graphics/Pokemon/Front/${skyFile}.png`),
+        `${megaId} front primary must be Sky Front/${skyFile}.png, got ${frontUrls[0]}`
+      );
+      assert.ok(
+        frontShinyUrls[0]?.endsWith(`/Graphics/Pokemon/Front%20shiny/${skyFile}.png`),
+        `${megaId} shiny front primary must be Sky Front%20shiny/${skyFile}.png, got ${frontShinyUrls[0]}`
+      );
+    }
   });
 
   test('Mastery Achievements catalog: 136 curated families, claim-to-unlock items & Gmax, Floettite isolation, and family deduplication', () => {

@@ -26,6 +26,35 @@ const SKY_SPECIAL_NAMES: Record<string, string> = {
 };
 
 /**
+ * Authoritative La-Base-de-Sky PBS form-index filenames (`<SPECIES>_<N>`) for Z-A / Champions
+ * Mega forms that lack Showdown `gen5-back` (and often `gen5` front) sprites.
+ * Verified against `PBS/pokemon_forms.txt` and live Front / Front shiny / Back / Back shiny CDN trees.
+ */
+const SKY_ALT_FORM_NAMES: Record<string, string> = {
+  'absol-megaz': 'ABSOL_2',
+  'barbaracle-mega': 'BARBARACLE_1',
+  'baxcalibur-mega': 'BAXCALIBUR_1',
+  'darkrai-mega': 'DARKRAI_1',
+  'dragalge-mega': 'DRAGALGE_1',
+  'eelektross-mega': 'EELEKTROSS_1',
+  'falinks-mega': 'FALINKS_1',
+  'garchomp-megaz': 'GARCHOMP_2',
+  'golisopod-mega': 'GOLISOPOD_1',
+  'lucario-megaz': 'LUCARIO_2',
+  'magearna-mega': 'MAGEARNA_2',
+  'magearna-originalmega': 'MAGEARNA_3',
+  'malamar-mega': 'MALAMAR_1',
+  'pyroar-mega': 'PYROAR_1',
+  'raichu-megax': 'RAICHU_2',
+  'raichu-megay': 'RAICHU_3',
+  'scolipede-mega': 'SCOLIPEDE_1',
+  'scrafty-mega': 'SCRAFTY_1',
+  'staraptor-mega': 'STARAPTOR_1',
+  'zeraora-mega': 'ZERAORA_1',
+  'zygarde-mega': 'ZYGARDE_4',
+};
+
+/**
  * Exact alias map for forms that share an identical sprite with another Showdown slug.
  */
 const EXACT_SPRITE_SLUG_ALIASES: Record<string, string> = {
@@ -175,8 +204,9 @@ export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
     );
   }
 
-  // Primary pixel-art source: La-Base-de-Sky Gen 9 pixel sprites (base forms only; alt forms go straight to Showdown)
-  if (variant !== 'official' && !isAltForm) {
+  // Primary pixel-art source: La-Base-de-Sky Gen 9 pixel sprites (base forms + verified alt-form Sky overrides)
+  const skyAltName = SKY_ALT_FORM_NAMES[id];
+  if (variant !== 'official' && (!isAltForm || skyAltName)) {
     const skyFolder = isBack
       ? shiny
         ? 'Back%20shiny'
@@ -184,7 +214,7 @@ export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
       : shiny
         ? 'Front%20shiny'
         : 'Front';
-    urls.push(`${SKY_BASE}/${skyFolder}/${skyName}.png`);
+    urls.push(`${SKY_BASE}/${skyFolder}/${skyAltName ?? skyName}.png`);
   }
 
   // Pixel-art fallback: Showdown Gen 5 pixel sprites
