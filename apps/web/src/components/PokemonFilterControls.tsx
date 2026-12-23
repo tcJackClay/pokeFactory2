@@ -297,7 +297,7 @@ export function PokemonFilterModal({
     <WfModal
       variant="sheet"
       onClose={onClose}
-      panelClassName="max-h-[90dvh] pb-3.5 pt-2.5"
+      panelClassName="max-h-[90dvh] !p-3 !pb-[max(0.75rem,var(--sab))]"
       title={
         <>
           <SlidersHorizontal className="h-4 w-4 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]" />
@@ -308,12 +308,13 @@ export function PokemonFilterModal({
         </>
       }
     >
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto text-xs">
-        {/* 1. Mastery — Unified WfSegment */}
+      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-xs">
+        {/* 1. Mastery — Compact Native WfSegment */}
         <div>
-          <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">名人堂精通</div>
+          <div className="mb-1 text-[10.5px] font-black text-[var(--wf-ink-muted)]">名人堂精通</div>
           <WfSegment
             size="sm"
+            className="[&>button]:!min-h-7 [&>button]:!py-0.5 [&>button]:text-[11px]"
             value={state.masteryFilter}
             onChange={(next) => onChange({ masteryFilter: next })}
             options={MASTERY_OPTIONS.map((opt) => ({
@@ -324,11 +325,12 @@ export function PokemonFilterModal({
           />
         </div>
 
-        {/* 2. Special Group — Unified WfSegment */}
+        {/* 2. Special Group — Compact Native WfSegment */}
         <div>
-          <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">特殊分组</div>
+          <div className="mb-1 text-[10.5px] font-black text-[var(--wf-ink-muted)]">特殊分组</div>
           <WfSegment
             size="sm"
+            className="[&>button]:!min-h-7 [&>button]:!py-0.5 [&>button]:text-[11px]"
             value={state.specialFilter}
             onChange={(next) => onChange({ specialFilter: next })}
             options={SPECIAL_OPTIONS.map((opt) => ({
@@ -339,10 +341,10 @@ export function PokemonFilterModal({
           />
         </div>
 
-        {/* 3. Generation — Unified wf-btn grid */}
-        <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-          <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">世代</div>
-          <div className="grid grid-cols-5 gap-1.5">
+        {/* 3. Generation — Compact 5x2 wf-btn grid */}
+        <div className="border-t border-[var(--wf-border-card)] pt-2">
+          <div className="mb-1 text-[10.5px] font-black text-[var(--wf-ink-muted)]">世代</div>
+          <div className="grid grid-cols-5 gap-1">
             {POKEMON_GENERATIONS.map((g) => {
               const active = state.selectedGen === g.id;
               return (
@@ -351,7 +353,7 @@ export function PokemonFilterModal({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onChange({ selectedGen: g.id })}
-                  className={`wf-btn h-8 whitespace-nowrap !rounded-lg px-1 text-[11px] ${
+                  className={`wf-btn h-7 whitespace-nowrap !rounded-lg px-1 text-[10.5px] ${
                     active ? 'wf-btn-cyan' : 'wf-btn-slate'
                   }`}
                 >
@@ -362,21 +364,21 @@ export function PokemonFilterModal({
           </div>
         </div>
 
-        {/* 4. 18 Types — Unified wf-card/wf-btn 4-col grid */}
-        <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-black text-[var(--wf-ink-muted)]">属性（最多选 2 个）</span>
+        {/* 4. 18 Types — Compact 6x3 wf-btn grid (all 18 visible without scroll at 360x660) */}
+        <div className="border-t border-[var(--wf-border-card)] pt-2">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-[10.5px] font-black text-[var(--wf-ink-muted)]">属性（最多选 2 个）</span>
             {state.selectedTypes.length > 0 && (
               <button
                 type="button"
                 onClick={() => onChange({ selectedTypes: [] })}
-                className="text-[10.5px] font-black text-[color:var(--skin-accent-strong)]"
+                className="text-[10px] font-black text-[color:var(--skin-accent-strong)]"
               >
                 清空属性
               </button>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-6 gap-1">
             {ALL_POKEMON_TYPES.map((type) => {
               const active = state.selectedTypes.includes(type);
               return (
@@ -387,11 +389,11 @@ export function PokemonFilterModal({
                   onClick={() =>
                     onChange({ selectedTypes: toggleTypeSelection(state.selectedTypes, type, 2) })
                   }
-                  className={`wf-btn h-8 gap-1 whitespace-nowrap !rounded-lg px-1.5 text-[11px] ${
+                  className={`wf-btn h-7 gap-0.5 whitespace-nowrap !rounded-lg px-0.5 text-[10px] ${
                     active ? 'wf-btn-cyan' : 'wf-btn-slate'
                   }`}
                 >
-                  <TypeBadge type={type} size="2xs" iconOnly className="h-3.5 w-3.5" />
+                  <TypeBadge type={type} size="2xs" iconOnly className="h-3 w-3" />
                   <span>{getTypeZh(type)}</span>
                 </button>
               );
@@ -400,13 +402,13 @@ export function PokemonFilterModal({
         </div>
       </div>
 
-      {/* Unified Footer Actions */}
-      <div className="mt-3 flex shrink-0 items-center gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
+      {/* Compact Footer Actions */}
+      <div className="mt-2.5 flex shrink-0 items-center gap-2 border-t border-[var(--wf-border-card)] pt-2">
         <button
           type="button"
           disabled={!hasAnyFilter && activeCount === 0}
           onClick={onReset}
-          className="wf-btn wf-btn-slate h-10 gap-1 px-4 text-xs disabled:opacity-45"
+          className="wf-btn wf-btn-slate h-9 gap-1 px-3.5 text-xs disabled:opacity-45"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>重置</span>
@@ -414,7 +416,7 @@ export function PokemonFilterModal({
         <button
           type="button"
           onClick={onClose}
-          className="wf-btn wf-btn-cyan h-10 flex-1 text-xs"
+          className="wf-btn wf-btn-cyan h-9 flex-1 text-xs"
         >
           查看 {matchedCount} 只结果
         </button>
