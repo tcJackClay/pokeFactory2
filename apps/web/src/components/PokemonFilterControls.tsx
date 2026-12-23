@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
-import { WfModal, WfSearchInput } from './WfUi';
+import { WfModal, WfSearchInput, WfSegment } from './WfUi';
 import {
   ALL_POKEMON_TYPES,
   POKEMON_GENERATIONS,
@@ -58,16 +58,14 @@ export function PokemonSearchFilterRow({
         aria-haspopup="dialog"
         aria-expanded={filterOpen}
         onClick={onOpenFilter}
-        className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-black transition active:scale-95 ${
-          filterHighlighted
-            ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)]'
-            : 'border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] text-[var(--wf-ink)]'
+        className={`wf-btn h-9 shrink-0 gap-1 !rounded-lg px-2.5 text-[11px] ${
+          filterHighlighted ? 'wf-btn-cyan' : 'wf-btn-slate'
         }`}
       >
         <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
         <span>筛选</span>
         {advancedFilterCount > 0 && (
-          <span className="wf-keep-white font-pixel-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[color:var(--skin-accent)] px-1 text-[9.5px] font-black leading-none text-white">
+          <span className="font-pixel-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-black/20 px-1 text-[9.5px] font-black leading-none text-white">
             {advancedFilterCount}
           </span>
         )}
@@ -95,7 +93,7 @@ export function PokemonSortControl<TSort extends string>({
 }: PokemonSortControlProps<TSort>) {
   const activeSortLabel = sortOptions.find((opt) => opt.id === sortValue)?.label ?? sortOptions[0]?.label ?? '';
   return (
-    <div className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] focus-within:border-[color:var(--skin-accent)] focus-within:ring-2 focus-within:ring-[color:var(--skin-accent)]/40">
+    <div className="wf-card inline-flex h-8 shrink-0 items-stretch overflow-hidden !rounded-lg focus-within:!border-[color:var(--skin-accent)] focus-within:ring-2 focus-within:ring-[color:var(--skin-accent)]/40">
       <div className="relative inline-flex items-center gap-0.5 pl-2 pr-1.5 text-[11px] font-black text-[var(--wf-ink)]">
         <span className="whitespace-nowrap">{activeSortLabel}</span>
         <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--wf-ink-muted)]" />
@@ -298,70 +296,52 @@ export function PokemonFilterModal({
   return (
     <WfModal
       variant="sheet"
+      onClose={onClose}
+      panelClassName="max-h-[90dvh] pb-3.5 pt-2.5"
       title={
-        <span className="inline-flex items-center gap-1.5">
+        <>
+          <SlidersHorizontal className="h-4 w-4 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]" />
           <span>筛选条件</span>
-          <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
+          <span className="font-pixel-num rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
             {matchedCount}/{totalCount}
           </span>
-        </span>
+        </>
       }
-      onClose={onClose}
     >
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
-        {/* 1. Mastery */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-black text-[var(--wf-ink-muted)]">名人堂精通</div>
-          <div className="grid grid-cols-3 gap-1.5">
-            {MASTERY_OPTIONS.map((opt) => {
-              const active = state.masteryFilter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onChange({ masteryFilter: opt.id })}
-                  className={`h-8.5 rounded-lg border text-[11.5px] font-black transition active:scale-95 ${
-                    active
-                      ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/16 text-[color:var(--skin-accent-strong)]'
-                      : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto text-xs">
+        {/* 1. Mastery — Unified WfSegment */}
+        <div>
+          <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">名人堂精通</div>
+          <WfSegment
+            size="sm"
+            value={state.masteryFilter}
+            onChange={(next) => onChange({ masteryFilter: next })}
+            options={MASTERY_OPTIONS.map((opt) => ({
+              id: opt.id,
+              label: opt.label,
+              activeTone: 'cyan',
+            }))}
+          />
         </div>
 
-        {/* 2. Special Group */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-black text-[var(--wf-ink-muted)]">特殊分组</div>
-          <div className="grid grid-cols-3 gap-1.5">
-            {SPECIAL_OPTIONS.map((opt) => {
-              const active = state.specialFilter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onChange({ specialFilter: opt.id })}
-                  className={`h-8.5 rounded-lg border px-1 text-[11.5px] font-black transition active:scale-95 ${
-                    active
-                      ? 'border-[#f59e0b] bg-amber-500/18 text-[#b45309] dark:text-[#fbbf24]'
-                      : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* 2. Special Group — Unified WfSegment */}
+        <div>
+          <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">特殊分组</div>
+          <WfSegment
+            size="sm"
+            value={state.specialFilter}
+            onChange={(next) => onChange({ specialFilter: next })}
+            options={SPECIAL_OPTIONS.map((opt) => ({
+              id: opt.id,
+              label: opt.label,
+              activeTone: 'gold',
+            }))}
+          />
         </div>
 
-        {/* 3. Generation (5-col region labels, max 3 chars, zero wrap at 360px) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-black text-[var(--wf-ink-muted)]">世代</div>
+        {/* 3. Generation — Unified wf-btn grid */}
+        <div className="border-t border-[var(--wf-border-card)] pt-2.5">
+          <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">世代</div>
           <div className="grid grid-cols-5 gap-1.5">
             {POKEMON_GENERATIONS.map((g) => {
               const active = state.selectedGen === g.id;
@@ -371,10 +351,8 @@ export function PokemonFilterModal({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onChange({ selectedGen: g.id })}
-                  className={`h-8 whitespace-nowrap rounded-lg border px-1 text-[11px] font-black transition active:scale-95 ${
-                    active
-                      ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/16 text-[color:var(--skin-accent-strong)]'
-                      : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+                  className={`wf-btn h-8 whitespace-nowrap !rounded-lg px-1 text-[11px] ${
+                    active ? 'wf-btn-cyan' : 'wf-btn-slate'
                   }`}
                 >
                   {g.shortLabel}
@@ -384,9 +362,9 @@ export function PokemonFilterModal({
           </div>
         </div>
 
-        {/* 4. 18 Types (4-col wide pills: icon + full 2-char Chinese label, zero truncation at 360px) */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
+        {/* 4. 18 Types — Unified wf-card/wf-btn 4-col grid */}
+        <div className="border-t border-[var(--wf-border-card)] pt-2.5">
+          <div className="mb-1.5 flex items-center justify-between">
             <span className="text-[11px] font-black text-[var(--wf-ink-muted)]">属性（最多选 2 个）</span>
             {state.selectedTypes.length > 0 && (
               <button
@@ -409,10 +387,8 @@ export function PokemonFilterModal({
                   onClick={() =>
                     onChange({ selectedTypes: toggleTypeSelection(state.selectedTypes, type, 2) })
                   }
-                  className={`inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-1.5 text-[11px] font-black transition active:scale-95 ${
-                    active
-                      ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/18 text-[var(--wf-ink)] ring-1 ring-[color:var(--skin-accent)]/35'
-                      : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+                  className={`wf-btn h-8 gap-1 whitespace-nowrap !rounded-lg px-1.5 text-[11px] ${
+                    active ? 'wf-btn-cyan' : 'wf-btn-slate'
                   }`}
                 >
                   <TypeBadge type={type} size="2xs" iconOnly className="h-3.5 w-3.5" />
@@ -424,8 +400,8 @@ export function PokemonFilterModal({
         </div>
       </div>
 
-      {/* Fixed Bottom Action Footer */}
-      <div className="mt-3 flex shrink-0 items-center gap-2 border-t border-[var(--wf-border-card)] pt-3">
+      {/* Unified Footer Actions */}
+      <div className="mt-3 flex shrink-0 items-center gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
         <button
           type="button"
           disabled={!hasAnyFilter && activeCount === 0}
