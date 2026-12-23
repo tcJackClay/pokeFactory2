@@ -23,15 +23,15 @@ export const ALL_POKEMON_TYPES = [
 
 export const POKEMON_GENERATIONS: Array<{ id: number; label: string; shortLabel: string }> = [
   { id: 0, label: '全世代', shortLabel: '全世代' },
-  { id: 1, label: 'G1 关都', shortLabel: 'G1 关都' },
-  { id: 2, label: 'G2 城都', shortLabel: 'G2 城都' },
-  { id: 3, label: 'G3 丰缘', shortLabel: 'G3 丰缘' },
-  { id: 4, label: 'G4 神奥', shortLabel: 'G4 神奥' },
-  { id: 5, label: 'G5 合众', shortLabel: 'G5 合众' },
-  { id: 6, label: 'G6 卡洛斯', shortLabel: 'G6 卡洛斯' },
-  { id: 7, label: 'G7 阿罗拉', shortLabel: 'G7 阿罗拉' },
-  { id: 8, label: 'G8 伽勒尔', shortLabel: 'G8 伽勒尔' },
-  { id: 9, label: 'G9 帕底亚', shortLabel: 'G9 帕底亚' },
+  { id: 1, label: 'G1 关都', shortLabel: '关都' },
+  { id: 2, label: 'G2 城都', shortLabel: '城都' },
+  { id: 3, label: 'G3 丰缘', shortLabel: '丰缘' },
+  { id: 4, label: 'G4 神奥', shortLabel: '神奥' },
+  { id: 5, label: 'G5 合众', shortLabel: '合众' },
+  { id: 6, label: 'G6 卡洛斯', shortLabel: '卡洛斯' },
+  { id: 7, label: 'G7 阿罗拉', shortLabel: '阿罗拉' },
+  { id: 8, label: 'G8 伽勒尔', shortLabel: '伽勒尔' },
+  { id: 9, label: 'G9 帕底亚', shortLabel: '帕底亚' },
 ];
 
 export type MasteryFilter = 'all' | 'mastered' | 'unmastered';

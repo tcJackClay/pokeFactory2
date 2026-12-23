@@ -7,7 +7,7 @@ import {
 import { getMoveZh, getSpeciesZh } from '@rogue/assets/client';
 import { getMasteryAchievementsForSpecies, UNIQUE_LAB_SIGNALS_CATALOG } from '@rogue/core';
 import type { PlayerProfile, UniqueLabSignalDefinition } from '@rogue/shared';
-import { Crown, RotateCcw } from 'lucide-react';
+import { Crown } from 'lucide-react';
 import { PatchModeIcon } from '../components/BattleIcons';
 import {
   applyPatchModeToDexSpecies,
@@ -15,9 +15,11 @@ import {
   type EnrichedDexSpecies,
 } from '../components/PokedexDetailModal';
 import {
-  PokemonAdvancedFilterPanel,
-  PokemonFilterToolbar,
+  PokemonActiveFilterChips,
+  PokemonFilterModal,
   PokemonQuickFilterChips,
+  PokemonSearchFilterRow,
+  PokemonSortControl,
 } from '../components/PokemonFilterControls';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
@@ -254,45 +256,21 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
 
         {dexMode === 'national' ? (
           <>
-            {/* Progress Strip + Aligned Shiny/Mastered Quick Chips */}
-            <div className="space-y-1.5">
+            {/* Compact Progress Strip */}
+            <div className="space-y-1">
               <div className="flex items-center justify-between gap-1.5">
-                <div className="font-pixel-num flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
-                  <span className="shrink-0 text-[color:var(--skin-accent-strong)]">
-                    {caughtCount}/{allSpecies.length}
-                    <span className="ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">({dexPct}%)</span>
-                  </span>
-                  <PokemonQuickFilterChips
-                    onlyShiny={filters.onlyShiny}
-                    shinyCount={shinyCount}
-                    onToggleShiny={() => patchFilters({ onlyShiny: !filters.onlyShiny })}
-                    masteryFilter={filters.masteryFilter}
-                    masteredCount={masteredCount}
-                    onToggleMastery={() =>
-                      patchFilters({
-                        masteryFilter: filters.masteryFilter === 'mastered' ? 'all' : 'mastered',
-                      })
-                    }
-                  />
-                  {isPatchMode && (
-                    <span
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#7c3aed]/35 bg-[#7c3aed]/14"
-                      title="补丁模式已开启"
-                      aria-label="补丁模式已开启"
-                    >
-                      <PatchModeIcon variant="badge" className="h-4.5 w-4.5" />
-                    </span>
-                  )}
-                </div>
-                {anyNationalFilterActive && !filterOpen && (
-                  <button
-                    type="button"
-                    onClick={resetNationalFilters}
-                    className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-[var(--wf-seg-bg)] px-2 text-[10px] font-black text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]"
+                <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
+                  {caughtCount}/{allSpecies.length}
+                  <span className="ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">({dexPct}%)</span>
+                </span>
+                {isPatchMode && (
+                  <span
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#7c3aed]/35 bg-[#7c3aed]/14"
+                    title="补丁模式已开启"
+                    aria-label="补丁模式已开启"
                   >
-                    <RotateCcw className="h-2.5 w-2.5" />
-                    <span>重置</span>
-                  </button>
+                    <PatchModeIcon variant="badge" className="h-4 w-4" />
+                  </span>
                 )}
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
@@ -303,38 +281,54 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
               </div>
             </div>
 
-            {/* Aligned Toolbar Row: Search + Filter Drawer Toggle + Sort Select & Direction */}
-            <PokemonFilterToolbar
+            {/* Row 1: Wide Search + Filter Sheet Button */}
+            <PokemonSearchFilterRow
               query={filters.query}
               onQueryChange={(v) => patchFilters({ query: v })}
-              placeholder="搜索名称 / 属性 / 特性"
+              placeholder="搜索名称 / 编号 / 属性 / 特性..."
               filterOpen={filterOpen}
-              onToggleFilterOpen={() => setFilterOpen((v) => !v)}
+              onOpenFilter={() => setFilterOpen(true)}
               advancedFilterCount={advancedFilterCount}
-              sortValue={sortKey}
-              sortDir={sortDir}
-              sortOptions={COMMON_SORT_OPTIONS}
-              onSortChange={(next) => {
-                setSortKey(next);
-                setSortDir(getDefaultSortDirection(next));
-                setVisibleCount(PAGE_SIZE);
-              }}
-              onToggleSortDir={() => {
-                setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
-                setVisibleCount(PAGE_SIZE);
-              }}
             />
 
-            {filterOpen && (
-              <PokemonAdvancedFilterPanel
-                state={filters}
-                onChange={patchFilters}
-                onReset={resetNationalFilters}
-                matchedCount={matched.length}
-                totalCount={allSpecies.length}
-                hasAnyFilter={anyNationalFilterActive}
+            {/* Row 2: Quick Shiny/Mastery Chips + Joined Sort & Direction Control */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <PokemonQuickFilterChips
+                  onlyShiny={filters.onlyShiny}
+                  shinyCount={shinyCount}
+                  onToggleShiny={() => patchFilters({ onlyShiny: !filters.onlyShiny })}
+                  masteryFilter={filters.masteryFilter}
+                  masteredCount={masteredCount}
+                  onToggleMastery={() =>
+                    patchFilters({
+                      masteryFilter: filters.masteryFilter === 'mastered' ? 'all' : 'mastered',
+                    })
+                  }
+                />
+              </div>
+              <PokemonSortControl
+                sortValue={sortKey}
+                sortDir={sortDir}
+                sortOptions={COMMON_SORT_OPTIONS}
+                onSortChange={(next) => {
+                  setSortKey(next);
+                  setSortDir(getDefaultSortDirection(next));
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                onToggleSortDir={() => {
+                  setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+                  setVisibleCount(PAGE_SIZE);
+                }}
               />
-            )}
+            </div>
+
+            {/* Active Advanced Filter Chips */}
+            <PokemonActiveFilterChips
+              state={filters}
+              onChange={patchFilters}
+              onReset={resetNationalFilters}
+            />
 
             {/* Mutually Exclusive 3-State Collection Filter */}
             <WfSegment
@@ -566,6 +560,18 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
           </button>
         </div>
       )}
+
+      {/* Unified Filter Bottom Sheet (National Dex) */}
+      <PokemonFilterModal
+        open={dexMode === 'national' && filterOpen}
+        onClose={() => setFilterOpen(false)}
+        state={filters}
+        onChange={patchFilters}
+        onReset={resetNationalFilters}
+        matchedCount={matched.length}
+        totalCount={allSpecies.length}
+        hasAnyFilter={anyNationalFilterActive}
+      />
 
       {/* 4-Tab Detail Modal (Stats / Moves / Evolutions / Forms) */}
       {selected && (

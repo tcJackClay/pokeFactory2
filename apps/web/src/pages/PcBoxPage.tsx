@@ -20,13 +20,15 @@ import {
   type PlayerProfile,
   type SafariMonRecord,
 } from '@rogue/shared';
-import { Crown, RotateCcw } from 'lucide-react';
+import { Crown } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
 import { PartnerCultivationSheet } from '../components/PartnerCultivationSheet';
 import {
-  PokemonAdvancedFilterPanel,
-  PokemonFilterToolbar,
+  PokemonActiveFilterChips,
+  PokemonFilterModal,
   PokemonQuickFilterChips,
+  PokemonSearchFilterRow,
+  PokemonSortControl,
 } from '../components/PokemonFilterControls';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
@@ -287,6 +289,15 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
       ? storedMons.find((m) => m.speciesId === preferredPartner && m.uid !== starterRecord?.uid)
       : undefined);
 
+  const currentBucketMeta =
+    boxTab === 'regular'
+      ? { label: '常规仓', used: bucketCounts.regular, cap: PC_BOX_REGULAR_CAPACITY }
+      : boxTab === 'unique'
+        ? { label: '独特仓', used: bucketCounts.unique, cap: PC_BOX_UNIQUE_CAPACITY }
+        : boxTab === 'exotic'
+          ? { label: '异域仓', used: bucketCounts.exotic, cap: PC_BOX_EXOTIC_CAPACITY }
+          : { label: '传说仓', used: bucketCounts.legend, cap: PC_BOX_LEGEND_CAPACITY };
+
   return (
     <div className="relative flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       {/* Compact Active Partner Bar */}
@@ -320,9 +331,21 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               )}
             </div>
             <div className="font-pixel-num truncate text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-              {starterRecord
-                ? `${getNatureZh(starterRecord.nature)} · IV ${getIvTotal(starterRecord.ivs)} · 库存 ${storedMons.length}`
-                : `库存 ${storedMons.length} 只`}
+              {starterRecord ? (
+                <>
+                  {getNatureZh(starterRecord.nature)} · IV {getIvTotal(starterRecord.ivs)} ·{' '}
+                  <span className={currentBucketMeta.used >= currentBucketMeta.cap ? 'text-rose-600 dark:text-rose-400' : ''}>
+                    {currentBucketMeta.label} {currentBucketMeta.used}/{currentBucketMeta.cap}
+                  </span>
+                </>
+              ) : (
+                <>
+                  库存 {storedMons.length} 只 ·{' '}
+                  <span className={currentBucketMeta.used >= currentBucketMeta.cap ? 'text-rose-600 dark:text-rose-400' : ''}>
+                    {currentBucketMeta.label} {currentBucketMeta.used}/{currentBucketMeta.cap}
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -354,30 +377,19 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           ]}
         />
 
-        {/* Quick Status Strip: Capacity + Aligned Shiny/Mastery Chips */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="font-pixel-num flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
-            {(() => {
-              const cur =
-                boxTab === 'regular'
-                  ? { label: '常规仓', used: bucketCounts.regular, cap: PC_BOX_REGULAR_CAPACITY }
-                  : boxTab === 'unique'
-                    ? { label: '独特仓', used: bucketCounts.unique, cap: PC_BOX_UNIQUE_CAPACITY }
-                    : boxTab === 'exotic'
-                      ? { label: '异域仓', used: bucketCounts.exotic, cap: PC_BOX_EXOTIC_CAPACITY }
-                      : { label: '传说仓', used: bucketCounts.legend, cap: PC_BOX_LEGEND_CAPACITY };
-              return (
-                <span
-                  className={
-                    cur.used >= cur.cap
-                      ? 'shrink-0 text-rose-600 dark:text-rose-400'
-                      : 'shrink-0 text-[color:var(--skin-accent-strong)]'
-                  }
-                >
-                  {cur.label} {cur.used}/{cur.cap}
-                </span>
-              );
-            })()}
+        {/* Row 1: Wide Search + Filter Sheet Button */}
+        <PokemonSearchFilterRow
+          query={filters.query}
+          onQueryChange={(val) => patchFilters({ query: val })}
+          placeholder="搜索名称 / 编号 / 属性 / 特性..."
+          filterOpen={filterOpen}
+          onOpenFilter={() => setFilterOpen(true)}
+          advancedFilterCount={advancedFilterCount}
+        />
+
+        {/* Row 2: Quick Shiny/Mastery Chips + Joined Sort & Direction Control */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
             <PokemonQuickFilterChips
               onlyShiny={filters.onlyShiny}
               shinyCount={bucketShinyCount}
@@ -391,50 +403,28 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               }
             />
           </div>
-          {anyFilterActive && !filterOpen && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-[var(--wf-seg-bg)] px-2 text-[10px] font-black text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]"
-            >
-              <RotateCcw className="h-2.5 w-2.5" />
-              <span>重置</span>
-            </button>
-          )}
+          <PokemonSortControl
+            sortValue={sortKey}
+            sortDir={sortDir}
+            sortOptions={PC_SORT_OPTIONS}
+            onSortChange={(next) => {
+              setSortKey(next);
+              setSortDir(getDefaultSortDirection(next));
+              setPage(1);
+            }}
+            onToggleSortDir={() => {
+              setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+              setPage(1);
+            }}
+          />
         </div>
 
-        {/* Aligned Toolbar Row: Search + Filter Drawer Toggle + Sort Select & Direction */}
-        <PokemonFilterToolbar
-          query={filters.query}
-          onQueryChange={(val) => patchFilters({ query: val })}
-          placeholder="搜索名称 / 属性 / 特性"
-          filterOpen={filterOpen}
-          onToggleFilterOpen={() => setFilterOpen((v) => !v)}
-          advancedFilterCount={advancedFilterCount}
-          sortValue={sortKey}
-          sortDir={sortDir}
-          sortOptions={PC_SORT_OPTIONS}
-          onSortChange={(next) => {
-            setSortKey(next);
-            setSortDir(getDefaultSortDirection(next));
-            setPage(1);
-          }}
-          onToggleSortDir={() => {
-            setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
-            setPage(1);
-          }}
+        {/* Active Advanced Filter Chips (visible only when advanced filters applied) */}
+        <PokemonActiveFilterChips
+          state={filters}
+          onChange={patchFilters}
+          onReset={resetFilters}
         />
-
-        {filterOpen && (
-          <PokemonAdvancedFilterPanel
-            state={filters}
-            onChange={patchFilters}
-            onReset={resetFilters}
-            matchedCount={filteredMons.length}
-            totalCount={currentBucketMons.length}
-            hasAnyFilter={anyFilterActive}
-          />
-        )}
 
         {profile && cleanupPlan.removeCount > 0 && (
           <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
@@ -667,6 +657,18 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           );
         })()
       )}
+
+      {/* Unified Filter Bottom Sheet */}
+      <PokemonFilterModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        state={filters}
+        onChange={patchFilters}
+        onReset={resetFilters}
+        matchedCount={filteredMons.length}
+        totalCount={currentBucketMons.length}
+        hasAnyFilter={anyFilterActive}
+      />
 
       {/* Unified Partner Cultivation & PC Management Sheet */}
       {selectedUid && profile && (
