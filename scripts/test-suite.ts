@@ -4296,17 +4296,79 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(zeroDeath.baseTotal - threeDeaths.baseTotal, 3000 + 3 * 800, '3 deaths must lose +3000 deathless bonus and incur -2400 penalty');
     assert.equal(zeroDeath.baseTotal - twentyDeaths.baseTotal, 3000 + 8000, 'Death penalty must cap at -8000');
 
-    // 2b. Custom fixed seed flat -3000 deduction & per-Legendary flat -1000/mon deduction (no percentage penalty)
+    // 2b. Custom fixed seed flat -3000 deduction & final Victory party Legendary flat -1000/mon deduction
     const customSeedRun = calculateRunScoreBreakdown(mkRun({ usedCustomSeed: true }));
     assert.equal(zeroDeath.baseTotal - customSeedRun.baseTotal, 3000, 'Custom fixed seed must deduct flat -3000 base points');
+    const releasedMidRunLegend = calculateRunScoreBreakdown(
+      mkRun({
+        stats: {
+          battlesWon: 36,
+          monsCaught: 10,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          usedLegendInRun: true,
+          usedLegendUids: ['l1', 'l2'],
+          finalPartyLegendCount: 0,
+          totalMoneyEarned: 0,
+        },
+      })
+    );
+    assert.equal(
+      releasedMidRunLegend.baseTotal,
+      zeroDeath.baseTotal,
+      'Mid-run Legendary released before final Victory must incur 0 score deduction'
+    );
+    const defeatWithLegend = calculateRunScoreBreakdown(
+      mkRun({
+        status: 'DEFEAT',
+        stats: {
+          battlesWon: 36,
+          monsCaught: 10,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          usedLegendInRun: true,
+          usedLegendUids: ['l1'],
+          finalPartyLegendCount: 2,
+          totalMoneyEarned: 0,
+        },
+      })
+    );
+    assert.ok(
+      !defeatWithLegend.baseItems.some((it) => it.labelZh === '通关传说扣分'),
+      'DEFEAT run must not apply final Victory party Legendary deduction'
+    );
     const oneLegendRun = calculateRunScoreBreakdown(
-      mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, usedLegendInRun: true, usedLegendUids: ['l1'], totalMoneyEarned: 0 } })
+      mkRun({
+        stats: {
+          battlesWon: 36,
+          monsCaught: 10,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          usedLegendInRun: true,
+          finalPartyLegendCount: 1,
+          totalMoneyEarned: 0,
+        },
+      })
     );
     const threeLegendRun = calculateRunScoreBreakdown(
-      mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, usedLegendInRun: true, usedLegendUids: ['l1', 'l2', 'l3'], totalMoneyEarned: 0 } })
+      mkRun({
+        stats: {
+          battlesWon: 36,
+          monsCaught: 10,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          usedLegendInRun: true,
+          finalPartyLegendCount: 3,
+          totalMoneyEarned: 0,
+        },
+      })
     );
-    assert.equal(zeroDeath.baseTotal - oneLegendRun.baseTotal, 1000, '1 Legendary in battle must deduct flat -1000 base points');
-    assert.equal(zeroDeath.baseTotal - threeLegendRun.baseTotal, 3000, '3 Legendaries in battle must deduct flat -3000 base points');
+    assert.equal(zeroDeath.baseTotal - oneLegendRun.baseTotal, 1000, '1 Legendary in final Victory party must deduct flat -1000 base points');
+    assert.equal(zeroDeath.baseTotal - threeLegendRun.baseTotal, 3000, '3 Legendaries in final Victory party must deduct flat -3000 base points');
     assert.equal(oneLegendRun.additivePoolMult, zeroDeath.additivePoolMult, 'Legendary deduction must be flat points, not a percentage penalty');
 
     // 3. Additive multiplier pool: Difficulty × max(0.50, 1 + campaign + rules + contract)

@@ -529,20 +529,15 @@ export function calculateRunScoreBreakdown(run: RunState): RunScoreBreakdown {
     });
   }
 
-  // Flat per-Legendary combat deduction (-1,000 per distinct Legendary/Mythical deployed in NPC battles, capped at 6)
-  const legendUsedCount = Math.min(
-    6,
-    Array.isArray(run.stats?.usedLegendUids)
-      ? new Set(run.stats.usedLegendUids.filter(Boolean)).size
-      : run.stats?.usedLegendInRun
-        ? 1
-        : 0
-  );
-  if (legendUsedCount > 0) {
+  // Flat per-Legendary deduction strictly based on the final Victory Hall of Fame party (-1,000/mon, capped at 6)
+  const finalLegendCount = isVictory
+    ? Math.min(6, Math.max(0, Math.floor(run.stats?.finalPartyLegendCount ?? 0)))
+    : 0;
+  if (finalLegendCount > 0) {
     baseItems.push({
-      labelZh: '传说参战扣分',
-      points: -(legendUsedCount * 1000),
-      detailZh: `${legendUsedCount} 只 × -1,000`,
+      labelZh: '通关传说扣分',
+      points: -(finalLegendCount * 1000),
+      detailZh: `${finalLegendCount} 只 × -1,000`,
     });
   }
 
