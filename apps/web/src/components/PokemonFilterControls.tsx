@@ -1,5 +1,12 @@
 import { getTypeZh } from '@rogue/assets/client';
-import { ChevronDown, Crown, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  ChevronDown,
+  Crown,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
 import { WfSearchInput } from './WfUi';
@@ -10,6 +17,7 @@ import {
   toggleTypeSelection,
   type CommonPokemonFilterState,
   type MasteryFilter,
+  type SortDirection,
   type SpecialPoolFilter,
 } from '../utils/pokemonFilters';
 
@@ -26,8 +34,10 @@ interface PokemonFilterToolbarProps<TSort extends string> {
   onToggleFilterOpen: () => void;
   advancedFilterCount: number;
   sortValue: TSort;
+  sortDir: SortDirection;
   sortOptions: Array<SortOption<TSort>>;
   onSortChange: (next: TSort) => void;
+  onToggleSortDir: () => void;
   sortAriaLabel?: string;
 }
 
@@ -39,8 +49,10 @@ export function PokemonFilterToolbar<TSort extends string>({
   onToggleFilterOpen,
   advancedFilterCount,
   sortValue,
+  sortDir,
   sortOptions,
   onSortChange,
+  onToggleSortDir,
   sortAriaLabel = '排序方式',
 }: PokemonFilterToolbarProps<TSort>) {
   const filterHighlighted = filterOpen || advancedFilterCount > 0;
@@ -71,21 +83,36 @@ export function PokemonFilterToolbar<TSort extends string>({
           </span>
         )}
       </button>
-      <div className="relative inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] pl-2 pr-1.5 text-[11px] font-black text-[var(--wf-ink)] focus-within:border-[color:var(--skin-accent)] focus-within:ring-2 focus-within:ring-[color:var(--skin-accent)]/40">
-        <span className="whitespace-nowrap">{activeSortLabel}</span>
-        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--wf-ink-muted)]" />
-        <select
-          aria-label={sortAriaLabel}
-          value={sortValue}
-          onChange={(e) => onSortChange(e.target.value as TSort)}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      <div className="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] focus-within:border-[color:var(--skin-accent)] focus-within:ring-2 focus-within:ring-[color:var(--skin-accent)]/40">
+        <div className="relative inline-flex items-center gap-0.5 pl-2 pr-1.5 text-[11px] font-black text-[var(--wf-ink)]">
+          <span className="whitespace-nowrap">{activeSortLabel}</span>
+          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--wf-ink-muted)]" />
+          <select
+            aria-label={sortAriaLabel}
+            value={sortValue}
+            onChange={(e) => onSortChange(e.target.value as TSort)}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          >
+            {sortOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={onToggleSortDir}
+          aria-label={sortDir === 'desc' ? '当前降序，切换升序' : '当前升序，切换降序'}
+          title={sortDir === 'desc' ? '降序（点击切换升序）' : '升序（点击切换降序）'}
+          className="inline-flex w-8 shrink-0 items-center justify-center border-l border-[var(--wf-border-card)] text-[color:var(--skin-accent-strong)] transition hover:bg-[var(--wf-seg-bg)] active:scale-95"
         >
-          {sortOptions.map((opt) => (
-            <option key={opt.id} value={opt.id}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+          {sortDir === 'desc' ? (
+            <ArrowDownWideNarrow className="h-3.5 w-3.5" />
+          ) : (
+            <ArrowUpNarrowWide className="h-3.5 w-3.5" />
+          )}
+        </button>
       </div>
     </div>
   );

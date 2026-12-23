@@ -27,7 +27,6 @@ import {
   PokemonAdvancedFilterPanel,
   PokemonFilterToolbar,
   PokemonQuickFilterChips,
-  type SortOption,
 } from '../components/PokemonFilterControls';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
@@ -38,26 +37,24 @@ import { checkPcRelease } from '../utils/releaseResult';
 import { battleAudio } from '../utils/battleAudio';
 import {
   DEFAULT_COMMON_POKEMON_FILTER,
+  PC_SORT_OPTIONS,
   buildNormalizedSpeciesIdSet,
+  comparePokemonSortMetrics,
   countAdvancedPanelFilters,
+  formatSortMetricBadge,
+  getDefaultSortDirection,
   hasAnyCommonFilter,
   isSpeciesInNormalizedSet,
   matchesCommonPokemonFilters,
+  resolveEffectiveSpeciesStats,
   type CommonPokemonFilterState,
+  type PcSortKey,
+  type SortDirection,
 } from '../utils/pokemonFilters';
 import { getIvTotal } from '../utils/pokemonStats';
 
 type BoxTab = 'regular' | 'unique' | 'exotic' | 'legends';
-type PcSortMode = 'recent' | 'dex' | 'iv' | 'level' | 'shiny';
 const PC_BOX_PAGE_SIZE = 30;
-
-const PC_SORT_OPTIONS: Array<SortOption<PcSortMode>> = [
-  { id: 'recent', label: '最新获得' },
-  { id: 'dex', label: '图鉴编号' },
-  { id: 'iv', label: '高个体' },
-  { id: 'level', label: '高等级' },
-  { id: 'shiny', label: '闪光优先' },
-];
 
 interface PcBoxPageProps {
   profile: PlayerProfile | null;
@@ -73,7 +70,8 @@ interface PcBoxPageProps {
  */
 export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }: PcBoxPageProps) {
   const [boxTab, setBoxTab] = useState<BoxTab>('regular');
-  const [sortMode, setSortMode] = useState<PcSortMode>('recent');
+  const [sortKey, setSortKey] = useState<PcSortKey>('recent');
+  const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [filters, setFilters] = useState<CommonPokemonFilterState>(DEFAULT_COMMON_POKEMON_FILTER);
   const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -228,51 +226,54 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
 
   const filteredMons = useMemo(() => {
     const isPatch = Boolean(profile?.patchMode);
-    const list = currentBucketMons.filter((m) => {
-      const dex = getDexSpeciesById(m.speciesId);
-      const effTypes = getEffectiveSpeciesTypes(m.speciesId, isPatch);
-      const isMastered = isSpeciesInNormalizedSet(m.speciesId, masteredSet, getDexSpeciesById);
-      const abilities = [m.ability, ...Object.values(dex?.abilities ?? {})].filter(Boolean) as string[];
-      return matchesCommonPokemonFilters(
-        {
-          speciesId: m.speciesId,
-          name: dex?.name ?? m.name,
-          zhName: getSpeciesZh(m.speciesId, m.name),
-          num: m.dexNum || dex?.num || 0,
-          gen: dex?.gen ?? 0,
-          types: effTypes,
-          abilities,
-          isShiny: Boolean(m.shiny),
+    const enriched = currentBucketMons
+      .map((mon, orderIndex) => {
+        const dex = getDexSpeciesById(mon.speciesId);
+        const effTypes = getEffectiveSpeciesTypes(mon.speciesId, isPatch);
+        const isMastered = isSpeciesInNormalizedSet(mon.speciesId, masteredSet, getDexSpeciesById);
+        const abilities = [mon.ability, ...Object.values(dex?.abilities ?? {})].filter(Boolean) as string[];
+        const stats = resolveEffectiveSpeciesStats(mon.speciesId, dex?.baseStats, isPatch);
+        const ivTotal = getIvTotal(mon.ivs);
+        const level = Math.max(
+          STARTER_MON_LEVEL,
+          Math.min(100, Math.floor(mon.hubLevel ?? STARTER_MON_LEVEL))
+        );
+        const dexNum = mon.dexNum || dex?.num || 0;
+        return {
+          mon,
           isMastered,
-          isLegendary: Boolean(m.isLegendary) || isLegendaryOrMythicalSpecies(m.speciesId),
-          hasMasteryReward: getMasteryAchievementsForSpecies(m.speciesId).length > 0,
-          extraSearchTokens: [getNatureZh(m.nature), m.uniqueMeta?.titleZh ?? ''].filter(Boolean),
-        },
-        filters
-      );
-    });
-    const sorted = [...list];
-    if (sortMode === 'dex') {
-      sorted.sort((a, b) => {
-        const aNum = a.dexNum || getDexSpeciesById(a.speciesId)?.num || 9999;
-        const bNum = b.dexNum || getDexSpeciesById(b.speciesId)?.num || 9999;
-        return aNum - bNum || getIvTotal(b.ivs) - getIvTotal(a.ivs);
-      });
-    } else if (sortMode === 'iv') {
-      sorted.sort((a, b) => getIvTotal(b.ivs) - getIvTotal(a.ivs));
-    } else if (sortMode === 'level') {
-      sorted.sort(
-        (a, b) =>
-          (b.hubLevel ?? STARTER_MON_LEVEL) - (a.hubLevel ?? STARTER_MON_LEVEL) ||
-          getIvTotal(b.ivs) - getIvTotal(a.ivs)
-      );
-    } else if (sortMode === 'shiny') {
-      sorted.sort((a, b) => Number(b.shiny) - Number(a.shiny) || getIvTotal(b.ivs) - getIvTotal(a.ivs));
-    } else {
-      sorted.reverse();
-    }
-    return sorted;
-  }, [currentBucketMons, filters, sortMode, profile?.patchMode, masteredSet]);
+          ivTotal,
+          level,
+          stats,
+          subject: {
+            speciesId: mon.speciesId,
+            name: dex?.name ?? mon.name,
+            zhName: getSpeciesZh(mon.speciesId, mon.name),
+            num: dexNum,
+            gen: dex?.gen ?? 0,
+            types: effTypes,
+            abilities,
+            isShiny: Boolean(mon.shiny),
+            isMastered,
+            isLegendary: Boolean(mon.isLegendary) || isLegendaryOrMythicalSpecies(mon.speciesId),
+            hasMasteryReward: getMasteryAchievementsForSpecies(mon.speciesId).length > 0,
+            extraSearchTokens: [getNatureZh(mon.nature), mon.uniqueMeta?.titleZh ?? ''].filter(Boolean),
+          },
+          metrics: {
+            dexNum,
+            stats,
+            orderIndex,
+            ivTotal,
+            level,
+            isShiny: Boolean(mon.shiny),
+          },
+        };
+      })
+      .filter((entry) => matchesCommonPokemonFilters(entry.subject, filters));
+
+    enriched.sort((a, b) => comparePokemonSortMetrics(a.metrics, b.metrics, sortKey, sortDir));
+    return enriched;
+  }, [currentBucketMons, filters, sortKey, sortDir, profile?.patchMode, masteredSet]);
 
   const advancedFilterCount = countAdvancedPanelFilters(filters);
   const anyFilterActive = hasAnyCommonFilter(filters);
@@ -402,18 +403,24 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           )}
         </div>
 
-        {/* Aligned Toolbar Row: Search + Filter Drawer Toggle + Sort Select */}
+        {/* Aligned Toolbar Row: Search + Filter Drawer Toggle + Sort Select & Direction */}
         <PokemonFilterToolbar
           query={filters.query}
           onQueryChange={(val) => patchFilters({ query: val })}
-          placeholder="搜索名称 / 属性 / 特性..."
+          placeholder="搜索名称 / 属性 / 特性"
           filterOpen={filterOpen}
           onToggleFilterOpen={() => setFilterOpen((v) => !v)}
           advancedFilterCount={advancedFilterCount}
-          sortValue={sortMode}
+          sortValue={sortKey}
+          sortDir={sortDir}
           sortOptions={PC_SORT_OPTIONS}
           onSortChange={(next) => {
-            setSortMode(next);
+            setSortKey(next);
+            setSortDir(getDefaultSortDirection(next));
+            setPage(1);
+          }}
+          onToggleSortDir={() => {
+            setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
             setPage(1);
           }}
         />
@@ -450,7 +457,8 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 profile.preferredDaycarePartnerId,
                 profile.daycareSlotUids,
                 boxTab,
-                sortMode,
+                sortKey,
+                sortDir,
                 filters,
                 page,
                 selectedUid,
@@ -520,14 +528,9 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           return (
             <>
               <div className="grid grid-cols-3 gap-2">
-                {pageMons.map((mon) => {
-                  const ivTotal = getIvTotal(mon.ivs);
-                  const hubLevel = Math.max(
-                    STARTER_MON_LEVEL,
-                    Math.min(100, Math.floor(mon.hubLevel ?? STARTER_MON_LEVEL))
-                  );
+                {pageMons.map(({ mon, isMastered, ivTotal, level: hubLevel, stats }) => {
                   const inDaycare = daycareSlotSet.has(mon.uid);
-                  const isMastered = isSpeciesInNormalizedSet(mon.speciesId, masteredSet, getDexSpeciesById);
+                  const sortMetricLabel = formatSortMetricBadge(sortKey, stats);
                   const canEvolveNow = getHubEvolutionOptions(mon.speciesId, hubLevel, {
                     item: mon.item,
                     evoItemBag: profile?.hubBag?.evoItems,
@@ -580,7 +583,13 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                       </span>
                       <div className="font-pixel-num mt-0.5 flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                         <span className="font-black text-[color:var(--skin-accent-strong)]">Lv.{hubLevel}</span>
-                        {!isLegacyCard && positions.has(mon.uid) && <span>#{positions.get(mon.uid)}</span>}
+                        {sortMetricLabel ? (
+                          <span className="rounded bg-[color:var(--skin-accent)]/14 px-1 text-[9.5px] font-black text-[color:var(--skin-accent-strong)]">
+                            {sortMetricLabel}
+                          </span>
+                        ) : (
+                          !isLegacyCard && positions.has(mon.uid) && <span>#{positions.get(mon.uid)}</span>
+                        )}
                       </div>
                       <div className="mt-0.5 flex max-w-full flex-wrap items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                         {isStarter && (

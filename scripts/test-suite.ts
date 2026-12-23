@@ -106,9 +106,14 @@ import {
   syncKeldeoResoluteForm,
 } from '../packages/battle-adapter/src/index.js';
 import {
+  COMMON_SORT_OPTIONS,
   DEFAULT_COMMON_POKEMON_FILTER,
+  PC_SORT_OPTIONS,
   buildNormalizedSpeciesIdSet,
+  comparePokemonSortMetrics,
   countAdvancedPanelFilters,
+  formatSortMetricBadge,
+  getDefaultSortDirection,
   isSpeciesInNormalizedSet,
   matchesCommonPokemonFilters,
   toggleTypeSelection,
@@ -11639,5 +11644,44 @@ describe('Full Species & Special-Form Localization + Sprite Slug Regression (All
       }),
       5
     );
+
+    // 4. Unified sorting across Dex + BST + 6 base stats + PC-only (recent/iv/level/shiny) + asc/desc
+    assert.equal(COMMON_SORT_OPTIONS.length, 8);
+    assert.equal(PC_SORT_OPTIONS.length, 12);
+    assert.equal(getDefaultSortDirection('dex'), 'asc');
+    assert.equal(getDefaultSortDirection('bst'), 'desc');
+    assert.equal(getDefaultSortDirection('spe'), 'desc');
+    assert.equal(getDefaultSortDirection('recent'), 'desc');
+
+    const fastLowBst = {
+      dexNum: 291,
+      stats: { hp: 61, atk: 90, def: 45, spa: 50, spd: 50, spe: 160, bst: 456 },
+      orderIndex: 1,
+      ivTotal: 150,
+      level: 50,
+      isShiny: true,
+    };
+    const slowHighBst = {
+      dexNum: 376,
+      stats: { hp: 80, atk: 135, def: 130, spa: 95, spd: 90, spe: 70, bst: 600 },
+      orderIndex: 2,
+      ivTotal: 186,
+      level: 80,
+      isShiny: false,
+    };
+    assert.ok(comparePokemonSortMetrics(fastLowBst, slowHighBst, 'spe', 'desc') < 0);
+    assert.ok(comparePokemonSortMetrics(fastLowBst, slowHighBst, 'spe', 'asc') > 0);
+    assert.ok(comparePokemonSortMetrics(slowHighBst, fastLowBst, 'bst', 'desc') < 0);
+    assert.ok(comparePokemonSortMetrics(fastLowBst, slowHighBst, 'bst', 'asc') < 0);
+    assert.ok(comparePokemonSortMetrics(fastLowBst, slowHighBst, 'dex', 'asc') < 0);
+    assert.ok(comparePokemonSortMetrics(slowHighBst, fastLowBst, 'dex', 'desc') < 0);
+    assert.ok(comparePokemonSortMetrics(slowHighBst, fastLowBst, 'iv', 'desc') < 0);
+    assert.ok(comparePokemonSortMetrics(slowHighBst, fastLowBst, 'level', 'desc') < 0);
+    assert.ok(comparePokemonSortMetrics(fastLowBst, slowHighBst, 'shiny', 'desc') < 0);
+    assert.ok(comparePokemonSortMetrics(slowHighBst, fastLowBst, 'recent', 'desc') < 0);
+    assert.ok(comparePokemonSortMetrics(fastLowBst, slowHighBst, 'recent', 'asc') < 0);
+    assert.equal(formatSortMetricBadge('bst', slowHighBst.stats), '种族 600');
+    assert.equal(formatSortMetricBadge('spe', fastLowBst.stats), '速 160');
+    assert.equal(formatSortMetricBadge('dex', fastLowBst.stats), null);
   });
 });

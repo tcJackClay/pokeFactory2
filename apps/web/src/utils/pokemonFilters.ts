@@ -1,4 +1,4 @@
-import { getAbilityZh, getTypeZh } from '@rogue/assets/client';
+import { getAbilityZh, getRawPatchModeSpecies, getTypeZh } from '@rogue/assets/client';
 
 export const ALL_POKEMON_TYPES = [
   'Normal',
@@ -36,6 +36,153 @@ export const POKEMON_GENERATIONS: Array<{ id: number; label: string; shortLabel:
 
 export type MasteryFilter = 'all' | 'mastered' | 'unmastered';
 export type SpecialPoolFilter = 'all' | 'legendary' | 'has_mastery_reward';
+export type SortDirection = 'asc' | 'desc';
+
+export type CommonSortKey = 'dex' | 'bst' | 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe';
+export type PcOnlySortKey = 'recent' | 'iv' | 'level' | 'shiny';
+export type PcSortKey = PcOnlySortKey | CommonSortKey;
+export type DexSortKey = CommonSortKey;
+
+export const COMMON_SORT_OPTIONS: Array<{ id: CommonSortKey; label: string }> = [
+  { id: 'dex', label: '图鉴编号' },
+  { id: 'bst', label: '种族值' },
+  { id: 'hp', label: 'HP' },
+  { id: 'atk', label: '物攻' },
+  { id: 'def', label: '物防' },
+  { id: 'spa', label: '特攻' },
+  { id: 'spd', label: '特防' },
+  { id: 'spe', label: '速度' },
+];
+
+export const PC_SORT_OPTIONS: Array<{ id: PcSortKey; label: string }> = [
+  { id: 'recent', label: '最新获得' },
+  { id: 'iv', label: '个体总和' },
+  { id: 'level', label: '等级' },
+  { id: 'shiny', label: '闪光优先' },
+  ...COMMON_SORT_OPTIONS,
+];
+
+export function getDefaultSortDirection(key: PcSortKey): SortDirection {
+  return key === 'dex' ? 'asc' : 'desc';
+}
+
+export interface EffectiveSpeciesStats {
+  hp: number;
+  atk: number;
+  def: number;
+  spa: number;
+  spd: number;
+  spe: number;
+  bst: number;
+}
+
+const ZERO_STATS: EffectiveSpeciesStats = {
+  hp: 0,
+  atk: 0,
+  def: 0,
+  spa: 0,
+  spd: 0,
+  spe: 0,
+  bst: 0,
+};
+
+export function resolveEffectiveSpeciesStats(
+  speciesId: string,
+  baseStats: { hp: number; atk: number; def: number; spa: number; spd: number; spe: number } | undefined,
+  patchMode: boolean
+): EffectiveSpeciesStats {
+  if (patchMode) {
+    const pm = getRawPatchModeSpecies(speciesId);
+    if (pm?.bs && pm.bs.length === 6) {
+      const [hp, atk, def, spa, spd, spe] = pm.bs;
+      return { hp, atk, def, spa, spd, spe, bst: hp + atk + def + spa + spd + spe };
+    }
+  }
+  if (!baseStats) return ZERO_STATS;
+  const { hp, atk, def, spa, spd, spe } = baseStats;
+  return { hp, atk, def, spa, spd, spe, bst: hp + atk + def + spa + spd + spe };
+}
+
+export interface PokemonSortMetrics {
+  dexNum: number;
+  stats: EffectiveSpeciesStats;
+  orderIndex?: number;
+  ivTotal?: number;
+  level?: number;
+  isShiny?: boolean;
+}
+
+function readSortValue(m: PokemonSortMetrics, key: PcSortKey): number {
+  switch (key) {
+    case 'recent':
+      return m.orderIndex ?? 0;
+    case 'iv':
+      return m.ivTotal ?? 0;
+    case 'level':
+      return m.level ?? 0;
+    case 'shiny':
+      return m.isShiny ? 1 : 0;
+    case 'dex':
+      return m.dexNum > 0 ? m.dexNum : 99999;
+    case 'bst':
+      return m.stats.bst;
+    case 'hp':
+      return m.stats.hp;
+    case 'atk':
+      return m.stats.atk;
+    case 'def':
+      return m.stats.def;
+    case 'spa':
+      return m.stats.spa;
+    case 'spd':
+      return m.stats.spd;
+    case 'spe':
+      return m.stats.spe;
+  }
+}
+
+export function comparePokemonSortMetrics(
+  a: PokemonSortMetrics,
+  b: PokemonSortMetrics,
+  key: PcSortKey,
+  dir: SortDirection
+): number {
+  const va = readSortValue(a, key);
+  const vb = readSortValue(b, key);
+  if (va !== vb) {
+    return dir === 'asc' ? va - vb : vb - va;
+  }
+  // Stable deterministic tie-breakers
+  if (key === 'shiny') {
+    const ivDiff = (b.ivTotal ?? 0) - (a.ivTotal ?? 0);
+    if (ivDiff !== 0) return ivDiff;
+  }
+  if (a.dexNum !== b.dexNum) {
+    return (a.dexNum || 99999) - (b.dexNum || 99999);
+  }
+  return (b.ivTotal ?? 0) - (a.ivTotal ?? 0);
+}
+
+export function formatSortMetricBadge(key: PcSortKey, stats: EffectiveSpeciesStats): string | null {
+  switch (key) {
+    case 'bst':
+      return `种族 ${stats.bst}`;
+    case 'hp':
+      return `HP ${stats.hp}`;
+    case 'atk':
+      return `攻 ${stats.atk}`;
+    case 'def':
+      return `防 ${stats.def}`;
+    case 'spa':
+      return `特攻 ${stats.spa}`;
+    case 'spd':
+      return `特防 ${stats.spd}`;
+    case 'spe':
+      return `速 ${stats.spe}`;
+    default:
+      return null;
+  }
+}
 
 export interface CommonPokemonFilterState {
   query: string;

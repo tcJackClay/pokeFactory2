@@ -18,19 +18,24 @@ import {
   PokemonAdvancedFilterPanel,
   PokemonFilterToolbar,
   PokemonQuickFilterChips,
-  type SortOption,
 } from '../components/PokemonFilterControls';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import {
+  COMMON_SORT_OPTIONS,
   DEFAULT_COMMON_POKEMON_FILTER,
   buildNormalizedSpeciesIdSet,
+  comparePokemonSortMetrics,
   countAdvancedPanelFilters,
+  formatSortMetricBadge,
+  getDefaultSortDirection,
   hasAnyCommonFilter,
   matchesCommonPokemonFilters,
   type CommonPokemonFilterState,
+  type DexSortKey,
+  type SortDirection,
 } from '../utils/pokemonFilters';
 
 const PAGE_SIZE = 60; // Exact multiple of 5-column (12 rows) grid
@@ -48,18 +53,11 @@ function getEnrichedSpeciesList(): EnrichedDexSpecies[] {
 
 type DexMode = 'national' | 'exotic';
 type CollectionFilter = 'all' | 'caught' | 'uncaught';
-type DexSortMode = 'dex' | 'bst_desc' | 'bst_asc';
 
 const COLLECTION_FILTERS: Array<{ id: CollectionFilter; label: string }> = [
   { id: 'all', label: '全部' },
   { id: 'caught', label: '已登录' },
   { id: 'uncaught', label: '未登录' },
-];
-
-const DEX_SORT_OPTIONS: Array<SortOption<DexSortMode>> = [
-  { id: 'dex', label: '图鉴编号' },
-  { id: 'bst_desc', label: '种族高→低' },
-  { id: 'bst_asc', label: '种族低→高' },
 ];
 
 interface PokedexSpritePageProps {
@@ -71,7 +69,8 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
   const [dexMode, setDexMode] = useState<DexMode>(focusMode?.mode ?? 'national');
   const [filters, setFilters] = useState<CommonPokemonFilterState>(DEFAULT_COMMON_POKEMON_FILTER);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [sortMode, setSortMode] = useState<DexSortMode>('dex');
+  const [sortKey, setSortKey] = useState<DexSortKey>('dex');
+  const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [collectionFilter, setCollectionFilter] = useState<CollectionFilter>('all');
   const [exoticQuery, setExoticQuery] = useState('');
   const [exoticFilter, setExoticFilter] = useState<CollectionFilter>('all');
@@ -171,14 +170,15 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
         effectiveFilter
       );
     });
-    if (sortMode === 'bst_desc') {
-      return [...list].sort((a, b) => b.bst - a.bst || a.num - b.num);
-    }
-    if (sortMode === 'bst_asc') {
-      return [...list].sort((a, b) => a.bst - b.bst || a.num - b.num);
-    }
-    return list;
-  }, [allSpecies, filters, deferredQuery, collectionFilter, caughtSet, shinySet, masteredSet, sortMode]);
+    return [...list].sort((a, b) =>
+      comparePokemonSortMetrics(
+        { dexNum: a.num, stats: { ...a.baseStats, bst: a.bst } },
+        { dexNum: b.num, stats: { ...b.baseStats, bst: b.bst } },
+        sortKey,
+        sortDir
+      )
+    );
+  }, [allSpecies, filters, deferredQuery, collectionFilter, caughtSet, shinySet, masteredSet, sortKey, sortDir]);
 
   const exoticLoggedSet = useMemo(
     () => new Set([...exoticNormalSet, ...exoticShinySet]),
@@ -303,18 +303,24 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
               </div>
             </div>
 
-            {/* Aligned Toolbar Row: Search + Filter Drawer Toggle + Sort Select */}
+            {/* Aligned Toolbar Row: Search + Filter Drawer Toggle + Sort Select & Direction */}
             <PokemonFilterToolbar
               query={filters.query}
               onQueryChange={(v) => patchFilters({ query: v })}
-              placeholder="搜索名称 / 属性 / 特性..."
+              placeholder="搜索名称 / 属性 / 特性"
               filterOpen={filterOpen}
               onToggleFilterOpen={() => setFilterOpen((v) => !v)}
               advancedFilterCount={advancedFilterCount}
-              sortValue={sortMode}
-              sortOptions={DEX_SORT_OPTIONS}
+              sortValue={sortKey}
+              sortDir={sortDir}
+              sortOptions={COMMON_SORT_OPTIONS}
               onSortChange={(next) => {
-                setSortMode(next);
+                setSortKey(next);
+                setSortDir(getDefaultSortDirection(next));
+                setVisibleCount(PAGE_SIZE);
+              }}
+              onToggleSortDir={() => {
+                setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
                 setVisibleCount(PAGE_SIZE);
               }}
             />
@@ -502,6 +508,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
             const isCaught = caughtSet.has(mon.id);
             const isShinyCaught = shinySet.has(mon.id);
             const isMastered = masteredSet.has(mon.id);
+            const sortMetricLabel = formatSortMetricBadge(sortKey, { ...mon.baseStats, bst: mon.bst });
             return (
               <button
                 key={mon.id}
@@ -537,6 +544,11 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                 <span className="mt-0.5 w-full truncate text-center text-[9.5px] font-black leading-tight text-[var(--wf-ink)]">
                   {mon.zhName}
                 </span>
+                {sortMetricLabel && (
+                  <span className="font-pixel-num mt-0.5 rounded bg-[color:var(--skin-accent)]/14 px-1 text-[8.5px] font-black leading-tight text-[color:var(--skin-accent-strong)]">
+                    {sortMetricLabel}
+                  </span>
+                )}
               </button>
             );
           })}
