@@ -264,6 +264,10 @@ export interface BattleLogEntry {
   kind: 'info' | 'attack' | 'damage' | 'status' | 'capture' | 'exp' | 'system';
 }
 
+export type BattleVisibleForm = Partial<Pick<BattleActiveMonView,
+  'speciesId' | 'dexNum' | 'name' | 'types' | 'shiny' | 'terastallizedType' |
+  'isDynamaxed' | 'isMega' | 'isPrimal' | 'isUltraBurst'>>;
+
 /** Transient playback only. A slot can belong to several combatants during one turn. */
 export type BattleTurnCue = {
   beforeMove: number;
@@ -271,6 +275,7 @@ export type BattleTurnCue = {
   slot: number;
 } & (
   | { kind: 'entry'; mon: BattleActiveMonView }
+  | { kind: 'form'; uid: string; appearance: BattleVisibleForm }
   | { kind: 'hp'; uid: string; hp: number; maxHp?: number }
 );
 

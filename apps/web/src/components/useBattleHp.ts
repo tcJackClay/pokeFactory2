@@ -18,34 +18,39 @@ export function hpFrame(from: number, to: number, elapsed: number) {
 }
 
 export function useBattleHp(uid: string, hp: number, maxHp: number, speed: BattleSpeedMode) {
-  const current = useRef({ uid, maxHp, value: hp });
+  const current = useRef({
+    uid, maxHp, from: hp, to: hp, value: hp, ms: FEEDBACK_MS, at: 0, rate: 1,
+  });
   const [frame, setFrame] = useState(() => hpFrame(hp, hp, 0));
 
   useLayoutEffect(() => {
     const prev = current.current;
-    const from = prev.uid === uid && prev.maxHp === maxHp ? prev.value : hp;
+    const start = performance.now();
+    const sameMember = prev.uid === uid && prev.maxHp === maxHp;
+    const continuing = sameMember && hp === prev.to;
+    const from = continuing ? prev.from : sameMember ? prev.value : hp;
+    const carried = continuing ? prev.ms + Math.max(0, start - prev.at) * prev.rate : 0;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const paint = (ms: number) => {
-      const next = hpFrame(from, hp, ms);
-      current.current = { uid, maxHp, value: next.value };
+    const rate = speed === 2 ? 2 : 1;
+    const paint = (ms: number, at: number) => {
+      const next = hpFrame(from, hp, reduced ? Math.max(HP_TRAVEL_MS, ms) : ms);
+      current.current = { uid, maxHp, from, to: hp, value: next.value, ms, at, rate };
       setFrame(next);
     };
 
-    if (from === hp || speed === 'skip') {
-      paint(FEEDBACK_MS);
+    if (from === hp || speed === 'skip' || carried >= FEEDBACK_MS) {
+      paint(FEEDBACK_MS, start);
       return;
     }
     if (reduced) {
-      // Keep the sign, but never slide or pulse in reduced motion.
-      paint(HP_TRAVEL_MS);
-      const timeout = window.setTimeout(() => paint(FEEDBACK_MS), FEEDBACK_MS / speed);
+      paint(carried, start);
+      const timeout = window.setTimeout(() => paint(FEEDBACK_MS, performance.now()), (FEEDBACK_MS - carried) / rate);
       return () => window.clearTimeout(timeout);
     }
     let handle: number;
-    const start = performance.now();
     const tick = (now: number) => {
-      const elapsed = (now - start) * speed;
-      paint(elapsed);
+      const elapsed = carried + Math.max(0, now - start) * rate;
+      paint(elapsed, now);
       if (elapsed < FEEDBACK_MS) handle = requestAnimationFrame(tick);
     };
     tick(start);

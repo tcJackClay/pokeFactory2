@@ -10,7 +10,7 @@ export function hitResult(hit: BattleTurnMoveHit): Result {
 
 export function attackTargets(move: BattleTurnMoveEvent, frame: BattleSnapshot): Target[] {
   const actor = { side: move.attackerSide, slot: move.attackerSlot };
-  if (move.preparing) return [{ ...actor, result: 'support' }];
+  if (move.preparing || (move.moveId === 'transform' && !move.failed && !move.missed && !move.hits?.length)) return [{ ...actor, result: 'support' }];
   if (move.hits?.length || move.targetResults?.length) {
     const resolved = new Map<string, Target>();
     for (const t of move.targetResults ?? []) resolved.set(t.side + t.slot, t);

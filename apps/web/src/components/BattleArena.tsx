@@ -498,6 +498,9 @@ export function BattleArena({
         id: fxSeqRef.current++,
         kind: 'summon',
         side: 'enemy',
+        targets: snapshot.enemyActives.flatMap((mon, slot) =>
+          mon.fainted ? [] : [{ side: 'enemy' as const, slot }]
+        ),
         doubles: Boolean(config.doubles),
         color: '#ef4444',
       });
@@ -605,13 +608,11 @@ export function BattleArena({
     const queue: Array<{ side: 'enemy' | 'player'; slot: number; uid: string }> = [];
     snapshot.enemyActives.forEach((m, idx) => {
       if (m && !m.fainted && m.shiny && !seenShinyUidsRef.current.has(m.uid)) {
-        seenShinyUidsRef.current.add(m.uid);
         queue.push({ side: 'enemy', slot: idx, uid: m.uid });
       }
     });
     snapshot.playerActives.forEach((m, idx) => {
       if (m && !m.fainted && m.shiny && !seenShinyUidsRef.current.has(m.uid)) {
-        seenShinyUidsRef.current.add(m.uid);
         queue.push({ side: 'player', slot: idx, uid: m.uid });
       }
     });
@@ -622,6 +623,9 @@ export function BattleArena({
     queue.forEach((item, qIdx) => {
       const delayMs = Math.round((qIdx * 420) / battleAudio.speedMult);
       const t = window.setTimeout(() => {
+        const list = item.side === 'enemy' ? snapshot.enemyActives : snapshot.playerActives;
+        if (pendingSnapRef.current || battleAudio.speedMode === 'skip' || list[item.slot]?.uid !== item.uid) return;
+        seenShinyUidsRef.current.add(item.uid);
         setCanvasVfx({
           id: fxSeqRef.current++,
           kind: 'shiny',
@@ -888,11 +892,25 @@ export function BattleArena({
           cursor++;
           continue;
         }
+        const list = cue.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
+        const mon = list[cue.slot];
+        if (cue.kind === 'form') {
+          if (mon?.uid === cue.uid) {
+            Object.assign(mon, cue.appearance);
+            setSnapshot(structuredClone(workingSnap));
+          }
+          cursor++;
+          continue;
+        }
         if (entered) break;
         cursor++;
-        const list = cue.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
-        const diff = showHp(list[cue.slot], cue);
-        if (!diff) continue;
+        const previousMax = mon?.maxHp;
+        const diff = showHp(mon, cue);
+        if (!diff) {
+          if (mon && previousMax !== mon.maxHp) setSnapshot(structuredClone(workingSnap));
+          continue;
+        }
+        if (mon.fainted) setFaintingSlots([{ side: cue.side, slot: cue.slot }]);
         setSnapshot(structuredClone(workingSnap));
         setAutoClearingDelta(cue.side, cue.slot, {
           key: nextFxId(),
@@ -900,7 +918,10 @@ export function BattleArena({
           text: diff > 0 ? `+${diff}` : `${diff}`,
           positive: diff > 0,
         });
-        scheduleFeedback(() => playMoveStep(idx), stepMs(HP_TRAVEL_MS + 45));
+        scheduleFeedback(() => {
+          if (mon.fainted) setFaintingSlots([]);
+          playMoveStep(idx);
+        }, stepMs(HP_TRAVEL_MS + 45));
         return;
       }
       if (entered && (idx < moves.length || cursor < cues.length)) {
@@ -1418,6 +1439,7 @@ export function BattleArena({
     if (faintingSlots.some((f) => f.side === side && f.slot === slot)) {
       return 'animate-faint-drop';
     }
+    if ((side === 'enemy' ? snapshot.enemyActives : snapshot.playerActives)[slot]?.fainted) return 'invisible';
     if (isHit) return 'animate-hit-impact';
     if (activeActor && activeActor.side === side && activeActor.slot === slot) {
       if (activeActor.style === 'dash') {
@@ -1485,8 +1507,8 @@ export function BattleArena({
         {moveBanner && (
           <div
             key={`move-banner-${moveBanner.key}`}
-            className={`animate-move-callout pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
-              snapshot.doubles ? 'top-[68px]' : 'top-1.5'
+            className={`animate-move-callout pointer-events-none absolute z-30 ${
+              snapshot.doubles ? 'left-1/2 top-[48px] -translate-x-1/2' : 'right-2 top-1.5'
             }`}
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/88 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-lg backdrop-blur-[2px]">

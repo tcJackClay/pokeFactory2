@@ -16,6 +16,7 @@ import type {
   AiBattleTelemetry,
   BagHealItemId,
   BattleActiveMonView,
+  BattleVisibleForm,
   BattleConfig,
   BattleGimmickId,
   BattleGimmickState,
@@ -1207,10 +1208,42 @@ export class RogueBattleSession {
       const match = /^(\d+)\s*\/\s*(\d+)/.exec(raw.trim());
       if (match) return { hp: Number(match[1]), maxHp: Number(match[2]) };
     };
+    // A disguised name can belong to a different team member. Track the
+    // occupant independently of the public appearance. A final switch can
+    // be matched against the simulator's slot even if its illusion broke.
+    const entries = new Map<string, number>();
+    const occupants = new Map<string, SimPokemon>();
+    for (let n = 0; n < rawLines.length; n++) {
+      if (rawLines[n - 2]?.startsWith('|split|')) continue;
+      const entry = /^\|(?:switch|drag)\|(p[12][ab])/.exec(rawLines[n] ?? '');
+      if (entry) entries.set(entry[1], n);
+    }
+    const finalOccupant = (ident: string) => {
+      const t = parseIdentTarget(ident);
+      if (t) return (t.side === 'enemy' ? this.battle.p2 : this.battle.p1).active[t.slot];
+    };
     const uidFor = (ident?: string) => {
-      const sim = this.resolveSimPokemonByIdent(ident);
+      if (!ident) return;
+      const key = ident.slice(0, 3);
+      const sim = occupants.get(key) ?? (!entries.has(key) ? finalOccupant(ident) : undefined)
+        ?? this.resolveSimPokemonByIdent(ident);
       if (!sim) return;
       return (sim.side.id === 'p1' ? this.p1SimToMon : this.p2SimToMon).get(sim)?.uid ?? sim.name;
+    };
+    const rememberForm = (ident: string, appearance: BattleVisibleForm) => {
+      const target = parseIdentTarget(ident);
+      const uid = uidFor(ident);
+      if (!isInitialEntry && target && uid) {
+        this.turnCues.push({ kind: 'form', beforeMove: this.lastTurnMoves.length, ...target, uid, appearance });
+      }
+    };
+    const visibleSpecies = (raw: string) => {
+      const species = Dex.species.get(raw.split(',')[0].trim());
+      if (!species.exists) return;
+      return {
+        speciesId: species.id, name: species.name, dexNum: species.num, types: [...species.types],
+        isMega: isMegaSpecies(species), isPrimal: isPrimalSpecies(species), isUltraBurst: species.id === 'necrozmaultra',
+      };
     };
     const rememberHealth = (ident?: string, raw?: string) => {
       const target = parseIdentTarget(ident);
@@ -1291,6 +1324,9 @@ export class RogueBattleSession {
         }
       }
 
+      if ((cmd === '-start' || cmd === '-end') && parts[2] && normalizeLogKey(parts[3]).includes('dynamax')) {
+        rememberForm(parts[2], { isDynamaxed: cmd === '-start' });
+      }
       if (activeMoveEvent && !isInitialEntry) {
         // A spread move may miss one slot while hitting another. Keep the
         // protocol's outcome per target instead of guessing from translated text.
@@ -1859,6 +1895,8 @@ export class RogueBattleSession {
           const targetSideMap = targetSim.side.id === 'p1' ? this.p1SimToMon : this.p2SimToMon;
           const targetShiny = Boolean(targetSideMap.get(targetSim)?.shiny ?? targetSim.set?.shiny);
           this.transformedShinyMap.set(actorSim, targetShiny);
+          const shape = visibleSpecies(parts[3].split(': ')[1] ?? '') ?? visibleSpecies(targetSim.species.id);
+          if (shape) rememberForm(parts[2], { ...shape, shiny: targetShiny });
         }
         const actor = this.formatActor(parts[2]);
         const targetSpeciesId = targetSim?.species.id ?? (parts[3].split(': ')[1] ?? parts[3]);
@@ -1872,6 +1910,8 @@ export class RogueBattleSession {
         const prevActor = this.formatActor(ident);
         if (simMon) this.activeIllusionSpecies.delete(simMon);
         replacedIllusionIdents.add(ident);
+        const revealed = visibleSpecies(realSpecies);
+        if (revealed) rememberForm(ident, { ...revealed, shiny: details.includes(', shiny') });
         const realZh = getSpeciesZh(realSpecies, realSpecies);
         pushLog(
           ident.startsWith('p2')
@@ -1925,6 +1965,8 @@ export class RogueBattleSession {
         }
       } else if ((cmd === '-formechange' || cmd === 'detailschange') && parts[2] && parts[3]) {
         const rawDetails = parts[3].split(',')[0]?.trim() ?? '';
+        const shape = visibleSpecies(rawDetails);
+        if (shape) rememberForm(parts[2], shape);
         const isMegaDetail =
           cmd === 'detailschange' &&
           (/-mega(?:-?[xyz])?$/i.test(rawDetails) || isMegaSpecies(Dex.species.get(rawDetails)));
@@ -2149,6 +2191,7 @@ export class RogueBattleSession {
         const actor = this.formatActor(parts[2]);
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
         const teraType = parts[3].trim();
+        rememberForm(parts[2], { terastallizedType: teraType });
         if (simMon) {
           if (!this.teraMap.has(simMon)) {
             this.teraMap.set(simMon, { teraType, originalTypes: [...simMon.baseSpecies.types] });
@@ -2216,16 +2259,26 @@ export class RogueBattleSession {
         if (!isInitialEntry) {
           const target = parseIdentTarget(parts[2]);
           const health = readHealth(parts[4]);
-          if (target && health && simMon) {
-            const enemy = target.side === 'enemy';
-            const mon = this.mapActiveMon(simMon, enemy ? this.p2SimToMon : this.p1SimToMon, enemy);
-            if (mon) {
-              const status = parts[4].trim().split(/\s+/)[1] ?? '';
-              this.turnCues.push({
-                kind: 'entry', beforeMove: this.lastTurnMoves.length, ...target,
-                mon: { ...mon, ...health, status, fainted: health.hp === 0 },
-              });
-            }
+          const key = parts[2].slice(0, 3);
+          const entrant = entries.get(key) === i ? finalOccupant(parts[2]) ?? simMon : simMon;
+          if (entrant) occupants.set(key, entrant);
+          const appearance = visibleSpecies(detailsSpecies);
+          if (target && health && entrant && appearance) {
+            const src = (target.side === 'enemy' ? this.p2SimToMon : this.p1SimToMon).get(entrant);
+            const level = src?.level ?? entrant.level;
+            this.turnCues.push({
+              kind: 'entry', beforeMove: this.lastTurnMoves.length, ...target,
+              // Never read end-of-turn boosts, ailments, item loss or future
+              // changes of form into the entry frame.
+              mon: {
+                ...appearance, uid: src?.uid ?? entrant.name, level,
+                prevLevelExp: expForLevel(level), exp: src?.exp ?? expForLevel(level),
+                nextLevelExp: src?.nextLevelExp ?? expForLevel(level + 1),
+                hp: health.hp, maxHp: health.maxHp ?? entrant.maxhp,
+                status: parts[4].trim().split(/\s+/)[1] ?? '', fainted: health.hp === 0,
+                shiny: parts[3]?.includes(', shiny') ?? false, boosts: {},
+              },
+            });
           }
           const actor = this.formatActor(parts[2]);
           const isShinySwitch = Boolean(parts[3]?.includes(', shiny'));
