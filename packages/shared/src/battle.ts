@@ -306,6 +306,8 @@ export interface BattleSnapshot {
   pendingSwitchUids?: string[];
   pendingDoublesChoices?: Array<{ slot: number; label: string }>;
   lastTurnMoves?: BattleTurnMoveEvent[];
+  /** Presentation only. The actual active HP after an item, before the free turn. */
+  itemRecovery?: { uid: string; slot: number; hp: number; maxHp: number; status: string };
   canCatch: boolean;
   canRun: boolean;
   weather: string;

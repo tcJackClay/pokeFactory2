@@ -43,6 +43,7 @@ import { reportBattleField } from '../utils/battleField';
 import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
+import { HP_TRAVEL_MS } from './useBattleHp';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import { LegendaryIntroCinematic } from './LegendaryIntroCinematic';
 import {
@@ -756,11 +757,13 @@ export function BattleArena({
       }, stepMs(920));
     };
 
-    if (actionType === 'ball' && next.lastBallRejected) {
+    if ((actionType === 'ball' && next.lastBallRejected) || (actionType === 'heal' && next.lastHealRejected)) {
       setSnapshot(next);
       return;
     }
 
+    setPlayerDeltas({});
+    setEnemyDeltas({});
     if (battleAudio.speedMode === 'skip') {
       clearFeedbackTimers();
       pendingSnapRef.current = null;
@@ -876,31 +879,6 @@ export function BattleArena({
     if (actionType === 'heal') {
       battleAudio.playHeal();
       triggerHaptic([15, 25, 15]);
-      const hasFollowUpMoves = (next.lastTurnMoves?.length ?? 0) > 0;
-      if (!hasFollowUpMoves) {
-        setSnapshot(next);
-        if (playerHealed.length > 0 || playerDamaged.length > 0) {
-          playerChanges.forEach((c) => {
-            setAutoClearingDelta('player', c.idx, {
-              key: nextFxId(),
-              uid: next.playerActives[c.idx]?.uid,
-              text: c.diff > 0 ? `+${c.diff}` : `${c.diff}`,
-              positive: c.diff > 0,
-            });
-          });
-        }
-        return;
-      }
-      if (playerHealed.length > 0) {
-        playerHealed.forEach((c) => {
-          setAutoClearingDelta('player', c.idx, {
-            key: nextFxId(),
-            uid: next.playerActives[c.idx]?.uid,
-            text: `+${c.diff}`,
-            positive: true,
-          });
-        });
-      }
     }
 
     if (next.doubles && next.turn === prev.turn && next.outcome === 'ONGOING' && actionType !== 'heal') {
@@ -913,6 +891,33 @@ export function BattleArena({
     setBusyAnimating(true);
 
     const moves = next.lastTurnMoves ?? [];
+    const workingSnap = structuredClone(prev);
+    const recovery = actionType === 'heal' ? next.itemRecovery : undefined;
+    const recipient = recovery && workingSnap.playerActives[recovery.slot];
+    let recoveryDelay = 0;
+    if (recovery && recipient?.uid === recovery.uid && recipient.maxHp === recovery.maxHp && recovery.hp > recipient.hp) {
+      const restored = recovery.hp - recipient.hp;
+      recipient.hp = recovery.hp;
+      recipient.status = recovery.status;
+      setSnapshot(structuredClone(workingSnap));
+      setAutoClearingDelta('player', recovery.slot, {
+        key: nextFxId(),
+        uid: recovery.uid,
+        text: `+${restored}`,
+        positive: true,
+      });
+      // The counterattack may begin while the meter finishes filling. Its impact
+      // must follow a visible frame at the healed endpoint, even for a net zero turn.
+      recoveryDelay = stepMs(HP_TRAVEL_MS + 95 - (moves.length ? 195 : 0));
+    }
+    if (moves.length === 0 && recoveryDelay) {
+      scheduleFeedback(() => {
+        pendingSnapRef.current = null;
+        setSnapshot(next);
+        setBusyAnimating(false);
+      }, recoveryDelay);
+      return;
+    }
     if (moves.length === 0) {
       pendingSnapRef.current = null;
       setSnapshot(next);
@@ -950,8 +955,6 @@ export function BattleArena({
       }
       return;
     }
-
-    const workingSnap = structuredClone(prev);
 
     const playMoveStep = (idx: number) => {
       if (idx >= moves.length) {
@@ -1159,7 +1162,8 @@ export function BattleArena({
       }, stepMs(80));
     };
 
-    playMoveStep(0);
+    if (recoveryDelay) scheduleFeedback(() => playMoveStep(0), recoveryDelay);
+    else playMoveStep(0);
   };
 
   const dispatchAction = async (action: Parameters<RogueBattleSession['submitAction']>[0]) => {

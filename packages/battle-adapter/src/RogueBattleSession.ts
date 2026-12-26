@@ -450,6 +450,7 @@ export class RogueBattleSession {
   private transformedShinyMap = new Map<SimPokemon, boolean>();
   private activeIllusionSpecies = new Map<SimPokemon, string>();
   private lastTurnMoves: BattleTurnMoveEvent[] = [];
+  private itemRecovery?: BattleSnapshot['itemRecovery'];
   private enemyFailedMoves = new WeakMap<SimPokemon, Map<string, { sig: string; turn: number }>>();
   private resolvedAiTier: ResolvedAiTier;
   private enemyDecider: EnemyDecider = new SyncSearchDecider();
@@ -3064,6 +3065,9 @@ export class RogueBattleSession {
   }
 
   public submitAction(action: BattlePlayerAction): BattleSnapshot {
+    // A queued doubles choice or a rejected action must not replay the preceding move.
+    this.lastTurnMoves = [];
+    this.itemRecovery = undefined;
     this.lastBallRejected = false;
     this.lastHealRejected = false;
     if (this.outcome !== 'ONGOING') {
@@ -3380,6 +3384,16 @@ export class RogueBattleSession {
           this.lastHealRejected = true;
           this.appendLog(`${getSpeciesZh(simMon.species.id, simMon.name)} 当前无需使用 ${item.nameZh}。`, 'system');
           return this.getSnapshot();
+        }
+        const slot = this.battle.p1.active.indexOf(simMon);
+        if (slot >= 0 && healed > 0) {
+          this.itemRecovery = {
+            uid: this.p1SimToMon.get(simMon)?.uid ?? simMon.name,
+            slot,
+            hp: simMon.hp,
+            maxHp: simMon.maxhp,
+            status: simMon.status || '',
+          };
         }
         this.appendLog(
           item.amount > 0
@@ -4451,6 +4465,7 @@ export class RogueBattleSession {
       ...(this.lastHealRejected ? { lastHealRejected: true } : {}),
       pendingSwitchUids: pendingSwitchUids.length > 0 ? pendingSwitchUids : undefined,
       pendingDoublesChoices: pendingDoublesChoicesList.length > 0 ? pendingDoublesChoicesList : undefined,
+      itemRecovery: this.itemRecovery,
       lastTurnMoves: this.lastTurnMoves.length > 0 ? [...this.lastTurnMoves] : undefined,
       canCatch:
         this.config.kind === 'WILD' &&
