@@ -2031,6 +2031,23 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       pickedTargetSlot = randTarget?.slot ?? 1;
     } else {
       let bestScore = -Infinity;
+      const dangerousSpread = new Set<string>();
+      const saferHit = { score: 0, candidate: picked, target: pickedTargetSlot, useZ: false };
+      const consider = (candidate: typeof picked, target: number, score: number, useZ: boolean) => {
+        if (score > bestScore) {
+          bestScore = score;
+          picked = candidate;
+          pickedTargetSlot = target;
+          pickedUseZ = useZ;
+        }
+        // Reuse the score and target. Re-scoring would consume another random draw.
+        if (!allyMon || score <= saferHit.score || (!useZ && dangerousSpread.has(candidate.m.id))) return;
+        if (Dex.moves.get(candidate.m.id).category === 'Status') return;
+        saferHit.score = score;
+        saferHit.candidate = candidate;
+        saferHit.target = target;
+        saferHit.useZ = useZ;
+      };
 
       const scoreMoveAgainstTarget = (
         baseMoveData: ReturnType<typeof Dex.moves.get>,
@@ -2216,6 +2233,9 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
               const allyEst = estimateExpectedDamage(baseMoveData, enemyActive, allyMon, undefined, battle, false);
               if (allyEst.eff > 0) {
                 total -= allyEst.hpFrac >= 0.9 ? 220 : allyEst.maxHpFrac * 130;
+                // An opposing KO bonus can outweigh the flat penalty even when
+                // the spread hit is also likely to knock out our own partner.
+                if (allyEst.hpFrac * spreadScale >= 0.9) dangerousSpread.add(baseMoveData.id);
               }
             }
           }
@@ -2257,12 +2277,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
             maxMoveSlot,
             moveData.id === 'terablast' ? plannedTeraType : undefined
           );
-          if (baseScore > bestScore) {
-            bestScore = baseScore;
-            picked = candidate;
-            pickedTargetSlot = tEntry.slot;
-            pickedUseZ = false;
-          }
+          consider(candidate, tEntry.slot, baseScore, false);
         }
 
         if (canUseZHere) {
@@ -2281,14 +2296,14 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
               undefined,
               zMoveName
             );
-            if (zScore > bestScore) {
-              bestScore = zScore;
-              picked = candidate;
-              pickedTargetSlot = tEntry.slot;
-              pickedUseZ = true;
-            }
+            consider(candidate, tEntry.slot, zScore, true);
           }
         }
+      }
+      if (!pickedUseZ && dangerousSpread.has(picked.m.id) && saferHit.score > 0) {
+        picked = saferHit.candidate;
+        pickedTargetSlot = saferHit.target;
+        pickedUseZ = saferHit.useZ;
       }
     }
 
