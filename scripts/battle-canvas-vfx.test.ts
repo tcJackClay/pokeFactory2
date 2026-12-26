@@ -105,3 +105,55 @@ test('each existing effect is seekable without depending on earlier frames or ra
     assert.deepEqual(middle, record(scene, 219));
   }
 });
+
+const named: [string, CanvasVfxEvent['kind']][] = [
+  ['tackle', 'impact'], ['closecombat', 'sig_combo'], ['gigatonhammer', 'sig_combo'],
+  ['hydropump', 'sig_rift'], ['spacialrend', 'sig_rift'], ['dracometeor', 'sig_meteor'],
+  ['hyperbeam', 'sig_hyper'], ['thunderbolt', 'bolt'], ['thunder', 'sig_thunder'],
+];
+
+test('named trajectories differ geometrically even within the same effect and audio family', () => {
+  const marks = new Set<string>();
+  for (const [moveId, kind] of named) {
+    const common = makeScene({ ...event, kind }, { anchors });
+    const special = makeScene({ ...event, kind, moveId }, { anchors });
+    const samples = [96, 164, 195, 250, 320];
+    const geometry = samples.map(t => record(special, t));
+    assert.notDeepEqual(geometry, samples.map(t => record(common, t)), moveId);
+    assert.ok(geometry[2].some(([name]) => name === 'fill' || name === 'stroke'), moveId);
+    marks.add(JSON.stringify(geometry));
+  }
+  assert.equal(marks.size, named.length);
+});
+
+test('a signature never suggests a hit for a miss, immunity, block or failure', () => {
+  for (const [moveId, kind] of named) {
+    for (const result of ['miss', 'immune', 'blocked', 'failed'] as const) {
+      const rejected = { ...event, kind, targets: [{ side: 'enemy' as const, slot: 1, result }] };
+      const plain = makeScene(rejected, { anchors });
+      const special = makeScene({ ...rejected, moveId }, { anchors });
+      for (const ms of [130, 195, 280]) {
+        assert.deepEqual(record(special, ms), record(plain, ms), moveId + ' ' + result);
+      }
+    }
+  }
+});
+
+test('both directions and energy-saving settings keep the impact on the intended target', () => {
+  for (const [moveId, kind] of named) {
+    for (const side of ['player', 'enemy'] as const) {
+      const attackerSide = side === 'player' ? 'enemy' : 'player';
+      const hit = { ...event, moveId, kind, attackerSide, side, slot: 1, doubles: true, intensity: 'signature' as const };
+      const { x, y } = anchors.get(side + '-1')!;
+      for (const lowPower of [true, false]) {
+        const scene = makeScene(hit, { anchors, lowPower, height: 210 });
+        assert.deepEqual(scene.tracks[0].to, { x, y });
+        for (const ms of [0, 41, 80, 170, 195, 227, 286, 374]) record(scene, ms);
+        const quiet = makeScene(hit, { anchors, lowPower, reducedMotion: true });
+        assert.deepEqual(record(quiet, 186), []);
+        assert.deepEqual(record(quiet, 198).find(call => call[0] === 'translate'), ['translate', x, y]);
+        assert.deepEqual(record(scene, 375), []);
+      }
+    }
+  }
+});

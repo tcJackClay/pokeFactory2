@@ -1,4 +1,5 @@
 import { at, bolt, burst, dot, light, polygon, ring, star, TAU, ward, type Brush } from './primitives';
+import { signatureFor } from './signatures';
 import { easeOut, frameAt, ramp, type Frame, type Scene, type Track } from './timeline';
 
 function entrance(ctx: Brush, scene: Scene, t: number) {
@@ -296,6 +297,7 @@ function quiet(ctx: Brush, scene: Scene, track: Track) {
 export function paintScene(ctx: Brush, scene: Scene, ms: number) {
   if (ms < 0 || ms >= scene.durationMs) return;
   const frame = frameAt(scene, ms);
+  const signature = signatureFor(scene.event.moveId);
   if (scene.reducedMotion && !frame.landed) return;
   if (!scene.reducedMotion && !scene.instant) charge(ctx, scene, frame);
   for (const track of scene.tracks) {
@@ -309,6 +311,8 @@ export function paintScene(ctx: Brush, scene: Scene, ms: number) {
       support(ctx, scene, track, frame);
     } else if (track.result !== 'hit') {
       deflect(ctx, scene, track, frame);
+    } else if (signature) {
+      signature(ctx, scene, track, frame);
     } else {
       strike(ctx, scene, track, frame);
     }
