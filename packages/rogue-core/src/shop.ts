@@ -348,7 +348,7 @@ export function buildReststopShopItems(
       category: 'tm',
       itemKey: tm.moveId,
       nameZh: tm.nameZh,
-      descZh: tm.descZh.replace(/（永久复用）$/, ''),
+      descZh: `${tm.descZh.replace(/（永久复用）$/, '')}（本局复用）`,
       price: scalePrice(tm.price),
       soldOut: ownedTms.has(tm.moveId),
       meta: { moveType: tm.type, movePower: tm.power, reusable: true },
@@ -627,6 +627,8 @@ export interface HubMartEntry {
   maxOwned?: number;
   reusable?: boolean;
   questUnlocked?: boolean;
+  moveType?: string;
+  movePower?: number;
 }
 
 /**
@@ -715,11 +717,13 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
           section: 'tms',
           category: 'tm',
           itemKey: tm.moveId,
-          nameZh: `${tm.nameZh} [永久TM]`,
-          descZh: tm.descZh,
+          nameZh: tm.nameZh,
+          descZh: tm.descZh.replace(/（永久复用）$/, ''),
           price: ownedSet.has(tm.moveId) ? 0 : priceOf(tm.price * 2),
           ownedQty: ownedSet.has(tm.moveId) ? 1 : 0,
           reusable: true,
+          moveType: tm.type,
+          movePower: tm.power,
         });
       }
     }

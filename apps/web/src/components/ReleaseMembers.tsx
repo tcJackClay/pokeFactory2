@@ -1,5 +1,11 @@
 import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
-import { getHeldItemZh, type PcBoxBucket, type PcCleanupReason, type PcMemberReview } from '@rogue/core';
+import {
+  getExoticTraitLabel,
+  getHeldItemZh,
+  type PcBoxBucket,
+  type PcCleanupReason,
+  type PcMemberReview,
+} from '@rogue/core';
 import type { RogueMonInstance, SafariMonRecord } from '@rogue/shared';
 import { getIvTotal } from '../utils/pokemonStats';
 
@@ -18,11 +24,12 @@ export function pcPosition(row: PcMemberReview) {
 export function ReleaseMember({ mon, place }: { mon: SafariMonRecord | RogueMonInstance; place: string }) {
   const iv = mon.ivs;
   const name = getSpeciesZh(mon.speciesId, mon.name);
+  const traitZh = getExoticTraitLabel(mon.uniqueMeta);
   return (
     <div className="space-y-1 break-words leading-relaxed">
       <p className="font-black">
         <span className="mr-2">{place}</span>
-        {name}{mon.shiny && ' · 闪光'}{mon.uniqueMeta?.titleZh && ' · ' + mon.uniqueMeta.titleZh}
+        {name}{mon.shiny && ' · 闪光'}{traitZh && ' · ' + traitZh}
       </p>
       <p className="text-xs font-bold">
         {'level' in mon && '等级 ' + mon.level + ' · '}

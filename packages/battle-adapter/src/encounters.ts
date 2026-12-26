@@ -665,7 +665,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
             name: sp.name,
             rarity: 'EXOTIC',
             exoticTemplateId: sig.id,
-            titleZh: sig.nameZh,
+            titleZh: sig.traitZh,
             exoticAbility: sig.ability,
             exoticMoveIds: allExoticMoves,
             nature: sig.nature,

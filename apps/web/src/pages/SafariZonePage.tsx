@@ -24,7 +24,7 @@ import { ClipboardList, Compass, Heart, Lock, RefreshCw, Sparkles } from 'lucide
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
-import { UniqueBadge } from '../components/UniqueBadge';
+import { ExoticTraitTag, UniqueBadge } from '../components/UniqueBadge';
 import { WfEmptyState, WfModal } from '../components/WfUi';
 import { withBase, apiFetch } from '../utils/basePath';
 import { actions } from '../utils/actionClient';
@@ -1571,7 +1571,8 @@ export function SafariZonePage({
                             </span>
                             <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-black text-[var(--wf-ink)]">
                               {m.shiny && <ShinyIcon className="h-3 w-3 shrink-0" pulse />}
-                              <span className="truncate">{m.uniqueMeta?.titleZh || getSpeciesZh(m.speciesId, m.name)}</span>
+                              <span className="truncate">{getSpeciesZh(m.speciesId, m.name)}</span>
+                              <ExoticTraitTag source={m.uniqueMeta} compact />
                             </span>
                             {onField && (
                               <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">

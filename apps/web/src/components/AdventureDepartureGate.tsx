@@ -70,7 +70,7 @@ import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TrainerAvatar } from './TrainerAvatar';
 import { TypeBadge } from './TypeBadge';
-import { UniqueBadge, UniqueIcon } from './UniqueBadge';
+import { ExoticTraitTag, UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { apiFetch, withBase } from '../utils/basePath';
 
@@ -794,6 +794,7 @@ export function AdventureDepartureGate({
                       {selectedStarterMeta.isUniqueVariant && (
                         <UniqueBadge rarity={selectedStarterMeta.uniqueMeta?.rarity} iconOnly />
                       )}
+                      <ExoticTraitTag source={selectedStarterMeta.uniqueMeta} compact />
                       {selectedStarterMeta.dexNum > 0 && (
                         <span className="font-pixel-num text-xs font-bold text-[var(--wf-ink-muted)]">
                           #{String(selectedStarterMeta.dexNum).padStart(3, '0')}
@@ -1129,7 +1130,8 @@ export function AdventureDepartureGate({
                           <span key={o.id} className="inline-flex items-center gap-0.5">
                             {i > 0 && <span>、</span>}
                             {o.isShiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
-                            <span>{o.titleZh || getSpeciesZh(o.speciesId, o.name)}</span>
+                            <span>{getSpeciesZh(o.speciesId, o.name)}</span>
+                            <ExoticTraitTag source={o} compact />
                           </span>
                         ))}
                       </span>
@@ -1955,9 +1957,10 @@ export function AdventureDepartureGate({
                         className="h-14 w-14"
                       />
                       <span className="mt-1 max-w-full truncate text-xs font-black text-[var(--wf-ink)]">
-                        {sp.uniqueMeta?.titleZh || sp.zhName}
+                        {sp.zhName}
                         {dupTotal > 1 ? ` #${dupIndex}` : ''}
                       </span>
+                      <ExoticTraitTag source={sp.uniqueMeta} compact className="mt-0.5" />
                       <span className="mt-0.5 max-w-full truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
                         {sp.nature ? getNatureZh(sp.nature) : sp.types.map((t) => getTypeZh(t)).join('/')}
                         {sp.ivTotal !== null ? ` · ${sp.ivTotal}` : ''}

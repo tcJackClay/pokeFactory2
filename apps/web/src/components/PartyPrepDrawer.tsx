@@ -54,7 +54,7 @@ import { ReleaseButton } from './ReleaseButton';
 import { ReleaseMember } from './ReleaseMembers';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { UniqueBadge } from './UniqueBadge';
+import { ExoticTraitTag, UniqueBadge } from './UniqueBadge';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -609,7 +609,7 @@ export function PartyPrepDrawer({
 
   const evoItemOptions = useMemo(() => {
     if (!selectedMon || everstoneCurse || selectedMon.currentHp <= 0) return [];
-    const pairs = getItemEvolutionsForMon(selectedMon.speciesId, Boolean(run.patchMode));
+    const pairs = getItemEvolutionsForMon(selectedMon.speciesId, Boolean(run.patchMode), selectedMon.uniqueMeta);
     const bagEvos = run.bag.evoItems ?? {};
     const bagHeld = run.bag.heldItems ?? {};
     const hasWildcard = (bagEvos['evo-stone'] ?? 0) > 0;
@@ -1132,6 +1132,7 @@ export function PartyPrepDrawer({
                 {selectedMon.uniqueMeta && (
                   <UniqueBadge rarity={selectedMon.uniqueMeta.rarity} iconOnly />
                 )}
+                <ExoticTraitTag source={selectedMon.uniqueMeta} compact />
                 <span className="font-pixel-num shrink-0 text-[11px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                   Lv.{selectedMon.level}
                 </span>

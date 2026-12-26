@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { withBase, apiFetch } from '../utils/basePath';
 import { getSpeciesZh } from '@rogue/assets/client';
+import { ExoticTraitTag } from '../components/UniqueBadge';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   BERRY_MAX_PENDING_ROUNDS,
@@ -218,7 +219,11 @@ export function TownPage({
     ? 0
     : getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades, profile?.hubBag?.coinCases);
   const startMoneyPreview = 600 + cardStartBonus + bankStartBonus;
-  const [cultivateSheet, setCultivateSheet] = useState<{ tab: CultivationTab; uid?: string } | null>(null);
+  const [cultivateSheet, setCultivateSheet] = useState<{
+    tab: CultivationTab;
+    uid?: string;
+    moveQuery?: string;
+  } | null>(null);
   const pcMons = profile?.safariMons ?? [];
   const defaultCultivateUid =
     (profile?.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)?.uid) ||
@@ -252,13 +257,14 @@ export function TownPage({
       return {
         id: rec.speciesId,
         dexNum: dex?.num ?? rec.dexNum ?? 0,
-        zhName: rec.uniqueMeta?.titleZh || getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
+        zhName: getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
         shiny: Boolean(rec.shiny),
         costumeId: rec.uniqueMeta?.exoticTemplateId,
+        uniqueMeta: rec.uniqueMeta,
       };
     }
     const fb = ownedChoices.find((c) => c.id === preferredStarter);
-    return fb ? { ...fb, costumeId: undefined } : null;
+    return fb ? { ...fb, costumeId: undefined, uniqueMeta: undefined } : null;
   }, [pcMons, ownedChoices, preferredStarter, profile?.preferredStarterUid]);
   const partnerMonInfo = useMemo(() => {
     const rec =
@@ -270,7 +276,7 @@ export function TownPage({
       return {
         id: rec.speciesId,
         dexNum: dex?.num ?? rec.dexNum ?? 0,
-        zhName: rec.uniqueMeta?.titleZh || getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
+        zhName: getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
         shiny: Boolean(rec.shiny),
       };
     }
@@ -1073,7 +1079,7 @@ export function TownPage({
                         onProfileUpdated={onProfileUpdated}
                         onOpenCultivate={
                           defaultCultivateUid
-                            ? (tab, uid) => setCultivateSheet({ tab: tab ?? 'item', uid })
+                            ? (tab, uid, moveQuery) => setCultivateSheet({ tab: tab ?? 'item', uid, moveQuery })
                             : undefined
                         }
                       />
@@ -1289,6 +1295,7 @@ export function TownPage({
                   <>
                     {starterMonInfo.shiny && <ShinyIcon className="h-3 w-3 shrink-0" pulse />}
                     <span>{starterMonInfo.zhName}</span>
+                    <ExoticTraitTag source={starterMonInfo.uniqueMeta} compact />
                   </>
                 ) : (
                   '城镇'
@@ -1460,6 +1467,7 @@ export function TownPage({
             profile={profile}
             monUid={cultivateSheet.uid || defaultCultivateUid}
             initialTab={cultivateSheet.tab}
+            initialMoveQuery={cultivateSheet.moveQuery}
             allowPartnerSwitch
             onProfileUpdated={onProfileUpdated}
             onClose={() => setCultivateSheet(null)}

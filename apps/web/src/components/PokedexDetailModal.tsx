@@ -19,8 +19,7 @@ import {
   type DexSpeciesMoveEntry,
   type DexSpeciesMoveSource,
 } from '@rogue/battle-adapter/battle';
-import { getEvoItemMeta, getHeldItemZh } from '@rogue/core';
-import type { UniqueLabSignalDefinition } from '@rogue/shared';
+import { getEvoItemMeta, getHeldItemZh, type ExoticDexCatalogEntry } from '@rogue/core';
 import {
   ArrowRight,
   BarChart3,
@@ -36,7 +35,7 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
-import { UniqueBadge } from './UniqueBadge';
+import { ExoticTraitTag, UniqueBadge } from './UniqueBadge';
 import { WfEmptyState, WfModal, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -133,7 +132,7 @@ function getFormTriggerLabel(entry: DexFormEntry): { itemKey?: string; text: str
 
 export interface PokedexDetailModalProps {
   species: EnrichedDexSpecies;
-  exotic?: UniqueLabSignalDefinition | null;
+  exotic?: ExoticDexCatalogEntry | null;
   patchMode?: boolean;
   initialShiny: boolean;
   isLogged: boolean;
@@ -339,7 +338,17 @@ export function PokedexDetailModal({
           <span className="truncate text-base font-black text-[var(--wf-ink)]">
             {isAltFormPreview ? displayedSpecies.zhName : species.zhName}
           </span>
-          {exotic && !isAltFormPreview && <UniqueBadge rarity="EXOTIC" iconOnly compact />}
+          {exotic && !isAltFormPreview && (
+            <>
+              <UniqueBadge rarity="EXOTIC" iconOnly compact />
+              <ExoticTraitTag label={exotic.traitZh} compact />
+            </>
+          )}
+          {exotic?.seasonalLabelZh && !isAltFormPreview && (
+            <span className="shrink-0 rounded-full bg-[#15803d]/15 px-1.5 py-0.5 text-[10px] font-black text-[#166534] dark:bg-emerald-500/20 dark:text-emerald-300">
+              {exotic.seasonalLabelZh}
+            </span>
+          )}
           {isLogged ? (
             <span
               className="inline-flex shrink-0 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]"
@@ -431,6 +440,7 @@ export function PokedexDetailModal({
               speciesId={displayedSpecies.id}
               dexNum={displayedSpecies.num}
               shiny={detailShiny}
+              costumeId={!isAltFormPreview ? exotic?.id : undefined}
               variant="sky-gen9"
               alt={displayedSpecies.zhName}
               className="h-14 w-14 object-contain"

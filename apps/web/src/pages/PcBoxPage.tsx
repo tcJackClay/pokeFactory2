@@ -6,6 +6,7 @@ import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
 import { getNatureZh, getSpeciesZh } from '@rogue/assets/client';
 import {
   classifyPcBoxBucket,
+  getExoticTraitLabel,
   getMasteryAchievementsForSpecies,
   getPcBoxBucketCounts,
   hasHubUpgrade,
@@ -32,7 +33,7 @@ import {
 } from '../components/PokemonFilterControls';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
-import { UniqueBadge } from '../components/UniqueBadge';
+import { ExoticTraitTag, UniqueBadge } from '../components/UniqueBadge';
 import { NoticeBar, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 import { checkPcRelease } from '../utils/releaseResult';
@@ -259,7 +260,11 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             isMastered,
             isLegendary: Boolean(mon.isLegendary) || isLegendaryOrMythicalSpecies(mon.speciesId),
             hasMasteryReward: getMasteryAchievementsForSpecies(mon.speciesId).length > 0,
-            extraSearchTokens: [getNatureZh(mon.nature), mon.uniqueMeta?.titleZh ?? ''].filter(Boolean),
+            extraSearchTokens: [
+              getNatureZh(mon.nature),
+              getExoticTraitLabel(mon.uniqueMeta) ?? '',
+              mon.uniqueMeta?.titleZh ?? '',
+            ].filter(Boolean),
           },
           metrics: {
             dexNum,
@@ -319,8 +324,9 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 <span className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
                   {starterRecord.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
                   <span className="truncate">
-                    {starterRecord.uniqueMeta?.titleZh || getSpeciesZh(starterRecord.speciesId, starterRecord.name)}
+                    {getSpeciesZh(starterRecord.speciesId, starterRecord.name)}
                   </span>
+                  <ExoticTraitTag source={starterRecord.uniqueMeta} compact />
                 </span>
               ) : (
                 <span className="text-sm font-black text-[var(--wf-ink)]">宝可梦电脑</span>
@@ -523,6 +529,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                   const inDaycare = daycareSlotSet.has(mon.uid);
                   const sortMetricLabel = formatSortMetricBadge(sortKey, stats);
                   const canEvolveNow = getHubEvolutionOptions(mon.speciesId, hubLevel, {
+                    uniqueMeta: mon.uniqueMeta,
                     item: mon.item,
                     evoItemBag: profile?.hubBag?.evoItems,
                     patchMode: Boolean(profile?.patchMode),
@@ -571,7 +578,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                         className="mt-2 h-14 w-14 object-contain"
                       />
                       <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
-                        {mon.uniqueMeta?.titleZh || getSpeciesZh(mon.speciesId, mon.name)}
+                        {getSpeciesZh(mon.speciesId, mon.name)}
                       </span>
                       <div className="font-pixel-num mt-0.5 flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                         <span className="font-black text-[color:var(--skin-accent-strong)]">Lv.{hubLevel}</span>
@@ -584,6 +591,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                         )}
                       </div>
                       <div className="mt-0.5 flex max-w-full flex-wrap items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        <ExoticTraitTag source={mon.uniqueMeta} compact />
                         {isStarter && (
                           <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[10px] font-black leading-tight text-white">
                             搭档

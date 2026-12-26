@@ -1,4 +1,4 @@
-import { UNIQUE_RARITY_STYLE_MAP } from '@rogue/core';
+import { getExoticTraitLabel, isChristmasUniqueId, UNIQUE_RARITY_STYLE_MAP } from '@rogue/core';
 import type { UniqueMonRarity } from '@rogue/shared';
 
 interface UniqueIconProps {
@@ -136,6 +136,51 @@ export function UniqueBadge({
         label={meta.labelZh}
       />
       <span>{compact ? meta.shortZh : meta.labelZh}</span>
+    </span>
+  );
+}
+
+interface ExoticTraitTagProps {
+  source?:
+    | string
+    | {
+        exoticTemplateId?: string | null;
+        uniqueId?: string | null;
+        id?: string | null;
+      }
+    | null;
+  label?: string | null;
+  compact?: boolean;
+  className?: string;
+}
+
+/**
+ * Independent 2-4 char Exotic trait/theme pill rendered outside the Pokémon's species name
+ * so evolved Exotics always display their true species name alongside their curated trait.
+ */
+export function ExoticTraitTag({
+  source,
+  label,
+  compact = false,
+  className = '',
+}: ExoticTraitTagProps) {
+  const resolved = label || getExoticTraitLabel(source);
+  if (!resolved) return null;
+  const rawId =
+    typeof source === 'string'
+      ? source
+      : source?.exoticTemplateId ?? source?.uniqueId ?? source?.id ?? '';
+  const isSeasonal = isChristmasUniqueId(rawId);
+  const toneCls = isSeasonal
+    ? 'bg-[#15803d]/15 text-[#166534] dark:bg-emerald-500/20 dark:text-emerald-300'
+    : 'bg-rose-500/14 text-rose-700 dark:bg-rose-500/22 dark:text-rose-300';
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded px-1 font-black leading-tight ${
+        compact ? 'text-[9px]' : 'py-0.5 text-[10px]'
+      } ${toneCls} ${className}`}
+    >
+      {resolved}
     </span>
   );
 }

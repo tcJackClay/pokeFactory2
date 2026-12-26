@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getAbilityZh, getMoveZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
-import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, getHubEvolutionOptions, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/battle';
+import { getAbilityZh, getMoveZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import {
+  canSpeciesLearnMove,
+  createRogueMon,
+  getDexSpeciesById,
+  getDirectEvolutionIds,
+  getHubEvolutionOptions,
+  getPatchModeMove,
+  isLegendaryOrMythicalSpecies,
+} from '@rogue/battle-adapter/battle';
 import {
   BREEDER_EGG_NORMAL_PRICE,
   BREEDER_EGG_RARE_PRICE,
@@ -31,7 +39,8 @@ import { MoveOptionRow } from './MoveOptionRow';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { UniqueBadge, UniqueIcon } from './UniqueBadge';
+import { TypeBadge } from './TypeBadge';
+import { ExoticTraitTag, UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -62,7 +71,6 @@ export function TownMoveDojoPanel({
   onOpenCultivate,
 }: TownMoveDojoPanelProps) {
   const hasDojo = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
-  const hasAllTms = hasHubUpgrade(profile.hubUpgrades, 'town_marts_tms_plus');
   const starterBaseLevel = 10 + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
   const pcMons = profile.safariMons ?? [];
   const defaultUid =
@@ -78,6 +86,7 @@ export function TownMoveDojoPanel({
   const [serverCurrentMoveIds, setServerCurrentMoveIds] = useState<string[] | null>(null);
   const [loadingMoves, setLoadingMoves] = useState(false);
   const [moveQuery, setMoveQuery] = useState('');
+  const [moveFilter, setMoveFilter] = useState<'all' | 'free' | 'tm' | 'egg' | 'tutor'>('all');
 
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
 
@@ -134,15 +143,30 @@ export function TownMoveDojoPanel({
     profile.patchMode,
   ]);
 
+  const freeMoveCount = useMemo(() => {
+    const curSet = new Set(currentMoveIds);
+    return legalMoves.filter((m) => !curSet.has(m.id) && (m.price ?? TOWN_DOJO_MOVE_PRICE) === 0).length;
+  }, [legalMoves, currentMoveIds]);
+
+  const tmMoveCount = useMemo(() => {
+    const curSet = new Set(currentMoveIds);
+    return legalMoves.filter((m) => !curSet.has(m.id) && m.source === 'owned_tm').length;
+  }, [legalMoves, currentMoveIds]);
+
   const learnableList = useMemo(() => {
     const curSet = new Set(currentMoveIds);
     const kw = moveQuery.trim().toLowerCase();
     return legalMoves.filter((m) => {
       if (curSet.has(m.id)) return false;
+      const mvPrice = m.price ?? TOWN_DOJO_MOVE_PRICE;
+      if (moveFilter === 'free' && mvPrice > 0) return false;
+      if (moveFilter === 'tm' && m.source !== 'owned_tm') return false;
+      if (moveFilter === 'egg' && m.source !== 'egg') return false;
+      if (moveFilter === 'tutor' && m.source !== 'tutor') return false;
       if (!kw) return true;
       return m.nameZh.toLowerCase().includes(kw) || m.id.includes(kw);
     });
-  }, [legalMoves, currentMoveIds, moveQuery]);
+  }, [legalMoves, currentMoveIds, moveFilter, moveQuery]);
 
   const handleTeach = async (moveId: string) => {
     if (busy || !activeMon) return;
@@ -296,20 +320,47 @@ export function TownMoveDojoPanel({
         })}
       </div>
 
-      <WfSearchInput
-        value={moveQuery}
-        onChange={setMoveQuery}
-        placeholder="搜招式…"
-      />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <WfSearchInput
+          value={moveQuery}
+          onChange={setMoveQuery}
+          placeholder="搜招式…"
+          className="min-w-[110px] flex-1"
+        />
+        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
+          {(
+            [
+              { id: 'all', label: '全部' },
+              { id: 'free', label: `免费 ${freeMoveCount}` },
+              { id: 'tm', label: `TM ${tmMoveCount}` },
+              { id: 'egg', label: '蛋招' },
+              { id: 'tutor', label: '教学' },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setMoveFilter(f.id)}
+              className={`h-7 shrink-0 rounded-lg px-2 text-[10px] font-black ${
+                moveFilter === f.id
+                  ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
+                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
         {loadingMoves ? (
           <WfEmptyState size="sm">加载可学招式中…</WfEmptyState>
         ) : learnableList.length === 0 ? (
           <WfEmptyState size="sm">
-            {hasAllTms
-              ? '已掌握全部可学招式'
-              : '暂无可学招式，升商店区全套 TM 可扩充'}
+            {moveFilter !== 'all' || moveQuery.trim()
+              ? '暂无符合条件的可学招式'
+              : '暂无可学招式，可在商店区购入永久 TM 扩充'}
           </WfEmptyState>
         ) : (
           learnableList.map((mv) => {
@@ -385,7 +436,7 @@ export function TownMoveDojoPanel({
 interface TownPreRunSuppliesPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
-  onOpenCultivate?: (tab?: CultivationTab, monUid?: string) => void;
+  onOpenCultivate?: (tab?: CultivationTab, monUid?: string, moveQuery?: string) => void;
 }
 
 const HUB_BAG_BALL_NAMES: Record<string, string> = Object.fromEntries(
@@ -412,6 +463,26 @@ export function TownPreRunSuppliesPanel({
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const [tab, setTab] = useState<'shop' | 'bag'>('shop');
   const [section, setSection] = useState<'general' | 'balls' | 'tms' | 'enhancers' | 'held' | 'rare_mastery'>('general');
+  const [tmQuery, setTmQuery] = useState('');
+  const [tmFilter, setTmFilter] = useState<'all' | 'unowned' | 'starter'>('all');
+
+  const isPatchMode = Boolean(profile.patchMode);
+  const pcMons = profile.safariMons ?? [];
+  const starterRec = useMemo(
+    () =>
+      (profile.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)) ||
+      pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId) ||
+      pcMons[0],
+    [pcMons, profile.preferredStarterUid, profile.preferredStarterSpeciesId]
+  );
+  const partnerRec = useMemo(
+    () =>
+      (profile.preferredDaycarePartnerUid && pcMons.find((m) => m.uid === profile.preferredDaycarePartnerUid)) ||
+      (profile.preferredDaycarePartnerId
+        ? pcMons.find((m) => m.speciesId === profile.preferredDaycarePartnerId && m.uid !== starterRec?.uid)
+        : undefined),
+    [pcMons, profile.preferredDaycarePartnerUid, profile.preferredDaycarePartnerId, starterRec?.uid]
+  );
 
   // Exclude Coin Cases ('bank') here since Market Bank already provides dedicated Coin Case purchasing
   const catalog = useMemo(
@@ -425,10 +496,65 @@ export function TownPreRunSuppliesPanel({
   }, [catalog]);
 
   const activeSection = (sectionCounts[section] ?? 0) > 0 ? section : ((catalog[0]?.section as typeof section | undefined) ?? 'general');
-  const visibleEntries = useMemo(
-    () => catalog.filter((c) => c.section === activeSection),
-    [catalog, activeSection]
+
+  const tmCompatMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { starterCan: boolean; partnerCan: boolean; pcCount: number; firstCompatUid?: string }
+    >();
+    if (activeSection !== 'tms' && tab !== 'bag') return map;
+    for (const tm of TM_CATALOG) {
+      const starterCan = starterRec
+        ? canSpeciesLearnMove(starterRec.speciesId, tm.moveId, isPatchMode)
+        : false;
+      const partnerCan = partnerRec
+        ? canSpeciesLearnMove(partnerRec.speciesId, tm.moveId, isPatchMode)
+        : false;
+      let pcCount = 0;
+      let firstOtherUid: string | undefined;
+      for (const mon of pcMons) {
+        if (canSpeciesLearnMove(mon.speciesId, tm.moveId, isPatchMode)) {
+          pcCount++;
+          if (!firstOtherUid) firstOtherUid = mon.uid;
+        }
+      }
+      map.set(tm.moveId, {
+        starterCan,
+        partnerCan,
+        pcCount,
+        firstCompatUid: starterCan
+          ? starterRec?.uid
+          : partnerCan
+            ? partnerRec?.uid
+            : firstOtherUid,
+      });
+    }
+    return map;
+  }, [activeSection, tab, pcMons, starterRec, partnerRec, isPatchMode]);
+
+  const tmOwnedCount = useMemo(
+    () => catalog.filter((c) => c.section === 'tms' && c.ownedQty > 0).length,
+    [catalog]
   );
+
+  const visibleEntries = useMemo(() => {
+    const base = catalog.filter((c) => c.section === activeSection);
+    if (activeSection !== 'tms') return base;
+    const kw = tmQuery.trim().toLowerCase();
+    return base.filter((c) => {
+      if (tmFilter === 'unowned' && c.ownedQty > 0) return false;
+      if (tmFilter === 'starter' && !tmCompatMap.get(c.itemKey)?.starterCan) return false;
+      if (!kw) return true;
+      const tmMeta = HUB_BAG_TM_MAP.get(c.itemKey);
+      const pm = isPatchMode ? getPatchModeMove(c.itemKey, true) : undefined;
+      const mvType = pm?.t ?? c.moveType ?? tmMeta?.type ?? 'Normal';
+      return (
+        c.nameZh.toLowerCase().includes(kw) ||
+        c.itemKey.includes(kw) ||
+        getTypeZh(mvType).toLowerCase().includes(kw)
+      );
+    });
+  }, [catalog, activeSection, tmFilter, tmQuery, tmCompatMap, isPatchMode]);
 
   const hubBag = profile.hubBag;
   const bagBalls = Object.entries(hubBag?.balls ?? {}).filter(([, c]) => (c ?? 0) > 0);
@@ -447,7 +573,7 @@ export function TownPreRunSuppliesPanel({
     (smallCases > 0 ? 1 : 0) +
     (largeCases > 0 ? 1 : 0);
 
-  const handleBuy = async (entryId: string, qty: number, itemKey?: string) => {
+  const handleBuy = async (entryId: string, qty: number, itemKey?: string, category?: string) => {
     if (busy) return;
     setBusy(true);
     setNotice(null);
@@ -471,11 +597,13 @@ export function TownPreRunSuppliesPanel({
       const count = data.boughtQty ?? qty;
       setNotice({
         text:
-          itemKey === 'pp-up'
-            ? `已购入 PP 提升剂 ×${count}，可在搭档配招中永久提升 PP`
-            : isPermanentRareHeldItem(itemKey)
-              ? '已永久解锁，全搭档可自由装配并自动带入冒险'
-              : `已存入局外背包 ×${count}，局后无损恢复`,
+          category === 'tm'
+            ? '已永久解锁该 TM，搭档配招免费学且每局自动带入'
+            : itemKey === 'pp-up'
+              ? `已购入 PP 提升剂 ×${count}，可在搭档配招中永久提升 PP`
+              : isPermanentRareHeldItem(itemKey)
+                ? '已永久解锁，全搭档可自由装配并自动带入冒险'
+                : `已存入局外背包 ×${count}，局后无损恢复`,
         tone: 'success',
       });
     } catch {
@@ -501,10 +629,10 @@ export function TownPreRunSuppliesPanel({
         <div className="flex justify-end text-[11px]">
           <button
             type="button"
-            onClick={() => onOpenCultivate('item')}
+            onClick={() => onOpenCultivate(activeSection === 'tms' ? 'moves' : 'item')}
             className="shrink-0 font-black text-[#c2410c] dark:text-[#fbbf24]"
           >
-            搭档装配 →
+            {activeSection === 'tms' ? '搭档配招 →' : '搭档装配 →'}
           </button>
         </div>
       )}
@@ -550,10 +678,50 @@ export function TownPreRunSuppliesPanel({
             </div>
           )}
 
+          {activeSection === 'tms' && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <WfSearchInput
+                value={tmQuery}
+                onChange={setTmQuery}
+                placeholder="搜招式或属性…"
+                className="min-w-[115px] flex-1"
+              />
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: 'all', label: '全部' },
+                    { id: 'unowned', label: '未购' },
+                    { id: 'starter', label: '首发可学' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setTmFilter(f.id)}
+                    className={`h-7 shrink-0 rounded-lg px-2 text-[10px] font-black ${
+                      tmFilter === f.id
+                        ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
+                        : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+                <span className="font-pixel-num ml-0.5 shrink-0 text-[10px] font-black text-[var(--wf-ink-muted)]">
+                  {tmOwnedCount}/{sectionCounts.tms ?? 0}
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="max-h-60 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
-            {visibleEntries.map((item) => {
-              const isPermanentSingle = item.category === 'tm' || Boolean(item.reusable && item.maxOwned === 1);
-              const cap = item.maxOwned ?? (item.category === 'tm' ? 1 : 99);
+            {visibleEntries.length === 0 ? (
+              <WfEmptyState size="sm">暂无符合条件的商品</WfEmptyState>
+            ) : (
+            visibleEntries.map((item) => {
+              const isTm = item.category === 'tm';
+              const isPermanentSingle = isTm || Boolean(item.reusable && item.maxOwned === 1);
+              const cap = item.maxOwned ?? (isTm ? 1 : 99);
               const ownedPermanent = isPermanentSingle && item.ownedQty > 0;
               const atCap = item.ownedQty >= cap;
               const totalPrice = item.price;
@@ -563,11 +731,16 @@ export function TownPreRunSuppliesPanel({
                 item.itemKey === 'ability-capsule' ||
                 item.itemKey === 'ability-patch';
               const isHubConsumable = item.itemKey === 'pp-up';
+              const tmMeta = isTm ? HUB_BAG_TM_MAP.get(item.itemKey) : undefined;
+              const tmPatch = isTm && isPatchMode ? getPatchModeMove(item.itemKey, true) : undefined;
+              const tmType = isTm ? (tmPatch?.t ?? item.moveType ?? tmMeta?.type ?? 'Normal') : undefined;
+              const tmPower = isTm ? (tmPatch?.bp ?? item.movePower ?? tmMeta?.power ?? 0) : 0;
+              const tmCompat = isTm ? tmCompatMap.get(item.itemKey) : undefined;
               return (
                 <div key={item.id} className="flex items-center justify-between gap-2 py-1.5">
                   <div className="flex min-w-0 items-center gap-2">
                     <ItemSprite
-                      itemKey={item.category === 'tm' ? 'tm-normal' : item.itemKey}
+                      itemKey={isTm ? `tm-${(tmType || 'normal').toLowerCase()}` : item.itemKey}
                       className="h-6 w-6 shrink-0"
                     />
                     <div className="min-w-0">
@@ -589,16 +762,51 @@ export function TownPreRunSuppliesPanel({
                           </span>
                         )}
                       </div>
-                      <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                        {item.descZh}
-                      </div>
+                      {isTm && tmType ? (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          <TypeBadge type={tmType} size="2xs" iconOnly />
+                          <span className="font-pixel-num">
+                            {tmPower > 0 ? `威力 ${tmPower}` : '变化'}
+                          </span>
+                          {tmCompat?.starterCan ? (
+                            <span className="rounded bg-[color:var(--skin-accent)]/15 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                              首发可学
+                            </span>
+                          ) : tmCompat?.partnerCan ? (
+                            <span className="rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0369a1] dark:text-sky-300">
+                              副手可学
+                            </span>
+                          ) : tmCompat && tmCompat.pcCount > 0 ? (
+                            <span className="rounded bg-[var(--wf-seg-bg)] px-1 text-[9px] font-black text-[var(--wf-ink-muted)]">
+                              电脑 {tmCompat.pcCount} 只
+                            </span>
+                          ) : (
+                            <span className="text-[9px] text-[var(--wf-ink-subtle)]">当前无可学</span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          {item.descZh}
+                        </div>
+                      )}
                     </div>
                   </div>
                   {ownedPermanent ? (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
-                      <CheckCircle2 className="h-3 w-3" />
-                      永久
-                    </span>
+                    isTm && onOpenCultivate ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCultivate('moves', tmCompat?.firstCompatUid, item.nameZh)}
+                        className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] transition hover:bg-[color:var(--skin-accent)]/25"
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        去配招
+                      </button>
+                    ) : (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
+                        <CheckCircle2 className="h-3 w-3" />
+                        永久
+                      </span>
+                    )
                   ) : atCap ? (
                     <span className="shrink-0 rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
                       已满
@@ -607,7 +815,7 @@ export function TownPreRunSuppliesPanel({
                     <button
                       type="button"
                       disabled={!canBuy || busy}
-                      onClick={() => handleBuy(item.id, 1, item.itemKey)}
+                      onClick={() => handleBuy(item.id, 1, item.itemKey, item.category)}
                       className={`wf-btn h-7 shrink-0 !rounded-lg px-2 text-[10.5px] ${
                         canBuy ? 'wf-btn-gold' : 'wf-btn-slate'
                       }`}
@@ -617,7 +825,8 @@ export function TownPreRunSuppliesPanel({
                   )}
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </>
       ) : (
@@ -730,13 +939,30 @@ export function TownPreRunSuppliesPanel({
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] font-black">
+                  <div className="flex flex-wrap gap-1.5 text-[11px] font-black">
                     {bagTms.map((mvId) => {
                       const tm = HUB_BAG_TM_MAP.get(mvId);
+                      const pm = isPatchMode ? getPatchModeMove(mvId, true) : undefined;
+                      const mvType = pm?.t ?? tm?.type ?? 'Normal';
+                      const label = tm?.nameZh ?? getMoveZh(mvId, mvId);
+                      const compat = tmCompatMap.get(mvId);
+                      if (onOpenCultivate) {
+                        return (
+                          <button
+                            key={mvId}
+                            type="button"
+                            onClick={() => onOpenCultivate('moves', compat?.firstCompatUid, label)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[var(--wf-seg-bg)] px-1.5 py-0.5 transition hover:bg-[color:var(--skin-accent)]/15 hover:text-[color:var(--skin-accent-ink)]"
+                          >
+                            <ItemSprite itemKey={`tm-${mvType.toLowerCase()}`} className="h-4 w-4" />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      }
                       return (
                         <span key={mvId} className="inline-flex items-center gap-1">
-                          <ItemSprite itemKey="tm-normal" className="h-4 w-4" />
-                          <span>{tm?.nameZh ?? getMoveZh(mvId, mvId)}</span>
+                          <ItemSprite itemKey={`tm-${mvType.toLowerCase()}`} className="h-4 w-4" />
+                          <span>{label}</span>
                         </span>
                       );
                     })}
@@ -1039,6 +1265,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                     tempMon.item = m.item ?? '';
                     const canEvo = getHubEvolutionOptions(m.speciesId, lvl, {
                       mon: tempMon,
+                      uniqueMeta: m.uniqueMeta,
                       evoItemBag: profile.hubBag?.evoItems,
                       patchMode: Boolean(profile.patchMode),
                     }).some((o) => o.eligible);
@@ -1047,8 +1274,9 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                         <div className="flex min-w-0 items-center gap-1.5">
                           <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} costumeId={m.uniqueMeta?.exoticTemplateId} variant="gen5" className="h-6 w-6 shrink-0" />
                           <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                            {m.uniqueMeta?.titleZh || getSpeciesZh(m.speciesId, m.name)}
+                            {getSpeciesZh(m.speciesId, m.name)}
                           </span>
+                          <ExoticTraitTag source={m.uniqueMeta} compact />
                           <span className="font-pixel-num shrink-0 text-[10px] font-black text-[color:var(--skin-accent-strong)]">
                             Lv.{lvl}
                           </span>
@@ -1547,7 +1775,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated, onOpenExoticDex 
       ) : (
         <div className="divide-y divide-[var(--wf-border-card)]">
           {offers.map((offer) => {
-            const displayName = offer.titleZh || getSpeciesZh(offer.speciesId, offer.name);
+            const displayName = getSpeciesZh(offer.speciesId, offer.name);
             const alreadyPaid = Boolean(offer.paid);
             const canAfford = alreadyPaid || profile.money >= offer.lockCost;
             const atLimit = !offer.locked && lockedCount >= maxLocked;
@@ -1588,6 +1816,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated, onOpenExoticDex 
                           {displayName}
                         </span>
                         <UniqueBadge rarity={offer.rarity} iconOnly />
+                        <ExoticTraitTag source={offer} compact />
                         {tplId && (
                           <span
                             className={`inline-flex items-center rounded px-1 py-0.5 text-[9px] font-black ${

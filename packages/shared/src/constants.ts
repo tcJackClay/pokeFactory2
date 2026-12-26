@@ -46,3 +46,26 @@ export const PC_BOX_REGULAR_CAPACITY = 810; // 27 pages x 30
 export const PC_BOX_UNIQUE_CAPACITY = 210; // 7 pages x 30
 export const PC_BOX_EXOTIC_CAPACITY = 120; // 4 pages x 30
 export const PC_BOX_LEGEND_CAPACITY = 210; // 7 pages x 30
+
+/**
+ * Seasonal/costume Exotic templates that are strictly non-evolvable (e.g. Santa Pikachu).
+ */
+export const NON_EVOLVABLE_EXOTIC_TEMPLATE_IDS: ReadonlySet<string> = new Set([
+  'xmas_pikachu',
+]);
+
+export function isEvolutionBlockedByUniqueMeta(
+  uniqueMeta?: { exoticTemplateId?: string | null; uniqueId?: string | null } | null
+): boolean {
+  if (!uniqueMeta) return false;
+  if (uniqueMeta.exoticTemplateId && NON_EVOLVABLE_EXOTIC_TEMPLATE_IDS.has(uniqueMeta.exoticTemplateId)) {
+    return true;
+  }
+  const uid = uniqueMeta.uniqueId;
+  if (uid) {
+    for (const id of NON_EVOLVABLE_EXOTIC_TEMPLATE_IDS) {
+      if (uid === id || uid.startsWith(`${id}_`)) return true;
+    }
+  }
+  return false;
+}

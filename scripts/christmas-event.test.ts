@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getSpeciesZh } from '../packages/assets/src/client.js';
 import {
+  buildUniqueMonFromOffer,
+  evolveRogueMon,
   generateWildEncounter,
   getDexSpeciesById,
+  getHubEvolutionOptions,
+  getItemEvolutionIds,
+  getItemEvolutionsForMon,
   rollSeasonalUniqueOffer,
   UNIQUE_ALLOWED_ABILITIES_SET,
   UNIQUE_ALLOWED_MOVES_SET,
@@ -27,7 +33,11 @@ import {
   CHRISTMAS_THEME_ID,
   CHRISTMAS_TITLE_ID,
   CHRISTMAS_UNIQUE_CATALOG,
+  calculateTrainerRank,
+  getExoticDexCollection,
+  getExoticTraitLabel,
   getUnlockedThemeIds,
+  getVisibleExoticDexCatalog,
   isChristmasEventActive,
   isChristmasUniqueId,
   resolveActiveThemeId,
@@ -372,4 +382,210 @@ test('Direction A: 3-stage Winter Expedition ignores all Embark Panel configs an
   assert.ok(run.bag.balls['great-ball'] >= 4);
   assert.equal(run.trackedUniqueOffers.length, 0);
   assert.ok(run.seasonalUniqueOffer && isChristmasUniqueId(run.seasonalUniqueOffer.id));
+});
+
+test('Santa Pikachu (xmas_pikachu) cannot evolve in-run or in Hub, while normal/permanent Exotic Pikachu still can', async () => {
+  const xmasPikaDef = CHRISTMAS_UNIQUE_CATALOG.find((s) => s.id === 'xmas_pikachu')!;
+  const xmasPika = buildUniqueMonFromOffer(
+    {
+      id: 'xmas_pikachu_test01',
+      speciesId: xmasPikaDef.speciesId,
+      dexNum: 25,
+      name: 'Pikachu',
+      rarity: 'EXOTIC',
+      exoticTemplateId: xmasPikaDef.id,
+      titleZh: xmasPikaDef.traitZh,
+      exoticAbility: xmasPikaDef.ability,
+      exoticMoveIds: [xmasPikaDef.signatureMoveId, ...(xmasPikaDef.extraMoveIds ?? [])],
+      nature: xmasPikaDef.nature,
+      runsRemaining: 1,
+      lockCost: 0,
+      locked: false,
+    },
+    { level: 40 }
+  );
+
+  assert.deepEqual(getItemEvolutionsForMon('pikachu', false, xmasPika.uniqueMeta), []);
+  assert.deepEqual(getItemEvolutionIds('pikachu', 'thunder-stone', false, xmasPika.uniqueMeta), []);
+  assert.deepEqual(
+    getHubEvolutionOptions('pikachu', 40, {
+      mon: xmasPika,
+      uniqueMeta: xmasPika.uniqueMeta,
+      evoItemBag: { 'thunder-stone': 3 },
+    }),
+    []
+  );
+  assert.equal(evolveRogueMon(xmasPika, 'raichu', true, 'thunder-stone'), false);
+  assert.equal(xmasPika.speciesId, 'pikachu');
+
+  // Permanent Exotic Pikachu (Surf Pikachu) can still evolve via Thunder Stone
+  const surfPikaDef = UNIQUE_LAB_SIGNALS_CATALOG.find((s) => s.id === 'unique_surf_pikachu')!;
+  const surfPika = buildUniqueMonFromOffer(
+    {
+      id: 'unique_surf_pikachu_test01',
+      speciesId: surfPikaDef.speciesId,
+      dexNum: 25,
+      name: 'Pikachu',
+      rarity: 'EXOTIC',
+      exoticTemplateId: surfPikaDef.id,
+      titleZh: surfPikaDef.traitZh,
+      exoticAbility: surfPikaDef.ability,
+      exoticMoveIds: [surfPikaDef.signatureMoveId, ...(surfPikaDef.extraMoveIds ?? [])],
+      nature: surfPikaDef.nature,
+      runsRemaining: 3,
+      lockCost: 6500,
+      locked: false,
+    },
+    { level: 40 }
+  );
+  assert.ok(getItemEvolutionsForMon('pikachu', false, surfPika.uniqueMeta).some((e) => e.targetSpeciesId === 'raichu'));
+  assert.equal(evolveRogueMon(surfPika, 'raichu', true, 'thunder-stone'), true);
+  assert.equal(surfPika.speciesId, 'raichu');
+
+  // Hub evolve endpoint also rejects xmas_pikachu cleanly
+  const store = new LocalProfileStore();
+  const app = await createLocalGameEngine(store, { localMode: true });
+  const created = await jsonReq(app, '/api/auth/guest', { method: 'POST', body: JSON.stringify({ nickname: '皮神测试' }) });
+  assert.equal(created.status, 200);
+  const profileId = (created.body.profile as PlayerProfile).id;
+  const authToken = (created.body.authToken ?? created.body.token) as string | undefined;
+  const authHeaders: Record<string, string> = authToken ? { 'X-Profile-Token': authToken } : {};
+  const p = store.get(profileId)!;
+  p.hubBag = {
+    ...(p.hubBag ?? { balls: {}, heals: {}, heldItems: {}, evoItems: {}, berries: {}, gimmicks: {} }),
+    evoItems: { 'thunder-stone': 2 },
+  };
+  p.safariMons = [
+    {
+      uid: 'xmas_pika_pc',
+      speciesId: 'pikachu',
+      dexNum: 25,
+      name: 'Pikachu',
+      nature: 'Timid',
+      ability: 'Snow Warning',
+      shiny: false,
+      ivs: { hp: 31, atk: 20, def: 31, spa: 31, spd: 25, spe: 31 },
+      pokeball: 'poke-ball',
+      isUniqueVariant: true,
+      uniqueMeta: xmasPika.uniqueMeta,
+      hubLevel: 40,
+      caughtAt: new Date().toISOString(),
+    },
+  ];
+  store.saveProfile(p);
+
+  const evoRes = await jsonReq(app, `/api/profile/${profileId}/partner/evolve`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ monUid: 'xmas_pika_pc', targetSpeciesId: 'raichu', evoItemKey: 'thunder-stone' }),
+  });
+  assert.equal(evoRes.status, 400);
+  assert.match(String(evoRes.body.error), /无法进化/);
+  assert.equal(store.get(profileId)!.safariMons![0].speciesId, 'pikachu');
+});
+
+test('All 27 Exotics have pure 2-4 char traitZh independent of species name and resolve cleanly after evolution', () => {
+  const allExotics = [...UNIQUE_LAB_SIGNALS_CATALOG, ...CHRISTMAS_UNIQUE_CATALOG];
+  assert.equal(allExotics.length, 27);
+  for (const sig of allExotics) {
+    assert.ok(sig.traitZh && sig.traitZh.length >= 2 && sig.traitZh.length <= 4, `${sig.id} traitZh="${sig.traitZh}"`);
+    const spZh = getSpeciesZh(sig.speciesId, sig.speciesId);
+    assert.ok(!sig.traitZh.includes(spZh), `${sig.id} traitZh "${sig.traitZh}" must not embed species name "${spZh}"`);
+    assert.equal(getExoticTraitLabel(sig.id), sig.traitZh);
+    assert.equal(
+      getExoticTraitLabel({ exoticTemplateId: sig.id, uniqueId: `${sig.id}_abc123` }),
+      sig.traitZh
+    );
+  }
+  // Legacy save compatibility: evolved Garchomp carrying old titleZh still resolves pure trait '威吓'
+  assert.equal(
+    getExoticTraitLabel({
+      uniqueId: 'unique_intimidate_gible_old999',
+      exoticTemplateId: 'unique_intimidate_gible',
+    }),
+    '威吓'
+  );
+  assert.equal(getExoticTraitLabel({ uniqueId: 'xmas_pikachu_legacy' }), '圣诞');
+});
+
+test('Exotic Pokédex appends active seasonal exotics at the end, preserves caught ones after event ends, and excludes them from Trainer Rank EXP', () => {
+  const baseProfile = {
+    id: 'p_xmas_dex',
+    name: 'Tester',
+    money: 0,
+    buildingSupplies: 0,
+    collectedExoticIds: ['unique_surf_pikachu'],
+    collectedShinyExoticIds: [],
+    completedQuests: [],
+    claimedQuests: [],
+    safariSpeciesIds: [],
+    shinySafariSpeciesIds: [],
+    masteredSpeciesIds: [],
+    safariMons: [],
+    safariWildPool: [],
+  } as unknown as PlayerProfile;
+
+  // 1. Active window: 24 permanent + 3 seasonal appended at the end
+  const activeCatalog = getVisibleExoticDexCatalog(baseProfile, CHRISTMAS_EVENT_START_MS + 1000);
+  assert.equal(activeCatalog.length, 27);
+  assert.deepEqual(
+    activeCatalog.slice(24).map((e) => e.id),
+    ['xmas_snorlax', 'xmas_stantler', 'xmas_pikachu']
+  );
+  assert.ok(activeCatalog.slice(0, 24).every((e) => !e.seasonalEventId));
+  assert.ok(activeCatalog.slice(24).every((e) => e.seasonalEventId === CHRISTMAS_EVENT_ID && e.seasonalLabelZh === '冬夜限定'));
+
+  // 2. After event ends with 0 seasonal caught: strictly 24 permanent entries (no uncollectible denominator)
+  const endedUncaughtCatalog = getVisibleExoticDexCatalog(baseProfile, CHRISTMAS_EVENT_END_MS + 1000);
+  assert.equal(endedUncaughtCatalog.length, 24);
+
+  // 3. After event ends with seasonal caught (recorded + safariMons fallback): caught ones remain at end
+  const caughtProfile = {
+    ...baseProfile,
+    christmasEvent: {
+      caughtTemplateIds: ['xmas_snorlax'],
+      caughtShinyTemplateIds: [],
+    },
+    safariMons: [
+      {
+        uid: 'mon_xmas_pika_shiny',
+        speciesId: 'pikachu',
+        dexNum: 25,
+        name: 'Pikachu',
+        nature: 'Timid',
+        ability: 'Snow Warning',
+        shiny: true,
+        ivs: { hp: 31, atk: 20, def: 31, spa: 31, spd: 25, spe: 31 },
+        pokeball: 'poke-ball',
+        caughtAt: '2026-12-25T00:00:00Z',
+        isUniqueVariant: true,
+        uniqueMeta: {
+          uniqueId: 'xmas_pikachu_abc',
+          rarity: 'EXOTIC',
+          exoticTemplateId: 'xmas_pikachu',
+          exoticAbility: 'Snow Warning',
+          exoticMoveIds: ['freezedry', 'auroraveil', 'thunderbolt', 'nastyplot'],
+        },
+      },
+    ],
+  } as unknown as PlayerProfile;
+
+  const endedCaughtCatalog = getVisibleExoticDexCatalog(caughtProfile, CHRISTMAS_EVENT_END_MS + 1000);
+  assert.equal(endedCaughtCatalog.length, 26);
+  assert.deepEqual(
+    endedCaughtCatalog.slice(24).map((e) => e.id),
+    ['xmas_snorlax', 'xmas_pikachu']
+  );
+
+  const dexCol = getExoticDexCollection(caughtProfile);
+  assert.equal(dexCol.loggedSet.has('unique_surf_pikachu'), true);
+  assert.equal(dexCol.loggedSet.has('xmas_snorlax'), true);
+  assert.equal(dexCol.loggedSet.has('xmas_pikachu'), true);
+  assert.equal(dexCol.shinySet.has('xmas_pikachu'), true);
+  assert.equal(dexCol.shinySet.has('xmas_snorlax'), false);
+
+  // 4. Trainer Rank collection EXP does NOT count seasonal exotics
+  const rankBase = calculateTrainerRank(baseProfile);
+  const rankWithSeasonal = calculateTrainerRank(caughtProfile);
+  assert.equal(rankWithSeasonal.totalExp, rankBase.totalExp);
 });

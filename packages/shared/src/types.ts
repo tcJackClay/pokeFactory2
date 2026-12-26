@@ -358,6 +358,8 @@ export interface UniqueLabSignalDefinition {
   id: string;
   speciesId: string;
   nameZh: string;
+  /** Pure 2-4 char Exotic trait/theme tag without species name (stays valid after evolution). */
+  traitZh: string;
   taglineZh: string;
   ability: string;
   abilityZh: string;
