@@ -21,9 +21,11 @@ import {
   getBerryYieldPerRound,
   getDaycareExpSlotCount,
   getHeldItemMeta,
+  hasHubUpgrade,
   HELD_ITEMS_CATALOG,
   HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
+  isTownDistrictUnlocked,
   isValidNatureName,
   MAX_LARGE_COIN_CASES,
   MAX_SMALL_COIN_CASES,
@@ -110,6 +112,8 @@ const VALID_UPGRADE_IDS = new Set<string>(HUB_UPGRADES_CATALOG.map((u) => u.id))
 const VALID_TOWN_STYLE_IDS = new Set<string>(TOWN_STYLES_CATALOG.map((s) => s.id));
 const VALID_GENERATION_IDS = new Set<string>(GENERATIONS_CATALOG.map((g) => g.id));
 const VALID_TM_IDS = new Set<string>(TM_CATALOG.map((t) => t.moveId));
+const VALID_TM_TIER12_IDS = new Set<string>(TM_CATALOG.filter((t) => t.tier <= 2).map((t) => t.moveId));
+const EMPTY_STRING_SET = new Set<string>();
 const VALID_HUB_HEAL_IDS = new Set<string>(
   RESTSTOP_SHOP_ITEMS.filter((i) => i.category === 'heal' && i.itemKey !== 'rare-candy').map((i) => i.itemKey)
 );
@@ -567,7 +571,12 @@ function sanitizeQtyRecord(
 function sanitizeHubBag(
   raw: unknown,
   signed: boolean,
-  ctx: { hallOfFameCount: number; unlockedShopItems: string[] }
+  ctx: {
+    hallOfFameCount: number;
+    unlockedShopItems: string[];
+    hubUpgrades: HubUpgradeId[];
+    townDistricts: TownDistrictId[];
+  }
 ): PlayerProfile['hubBag'] {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
@@ -595,11 +604,23 @@ function sanitizeHubBag(
       allowedEvo.add(rareEvoId);
     }
   }
+  const martsBuilt = isTownDistrictUnlocked(ctx.townDistricts, ctx.hubUpgrades, 'marts');
+  const hasTmsLv1 =
+    martsBuilt &&
+    (hasHubUpgrade(ctx.hubUpgrades, 'town_marts_tms') || hasHubUpgrade(ctx.hubUpgrades, 'town_marts_tms_plus'));
+  const hasTmsLv2 = martsBuilt && hasHubUpgrade(ctx.hubUpgrades, 'town_marts_tms_plus');
+  const allowedTms = signed
+    ? VALID_TM_IDS
+    : hasTmsLv2
+      ? VALID_TM_IDS
+      : hasTmsLv1
+        ? VALID_TM_TIER12_IDS
+        : EMPTY_STRING_SET;
   return {
     balls: sanitizeQtyRecord(obj.balls, cap, 30, allowedBalls) as NonNullable<PlayerProfile['hubBag']>['balls'],
     heals: sanitizeQtyRecord(obj.heals, cap, 40, VALID_HUB_HEAL_IDS) as NonNullable<PlayerProfile['hubBag']>['heals'],
     heldItems: sanitizeQtyRecord(obj.heldItems, cap, Math.max(400, allowedHeld.size), allowedHeld),
-    tms: filterStringArray(obj.tms, VALID_TM_IDS, 250),
+    tms: filterStringArray(obj.tms, allowedTms, VALID_TM_IDS.size),
     evoItems: sanitizeQtyRecord(obj.evoItems, cap, Math.max(120, allowedEvo.size), allowedEvo),
     coinCases: {
       small: clampInt(rawCases.small, 0, smallCoinCap, 0),
@@ -858,7 +879,12 @@ export function sanitizeImportedProfile(
     safariWildPool,
     safariOverworld: opts.signed ? sanitizeSafariOverworld(incoming.safariOverworld, safariWildPool) : undefined,
     pendingPreRunSupplies: [],
-    hubBag: sanitizeHubBag(incoming.hubBag, opts.signed, { hallOfFameCount, unlockedShopItems }),
+    hubBag: sanitizeHubBag(incoming.hubBag, opts.signed, {
+      hallOfFameCount,
+      unlockedShopItems,
+      hubUpgrades,
+      townDistricts,
+    }),
     unlockedShopItems,
     unlockedKeyItems: filterStringArray(incoming.unlockedKeyItems, undefined, 50),
     unlockedFlags: filterStringArray(incoming.unlockedFlags, undefined, 100),

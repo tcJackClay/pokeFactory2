@@ -1,6 +1,11 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { getMoveDescZh } from '@rogue/assets/client';
-import type { RogueMonInstance, RogueMoveSlot } from '@rogue/shared';
+import {
+  isEvolutionBlockedByUniqueMeta,
+  type RogueMonInstance,
+  type RogueMoveSlot,
+  type UniqueMonMeta,
+} from '@rogue/shared';
 import {
   getEffectiveSpeciesAbilities,
   getEffectiveSpeciesBaseStats,
@@ -355,6 +360,9 @@ export function getEligibleEvolutionIds(
   mon?: RogueMonInstance,
   patchMode?: boolean
 ): string[] {
+  if (isEvolutionBlockedByUniqueMeta(mon?.uniqueMeta)) {
+    return [];
+  }
   // Held Everstone suppresses level-up evolution
   if (mon?.item && mon.item.toLowerCase().replace(/[^a-z0-9]/g, '') === 'everstone') {
     return [];
@@ -727,8 +735,12 @@ export function applyRareCandyLevelUp(
  */
 export function getItemEvolutionsForMon(
   speciesId: string,
-  patchMode?: boolean
+  patchMode?: boolean,
+  uniqueMeta?: UniqueMonMeta
 ): Array<{ targetSpeciesId: string; itemId: string }> {
+  if (isEvolutionBlockedByUniqueMeta(uniqueMeta)) {
+    return [];
+  }
   const current = Dex.species.get(speciesId);
   const rawEvos = current.exists ? getRawEvolutionNames(current) : [];
   if (!current.exists || rawEvos.length === 0) {
@@ -763,9 +775,10 @@ export function getItemEvolutionsForMon(
 export function getItemEvolutionIds(
   speciesId: string,
   evoItemId?: string,
-  patchMode?: boolean
+  patchMode?: boolean,
+  uniqueMeta?: UniqueMonMeta
 ): string[] {
-  const pairs = getItemEvolutionsForMon(speciesId, patchMode);
+  const pairs = getItemEvolutionsForMon(speciesId, patchMode, uniqueMeta);
   if (!evoItemId || evoItemId === 'evo-stone') {
     return pairs.map((p) => p.targetSpeciesId);
   }
@@ -791,11 +804,14 @@ export function getHubEvolutionOptions(
   hubLevel: number,
   opts?: {
     mon?: RogueMonInstance;
+    uniqueMeta?: UniqueMonMeta;
     item?: string;
     evoItemBag?: Record<string, number>;
     patchMode?: boolean;
   }
 ): HubEvolutionOption[] {
+  const effectiveUniqueMeta = opts?.uniqueMeta ?? opts?.mon?.uniqueMeta;
+  if (isEvolutionBlockedByUniqueMeta(effectiveUniqueMeta)) return [];
   const current = Dex.species.get(speciesId);
   const rawEvos = current.exists ? getRawEvolutionNames(current) : [];
   if (!current.exists || rawEvos.length === 0) return [];
@@ -804,7 +820,9 @@ export function getHubEvolutionOptions(
   const heldKey = (opts?.mon?.item || opts?.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const holdingEverstone = heldKey === 'everstone';
   const eligibleLevelIds = new Set(getEligibleEvolutionIds(speciesId, hubLevel, opts?.mon, patchMode));
-  const itemByTarget = new Map(getItemEvolutionsForMon(speciesId, patchMode).map((p) => [p.targetSpeciesId, p.itemId]));
+  const itemByTarget = new Map(
+    getItemEvolutionsForMon(speciesId, patchMode, effectiveUniqueMeta).map((p) => [p.targetSpeciesId, p.itemId])
+  );
 
   const out: HubEvolutionOption[] = [];
   for (const evoName of rawEvos) {
@@ -885,9 +903,10 @@ export function evolveRogueMon(
 ): boolean {
   // Never allow fainted Pokemon to evolve & self-revive (also protects curse_release_fainted)
   if (mon.currentHp <= 0) return false;
+  if (isEvolutionBlockedByUniqueMeta(mon.uniqueMeta)) return false;
 
   const candidates = useEvoStone
-    ? getItemEvolutionIds(mon.speciesId, evoItemId, patchMode)
+    ? getItemEvolutionIds(mon.speciesId, evoItemId, patchMode, mon.uniqueMeta)
     : getMonPendingEvoIds(mon, patchMode);
   if (candidates.length === 0) return false;
 

@@ -7,11 +7,11 @@ import {
   markSpriteUrlFailed,
 } from '../utils/spriteCache';
 
-const SEASONAL_COSTUME_SPRITE_IDS = new Set([
-  'xmas_snorlax',
-  'xmas_stantler',
-  'xmas_pikachu',
-]);
+const SEASONAL_COSTUME_SPRITE_SPECIES: Record<string, string> = {
+  xmas_snorlax: 'snorlax',
+  xmas_stantler: 'stantler',
+  xmas_pikachu: 'pikachu',
+};
 
 interface PokemonSpriteProps {
   speciesId: string;
@@ -38,8 +38,10 @@ export function PokemonSprite({
   hideFallbackDex = false,
   className = 'h-20 w-20 object-contain',
 }: PokemonSpriteProps) {
+  const normSpecies = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const expectedSpecies = costumeId ? SEASONAL_COSTUME_SPRITE_SPECIES[costumeId] : undefined;
   const seasonalKey =
-    costumeId && SEASONAL_COSTUME_SPRITE_IDS.has(costumeId) ? costumeId : null;
+    costumeId && expectedSpecies && normSpecies === expectedSpecies ? costumeId : null;
   const seasonalUrl = seasonalKey
     ? withBase(`/events/sprites/${seasonalKey}${shiny ? '_shiny' : ''}.png`)
     : null;

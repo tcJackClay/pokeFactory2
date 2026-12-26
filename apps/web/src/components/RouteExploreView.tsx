@@ -29,7 +29,7 @@ import { PokemonSprite } from './PokemonSprite';
 import { PrepTriggerButton } from './PrepTriggerButton';
 import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
-import { UniqueBadge } from './UniqueBadge';
+import { ExoticTraitTag, UniqueBadge } from './UniqueBadge';
 import {
   TACTICAL_INFO_BODY_CLASS,
   TacticalActionConsole,
@@ -1084,8 +1084,9 @@ export function RouteExploreView({
                           className="h-14 w-14 object-contain drop-shadow"
                         />
                         <span className="max-w-full truncate px-1.5 text-[11px] font-black leading-none text-[var(--wf-ink)]">
-                          {spot.mon.uniqueMeta?.titleZh || getSpeciesZh(spot.mon.speciesId, spot.mon.name)}
+                          {getSpeciesZh(spot.mon.speciesId, spot.mon.name)}
                         </span>
+                        <ExoticTraitTag source={spot.mon.uniqueMeta} compact className="mt-0.5" />
                       </>
                     ) : (
                       <HelpCircle className="h-8 w-8 text-[var(--wf-ink-muted)] opacity-60" aria-label="未发现" />

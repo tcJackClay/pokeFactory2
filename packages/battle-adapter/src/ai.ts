@@ -734,6 +734,8 @@ export function estimateExpectedDamage(
     // Conditional & dynamic base power moves
     if (mvId === 'acrobatics') {
       bp = !atkItem || atkItem === 'flyinggem' ? 110 : 55;
+    } else if (mvId === 'return') {
+      bp = Math.max(1, Math.floor(((attacker.happiness ?? 255) * 10) / 25));
     } else if (mvId === 'facade') {
       bp = attacker.status ? 140 : 70;
     } else if (mvId === 'hex') {

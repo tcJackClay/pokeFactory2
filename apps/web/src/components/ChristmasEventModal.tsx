@@ -20,7 +20,7 @@ import { battleAudio } from '../utils/battleAudio';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { UniqueBadge } from './UniqueBadge';
+import { ExoticTraitTag, UniqueBadge } from './UniqueBadge';
 import { NoticeBar, WfModal } from './WfUi';
 
 interface ChristmasEventModalProps {
@@ -239,9 +239,10 @@ export function ChristmasEventModal({
                     <div className="flex flex-wrap items-center gap-1">
                       {offer.isShiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
                       <span className="truncate text-[13px] font-black text-[var(--wf-ink)]">
-                        {offer.titleZh || getSpeciesZh(offer.speciesId, offer.name)}
+                        {getSpeciesZh(offer.speciesId, offer.name)}
                       </span>
                       <UniqueBadge rarity="EXOTIC" iconOnly />
+                      <ExoticTraitTag source={offer} compact />
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
                       <span>{getNatureZh(offer.nature)}</span>

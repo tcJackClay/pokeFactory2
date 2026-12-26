@@ -1,4 +1,5 @@
 import type { UniqueLabSignalDefinition } from '@rogue/shared';
+import { UNIQUE_LAB_SIGNALS_CATALOG } from './hubUpgrades.js';
 
 export const CHRISTMAS_EVENT_ID = 'christmas_2026';
 
@@ -33,6 +34,7 @@ export const CHRISTMAS_UNIQUE_CATALOG: readonly UniqueLabSignalDefinition[] = [
     id: 'xmas_snorlax',
     speciesId: 'snorlax',
     nameZh: '圣诞卡比兽',
+    traitZh: '圣诞',
     taglineZh: '再生厚盾 · 冰柱神速',
     ability: 'Regenerator',
     abilityZh: '再生力',
@@ -45,6 +47,7 @@ export const CHRISTMAS_UNIQUE_CATALOG: readonly UniqueLabSignalDefinition[] = [
     id: 'xmas_stantler',
     speciesId: 'stantler',
     nameZh: '驯鹿惊角鹿',
+    traitZh: '驯鹿',
     taglineZh: '加速雪橇 · 剑舞神速',
     ability: 'Speed Boost',
     abilityZh: '加速',
@@ -57,6 +60,7 @@ export const CHRISTMAS_UNIQUE_CATALOG: readonly UniqueLabSignalDefinition[] = [
     id: 'xmas_pikachu',
     speciesId: 'pikachu',
     nameZh: '圣诞皮卡丘',
+    traitZh: '圣诞',
     taglineZh: '降雪开墙 · 冰电双攻',
     ability: 'Snow Warning',
     abilityZh: '降雪',
@@ -84,4 +88,37 @@ export function getChristmasUniqueTemplate(templateId?: string | null): UniqueLa
     CHRISTMAS_UNIQUE_CATALOG.find((s) => templateId.startsWith(`${s.id}_`)) ??
     null
   );
+}
+
+/**
+ * Resolves the canonical 2-4 char Exotic trait/theme tag (without species name, e.g. '威吓', '电涌冲浪', '圣诞')
+ * from an Exotic catalog ID, UniqueMonMeta, or DynamicUniqueOffer — safely compatible with legacy saves
+ * whose `titleZh` still stored the pre-evolution concatenated name.
+ */
+export function getExoticTraitLabel(
+  source?:
+    | string
+    | {
+        exoticTemplateId?: string | null;
+        uniqueId?: string | null;
+        id?: string | null;
+      }
+    | null
+): string | undefined {
+  if (!source) return undefined;
+  const candidates =
+    typeof source === 'string'
+      ? [source]
+      : [source.exoticTemplateId, source.uniqueId, source.id].filter(
+          (v): v is string => typeof v === 'string' && v.length > 0
+        );
+  for (const cid of candidates) {
+    const seasonal = getChristmasUniqueTemplate(cid);
+    if (seasonal) return seasonal.traitZh;
+    const perm =
+      UNIQUE_LAB_SIGNALS_CATALOG.find((s) => s.id === cid) ??
+      UNIQUE_LAB_SIGNALS_CATALOG.find((s) => cid.startsWith(`${s.id}_`));
+    if (perm) return perm.traitZh;
+  }
+  return undefined;
 }

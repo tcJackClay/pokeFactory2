@@ -241,6 +241,7 @@ export const TM_CATALOG: TmCatalogEntry[] = [
   { moveId: 'protect', nameZh: '守住', type: 'Normal', power: 0, descZh: '本回合防住对手攻击（永久复用）', price: 3200, tier: 1 },
   { moveId: 'rapidspin', nameZh: '高速旋转', type: 'Normal', power: 50, descZh: '一般系物攻，清除场地陷阱并提速 +1（永久复用）', price: 3800, tier: 1 },
   { moveId: 'facade', nameZh: '硬撑', type: 'Normal', power: 70, descZh: '异常状态时威力翻倍（永久复用）', price: 3600, tier: 1 },
+  { moveId: 'return', nameZh: '报恩', type: 'Normal', power: 102, descZh: '满亲密度威力 102 的一般系稳定物攻（永久复用）', price: 4800, tier: 2 },
   { moveId: 'terablast', nameZh: '太晶爆发', type: 'Normal', power: 80, descZh: '太晶化时变为太晶属性并按更高双攻计算（永久复用）', price: 4600, tier: 2 },
   { moveId: 'bodyslam', nameZh: '泰山压顶', type: 'Normal', power: 85, descZh: '一般系物攻，30% 麻痹（永久复用）', price: 4400, tier: 2 },
   // Fire
@@ -256,8 +257,10 @@ export const TM_CATALOG: TmCatalogEntry[] = [
   // Grass
   { moveId: 'grassyterrain', nameZh: '青草场地', type: 'Grass', power: 0, descZh: '5 回合青草场地，草系增伤回血（永久复用）', price: 3600, tier: 1 },
   { moveId: 'energyball', nameZh: '能量球', type: 'Grass', power: 90, descZh: '草系特攻，10% 降特防（永久复用）', price: 5200, tier: 2 },
+  { moveId: 'solarblade', nameZh: '日光刃', type: 'Grass', power: 125, descZh: '蓄力草系高威力物攻，晴天无需蓄力（永久复用）', price: 5400, tier: 2 },
   { moveId: 'leafstorm', nameZh: '飞叶风暴', type: 'Grass', power: 130, descZh: '超高威力草系特攻，特攻 -2（永久复用）', price: 6200, tier: 3 },
   // Electric
+  { moveId: 'electricterrain', nameZh: '电气场地', type: 'Electric', power: 0, descZh: '5 回合电气场地，电系增伤且免疫睡眠（永久复用）', price: 3600, tier: 1 },
   { moveId: 'thunderwave', nameZh: '电磁波', type: 'Electric', power: 0, descZh: '令对手陷入麻痹状态（永久复用）', price: 3400, tier: 1 },
   { moveId: 'voltswitch', nameZh: '伏特替换', type: 'Electric', power: 70, descZh: '电系特攻命中后换人（永久复用）', price: 4800, tier: 2 },
   { moveId: 'thunderbolt', nameZh: '十万伏特', type: 'Electric', power: 90, descZh: '电系主力特攻，10% 麻痹（永久复用）', price: 5400, tier: 3 },
@@ -284,6 +287,7 @@ export const TM_CATALOG: TmCatalogEntry[] = [
   { moveId: 'acrobatics', nameZh: '杂技', type: 'Flying', power: 55, descZh: '无携带道具时威力翻倍至 110 的飞行物攻（永久复用）', price: 4600, tier: 2 },
   { moveId: 'tailwind', nameZh: '顺风', type: 'Flying', power: 0, descZh: '4 回合内我方全体速度翻倍（永久复用）', price: 4800, tier: 2 },
   // Psychic
+  { moveId: 'psychicterrain', nameZh: '精神场地', type: 'Psychic', power: 0, descZh: '5 回合精神场地，超能增伤且防先制（永久复用）', price: 3600, tier: 1 },
   { moveId: 'trickroom', nameZh: '戏法空间', type: 'Psychic', power: 0, descZh: '5 回合内速度慢者先手（永久复用）', price: 4400, tier: 2 },
   { moveId: 'calmmind', nameZh: '冥想', type: 'Psychic', power: 0, descZh: '自身特攻与特防各 +1 级（永久复用）', price: 5000, tier: 2 },
   { moveId: 'psychic', nameZh: '精神强念', type: 'Psychic', power: 90, descZh: '超能系特攻，10% 降特防（永久复用）', price: 5400, tier: 3 },
@@ -306,8 +310,10 @@ export const TM_CATALOG: TmCatalogEntry[] = [
   { moveId: 'dracometeor', nameZh: '流星群', type: 'Dragon', power: 130, descZh: '龙系超高威力特攻，特攻 -2（永久复用）', price: 6200, tier: 3 },
   // Steel
   { moveId: 'ironhead', nameZh: '铁头', type: 'Steel', power: 80, descZh: '钢系物攻，30% 畏缩（永久复用）', price: 5000, tier: 2 },
+  { moveId: 'irondefense', nameZh: '铁壁', type: 'Steel', power: 0, descZh: '自身防御大幅提升 2 级（永久复用）', price: 4600, tier: 2 },
   { moveId: 'flashcannon', nameZh: '加农光炮', type: 'Steel', power: 80, descZh: '钢系特攻，10% 降特防（永久复用）', price: 5000, tier: 2 },
   // Fairy
+  { moveId: 'mistyterrain', nameZh: '薄雾场地', type: 'Fairy', power: 0, descZh: '5 回合薄雾场地，免疫异常且龙系减半（永久复用）', price: 3600, tier: 1 },
   { moveId: 'dazzlinggleam', nameZh: '魔法闪耀', type: 'Fairy', power: 80, descZh: '妖精系全体特攻（永久复用）', price: 5000, tier: 2 },
   { moveId: 'playrough', nameZh: '嬉闹', type: 'Fairy', power: 90, descZh: '妖精系物攻，10% 降攻（永久复用）', price: 5400, tier: 3 },
   { moveId: 'swordsdance', nameZh: '剑舞', type: 'Normal', power: 0, descZh: '自身攻击大幅提升 2 级（永久复用）', price: 5200, tier: 3 },
@@ -376,7 +382,6 @@ export const TR_CANDIDATE_CATALOG: TmCatalogEntry[] = [
   { moveId: 'dragonclaw', nameZh: '龙爪', type: 'Dragon', power: 80, descZh: '单次 TR：龙系稳定物攻', price: 1700, tier: 2 },
   { moveId: 'dragonpulse', nameZh: '龙之波动', type: 'Dragon', power: 85, descZh: '单次 TR：龙系稳定特攻', price: 1800, tier: 2 },
   { moveId: 'heavyslam', nameZh: '重磅冲撞', type: 'Steel', power: 100, descZh: '单次 TR：按体重差计算的钢系物攻', price: 1800, tier: 2 },
-  { moveId: 'irondefense', nameZh: '铁壁', type: 'Steel', power: 0, descZh: '单次 TR：自身防御大幅提升 2 级', price: 1600, tier: 2 },
   { moveId: 'moonblast', nameZh: '月亮之力', type: 'Fairy', power: 95, descZh: '单次 TR：妖精系顶级特攻，30% 降特攻', price: 2200, tier: 3 },
   { moveId: 'agility', nameZh: '高速移动', type: 'Psychic', power: 0, descZh: '单次 TR：自身速度大幅提升 2 级', price: 1600, tier: 2 },
   { moveId: 'hypervoice', nameZh: '巨声', type: 'Normal', power: 90, descZh: '单次 TR：穿透替身的全体声音特攻', price: 1900, tier: 2 },

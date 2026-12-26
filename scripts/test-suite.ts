@@ -104,6 +104,7 @@ import {
   SimDex,
   syncHeldItemFormOnMon,
   syncKeldeoResoluteForm,
+  toShowdownSet,
 } from '../packages/battle-adapter/src/index.js';
 import {
   COMMON_SORT_OPTIONS,
@@ -4668,6 +4669,8 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         {
           id: p.id,
           nickname: '旧存档测试',
+          townDistricts: ['marts'],
+          hubUpgrades: ['town_marts_tms', 'town_marts_tms_plus'],
           hubBag: {
             balls: { 'ultra-ball': 9999, 'master-ball': 9999 } as unknown as NonNullable<PlayerProfile['hubBag']>['balls'],
             heals: { 'full-restore': 500, 'rare-candy': 99 } as unknown as NonNullable<PlayerProfile['hubBag']>['heals'],
@@ -6889,10 +6892,33 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
     assert.deepEqual(wildEevee!.customMoveIds, ['tackle'], 'Wild pool illegal moves must be stripped');
 
     assert.equal(unsigned.pendingBreederEgg, null, 'Legendary pendingBreederEgg must be rejected');
-    assert.deepEqual(unsigned.hubBag?.tms, ['earthquake'], 'hubBag.tms must whitelist against TM_CATALOG');
+    assert.deepEqual(
+      unsigned.hubBag?.tms,
+      [],
+      'Unsigned import without Marts TM unlock must strip hubBag.tms'
+    );
     assert.equal(unsigned.hubBag?.coinCases?.large, 1, 'Unsigned import must cap large coinCases at 1');
 
+    const unsignedLv1 = sanitizeImportedProfile(
+      {
+        ...rawForged,
+        townDistricts: ['marts'],
+        hubUpgrades: ['town_marts_tms'],
+        hubBag: {
+          tms: ['protect', 'earthquake', 'judgement', 'fake_tm'],
+          coinCases: { small: 1, large: 0 },
+        },
+      },
+      { signed: false }
+    );
+    assert.deepEqual(
+      unsignedLv1.hubBag?.tms,
+      ['protect'],
+      'Unsigned import with Lv1 TM counter must allow Tier 1/2 TMs only and strip Tier 3 / invalid TMs'
+    );
+
     const signed = sanitizeImportedProfile(rawForged, { signed: true });
+    assert.deepEqual(signed.hubBag?.tms, ['earthquake'], 'Signed import must whitelist valid TMs against TM_CATALOG');
     assert.equal(signed.hubBag?.coinCases?.large, MAX_LARGE_COIN_CASES, 'Signed import must cap large coinCases at MAX_LARGE_COIN_CASES');
     assert.equal(signed.hubBag?.coinCases?.small, MAX_SMALL_COIN_CASES, 'Signed import must cap small coinCases at MAX_SMALL_COIN_CASES');
   });
@@ -11855,5 +11881,203 @@ describe('Full Species & Special-Form Localization + Sprite Slug Regression (All
     assert.equal(formatSortMetricBadge('bst', slowHighBst.stats), '种族 600');
     assert.equal(formatSortMetricBadge('spe', fastLowBst.stats), '速 160');
     assert.equal(formatSortMetricBadge('dex', fastLowBst.stats), null);
+  });
+});
+
+describe('Hub Permanent TM Rules & Mart-to-Dojo Flow', () => {
+  test('Unowned permanent TMs require Hub Mart purchase first; owned TMs teach free without Dojo and snapshot into runs', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'hub-tm-test-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('TmTrainer');
+    const token = store.getOrCreateToken(profile.id);
+    const headers = { 'x-profile-token': token };
+    let actionSeq = 1;
+    const actionHeaders = (runId?: string) => {
+      const rev = store.actions.revision(profile.id);
+      const nonce = (actionSeq++).toString(16).padStart(32, '0');
+      return {
+        ...headers,
+        'x-action-id': `${rev}.${nonce}`,
+        ...(runId !== undefined ? { 'x-run-id': runId } : {}),
+      };
+    };
+
+    profile.money = 20000;
+    profile.townDistricts = ['town_square', 'safari', 'marts', 'prof_lab'];
+    profile.hubUpgrades = ['hub_move_relearner', 'town_marts_tms', 'town_marts_tms_plus', 'town_lab_dex_rules'];
+    profile.hubBag = createEmptyHubBag();
+    profile.safariSpeciesIds = ['charmander'];
+    profile.preferredStarterSpeciesId = 'charmander';
+    profile.preferredStarterUid = 'pc_tm_char';
+    profile.safariMons = [
+      {
+        uid: 'pc_tm_char',
+        speciesId: 'charmander',
+        dexNum: 4,
+        name: 'Charmander',
+        nature: 'Hardy',
+        ability: 'Blaze',
+        ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+        shiny: false,
+        pokeball: 'poke-ball',
+        isLegendary: false,
+        caughtAt: new Date().toISOString(),
+      },
+    ];
+    store.saveProfile(profile);
+
+    // 1. Hub Mart catalog exposes typed TM metadata cleanly without redundant [永久TM] suffix
+    const martCatalog = buildHubMartCatalog(profile);
+    const protectEntry = martCatalog.find((e) => e.id === 'hub_tm_protect');
+    assert.ok(protectEntry, 'hub_tm_protect must exist in Hub Mart catalog');
+    assert.equal(protectEntry.moveType, 'Normal');
+    assert.equal(protectEntry.movePower, 0);
+    assert.ok(!protectEntry.nameZh.includes('[永久TM]'));
+
+    // 2. Before purchasing, unowned permanent TM is NOT offered in Dojo and cannot be learned even with Dojo + TMs++ built
+    const beforeMovesRes = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/pc_tm_char`,
+      headers,
+    });
+    assert.equal(beforeMovesRes.statusCode, 200);
+    const beforeMoves = beforeMovesRes.json().moves as Array<{ id: string; source: string }>;
+    assert.ok(!beforeMoves.some((m) => m.id === 'protect'), 'Unowned TM protect must not appear in Dojo moves');
+    assert.ok(!beforeMoves.some((m) => m.source === 'tm'), 'No unowned paid TM source should appear in Dojo moves');
+
+    const blockedLearnRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/once/town/dojo-learn`,
+      headers: actionHeaders(),
+      payload: { monUid: 'pc_tm_char', moveId: 'protect', slotIndex: 0 },
+    });
+    assert.equal(blockedLearnRes.statusCode, 400);
+    assert.ok(
+      String(blockedLearnRes.json().error ?? '').includes('永久 TM'),
+      'Blocked unowned TM teach should tell player to buy Permanent TM first'
+    );
+
+    // 3. Purchase hub_tm_protect from Hub Mart
+    const buyRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/once/hub-mart/buy`,
+      headers: actionHeaders(),
+      payload: { entryId: 'hub_tm_protect', quantity: 1 },
+    });
+    assert.equal(buyRes.statusCode, 200, buyRes.body);
+    assert.ok(store.get(profile.id)!.hubBag?.tms?.includes('protect'));
+
+    // 4. Even without Dojo built and with 0 gold, owned permanent TM is free & learnable!
+    const pAfterBuy = store.get(profile.id)!;
+    pAfterBuy.money = 0;
+    pAfterBuy.hubUpgrades = ['town_marts_tms', 'town_marts_tms_plus', 'town_lab_dex_rules'];
+    store.saveProfile(pAfterBuy);
+
+    const afterMovesRes = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/pc_tm_char`,
+      headers,
+    });
+    assert.equal(afterMovesRes.statusCode, 200);
+    const afterMoves = afterMovesRes.json().moves as Array<{
+      id: string;
+      source: string;
+      price: number;
+      requiresDojo: boolean;
+    }>;
+    const protectMove = afterMoves.find((m) => m.id === 'protect');
+    assert.ok(protectMove, 'Owned TM protect must appear in Dojo moves');
+    assert.equal(protectMove.source, 'owned_tm');
+    assert.equal(protectMove.price, 0);
+    assert.equal(protectMove.requiresDojo, false);
+
+    const learnOwnedRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/once/town/dojo-learn`,
+      headers: actionHeaders(),
+      payload: { monUid: 'pc_tm_char', moveId: 'protect', slotIndex: 0 },
+    });
+    assert.equal(learnOwnedRes.statusCode, 200, learnOwnedRes.body);
+    assert.equal(learnOwnedRes.json().paid, 0);
+    assert.ok(store.get(profile.id)!.safariMons![0].customMoveIds?.includes('protect'));
+
+    // 5. Starting a normal run snapshots hubBag.tms into run.bag.tms; bagWipe clears it
+    const startNormal = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'charmander',
+        starterUid: 'pc_tm_char',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(startNormal.statusCode, 200, startNormal.body);
+    const normalRun = startNormal.json().run as RunState;
+    assert.equal(normalRun.bag.tms?.protect, 1, 'Normal run must snapshot owned Hub TM into run.bag.tms');
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/abandon`,
+      headers: actionHeaders(normalRun.id),
+      payload: {},
+    });
+
+    const startWipe = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'charmander',
+        starterUid: 'pc_tm_char',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        configLab: { bagWipe: true },
+      },
+    });
+    assert.equal(startWipe.statusCode, 200, startWipe.body);
+    const wipeRun = startWipe.json().run as RunState;
+    assert.equal(wipeRun.bag.tms?.protect ?? 0, 0, 'bagWipe run must not carry Hub TMs into run.bag.tms');
+
+    // 6. Verify all 6 newly added Permanent TMs (62 total, 0 overlap with TR pool) & full Return 102-BP support
+    assert.equal(TM_CATALOG.length, 62, 'TM_CATALOG should now contain 62 permanent TMs');
+    const tmIds = new Set(TM_CATALOG.map((t) => t.moveId));
+    assert.equal(tmIds.size, TM_CATALOG.length, 'TM_CATALOG must have no duplicate moveIds');
+    for (const added of ['irondefense', 'solarblade', 'mistyterrain', 'return', 'electricterrain', 'psychicterrain']) {
+      assert.ok(tmIds.has(added), `TM_CATALOG must contain ${added}`);
+    }
+    for (const tr of TR_CANDIDATE_CATALOG) {
+      assert.ok(!tmIds.has(tr.moveId), `TR_CANDIDATE_CATALOG must not overlap with TM_CATALOG (${tr.moveId})`);
+    }
+    assert.equal(canSpeciesLearnMove('meowscarada', 'return'), true, 'Gen 9 Facade learners must be able to learn TM Return');
+    assert.equal(canSpeciesLearnMove('ditto', 'return'), false, 'Ditto must not learn TM Return');
+    assert.equal(makeMoveSlot('return')?.basePower, 102, 'Return move slot must display 102 basePower');
+
+    const retAttacker = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Return'] });
+    const retTarget = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Splash'] });
+    assert.equal(toShowdownSet(retAttacker).happiness, 255, 'Showdown set must default happiness to 255 for Return');
+    const retBattle = new RogueBattleSession([retAttacker], [retTarget], {
+      kind: 'WILD',
+      enemyName: 'Wild',
+      levelCap: 60,
+      battleSeed: 'tm-return-102-check',
+    });
+    const initSnap = retBattle.getSnapshot();
+    assert.equal(initSnap.availableMoves[0]?.basePower, 102, 'Live battle UI must display Return at 102 BP');
+    const turnSnap = retBattle.submitAction({ type: 'move', moveSlot: 1 });
+    assert.ok(
+      turnSnap.enemyActive && turnSnap.enemyActive.hp < turnSnap.enemyActive.maxHp - 40,
+      `Return at 255 happiness must deal real 102-BP damage (dealt ${
+        turnSnap.enemyActive ? turnSnap.enemyActive.maxHp - turnSnap.enemyActive.hp : 0
+      })`
+    );
   });
 });

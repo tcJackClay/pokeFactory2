@@ -46,7 +46,7 @@ import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
-import { UniqueBadge, UniqueIcon } from './UniqueBadge';
+import { ExoticTraitTag, UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -84,6 +84,7 @@ export interface PartnerCultivationSheetProps {
   profile: PlayerProfile;
   monUid: string;
   initialTab?: CultivationTab;
+  initialMoveQuery?: string;
   showPcActions?: boolean;
   onReleased?: (text: string) => void;
   allowPartnerSwitch?: boolean;
@@ -96,6 +97,7 @@ export function PartnerCultivationSheet({
   profile,
   monUid,
   initialTab = 'iv',
+  initialMoveQuery = '',
   showPcActions = false,
   onReleased,
   allowPartnerSwitch = false,
@@ -112,8 +114,8 @@ export function PartnerCultivationSheet({
 
   // Move tab state
   const [slotIdx, setSlotIdx] = useState(0);
-  const [moveQuery, setMoveQuery] = useState('');
-  const [moveFilter, setMoveFilter] = useState<'all' | 'free' | 'egg' | 'tutor'>('all');
+  const [moveQuery, setMoveQuery] = useState(initialMoveQuery);
+  const [moveFilter, setMoveFilter] = useState<'all' | 'free' | 'tm' | 'egg' | 'tutor'>('all');
   const [legalMoves, setLegalMoves] = useState<LegalDojoMove[]>([]);
   const [currentMoves, setCurrentMoves] = useState<CurrentMoveSlot[]>([]);
   const [isCustomMoves, setIsCustomMoves] = useState(false);
@@ -143,6 +145,13 @@ export function PartnerCultivationSheet({
     setConfirmActionKey(null);
     setOrganizingMoves(false);
   }, [monUid]);
+
+  useEffect(() => {
+    if (initialMoveQuery) {
+      setMoveQuery(initialMoveQuery);
+      setMoveFilter('all');
+    }
+  }, [initialMoveQuery]);
 
   const activeMon: SafariMonRecord | undefined = useMemo(
     () => pcMons.find((m) => m.uid === activeUid) ?? pcMons.find((m) => m.uid === monUid) ?? pcMons[0],
@@ -259,8 +268,9 @@ export function PartnerCultivationSheet({
     return legalMoves.filter((m) => {
       if (curSet.has(m.id)) return false;
       if (moveFilter === 'free' && m.price > 0) return false;
+      if (moveFilter === 'tm' && m.source !== 'owned_tm') return false;
       if (moveFilter === 'egg' && m.source !== 'egg') return false;
-      if (moveFilter === 'tutor' && m.source !== 'tutor' && m.source !== 'tm') return false;
+      if (moveFilter === 'tutor' && m.source !== 'tutor') return false;
       if (!kw) return true;
       return m.nameZh.toLowerCase().includes(kw) || m.id.includes(kw);
     });
@@ -269,6 +279,11 @@ export function PartnerCultivationSheet({
   const freeMoveCount = useMemo(() => {
     const curSet = new Set(currentMoves.map((m) => m.id));
     return legalMoves.filter((m) => !curSet.has(m.id) && m.price === 0).length;
+  }, [legalMoves, currentMoves]);
+
+  const tmMoveCount = useMemo(() => {
+    const curSet = new Set(currentMoves.map((m) => m.id));
+    return legalMoves.filter((m) => !curSet.has(m.id) && m.source === 'owned_tm').length;
   }, [legalMoves, currentMoves]);
 
   // Held items in Hub Bag & on other PC partners (union legacy-equipped permanent rare items so they stay freely equippable)
@@ -360,6 +375,7 @@ export function PartnerCultivationSheet({
     tempMon.item = activeMon.item ?? '';
     return getHubEvolutionOptions(activeMon.speciesId, activeHubLevel, {
       mon: tempMon,
+      uniqueMeta: activeMon.uniqueMeta,
       evoItemBag: profile.hubBag?.evoItems,
       patchMode: isPatch,
     });
@@ -831,12 +847,13 @@ export function PartnerCultivationSheet({
                 <h3 className="inline-flex min-w-0 items-center gap-1 truncate text-base font-black text-[var(--wf-ink)]">
                   {activeMon.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
                   <span className="truncate">
-                    {activeMon.uniqueMeta?.titleZh || getSpeciesZh(activeMon.speciesId, activeMon.name)}
+                    {getSpeciesZh(activeMon.speciesId, activeMon.name)}
                   </span>
                 </h3>
                 {(activeMon.uniqueMeta || activeMon.isUniqueVariant) && (
                   <UniqueBadge rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} iconOnly />
                 )}
+                <ExoticTraitTag source={activeMon.uniqueMeta} compact />
                 {activeMon.dexNum > 0 && (
                   <span className="font-pixel-num shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
                     #{String(activeMon.dexNum).padStart(3, '0')}
@@ -1644,6 +1661,7 @@ export function PartnerCultivationSheet({
                   [
                     { id: 'all', label: '全部' },
                     { id: 'free', label: `免费 ${freeMoveCount}` },
+                    { id: 'tm', label: `TM ${tmMoveCount}` },
                     { id: 'egg', label: '蛋招' },
                     { id: 'tutor', label: '教学' },
                   ] as const
@@ -1666,7 +1684,7 @@ export function PartnerCultivationSheet({
 
               {!hasDojo && (
                 <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <span>升级招式免费 · 建「招式道场」解锁蛋招/教学/未购TM</span>
+                  <span>升级与已购TM免费 · 建「招式道场」解锁蛋招与教学</span>
                   {onGoTown && (
                     <button
                       type="button"

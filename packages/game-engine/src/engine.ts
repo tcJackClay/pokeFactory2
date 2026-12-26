@@ -12,7 +12,13 @@ import {
   applyContestReservation, contestChanged, contestClaimError, contestConflict, legacyBasis,
   hasReservedBattle, reserveContestBattle,
 } from './contestCheckpoint.js';
-import { matchesPartyOrder, validContest, type BattleFormat, type ContestBattle } from '@rogue/shared';
+import {
+  isEvolutionBlockedByUniqueMeta,
+  matchesPartyOrder,
+  validContest,
+  type BattleFormat,
+  type ContestBattle,
+} from '@rogue/shared';
 import {
   getAbilityZh,
   getMoveZh,
@@ -28,7 +34,6 @@ import {
   applyExpGain,
   applyRareCandyLevelUp,
   calcMaxHp,
-  calculateTutorMovePrice,
   canReachKantoOriginSpecies,
   canSpeciesLearnMove,
   changeRogueMonForm,
@@ -773,7 +778,7 @@ function pushToSafariWildPool(profile: PlayerProfile, mon: RogueMonInstance, bas
           uniqueId: legacyUniqueHit.id,
           rarity: 'EXOTIC' as const,
           exoticTemplateId: legacyUniqueHit.id,
-          titleZh: legacyUniqueHit.nameZh,
+          titleZh: legacyUniqueHit.traitZh,
           exoticAbility: legacyUniqueHit.ability,
           exoticMoveIds: [legacyUniqueHit.signatureMoveId, ...(legacyUniqueHit.extraMoveIds ?? [])],
         }
@@ -2035,7 +2040,7 @@ protectedPost<{
 
 function buildLegalDojoMoves(
   speciesId: string,
-  hubUpgrades: HubUpgradeId[] | undefined,
+  _hubUpgrades: HubUpgradeId[] | undefined,
   ownedTmIds: string[] = [],
   startLevel = STARTER_MON_LEVEL,
   uniqueExoticMoveIds: string[] = [],
@@ -2072,7 +2077,7 @@ function buildLegalDojoMoves(
       name: m.name,
       type: pm?.t ?? m.type,
       category: (pm?.cat ?? m.category) as 'Physical' | 'Special' | 'Status',
-      basePower: pm?.bp ?? m.basePower,
+      basePower: pm?.bp ?? (m.id === 'return' ? 102 : m.basePower),
     };
   };
 
@@ -2143,7 +2148,7 @@ function buildLegalDojoMoves(
   }
 
   // 3. Authentic GBA Move Tutor (src/party_menu.c:2024-2050, dynamic Rogue_CalculateMovePrice)
-  // In Hub there are no dynamic TRs; only the fixed permanent TM_CATALOG is excluded (handled in steps 1 & 4).
+  // Permanent TM_CATALOG moves are excluded from Move Tutor and require owning the Permanent Hub TM (step 1).
   const sampleMon = createRogueMon({ speciesId, level: startLevel, patchMode });
   sampleMon.moves = [];
   for (const tm of getSpeciesTutorMoves(sampleMon, PERMANENT_TM_MOVE_IDS, patchMode)) {
@@ -2159,30 +2164,6 @@ function buildLegalDojoMoves(
       source: tm.source,
       requiresDojo: true,
     });
-  }
-
-  // 4. Unowned compatible TMs via authentic @pkmn/sim learnset (paid Dojo preview, tier-gated matching Hub Mart!)
-  const hasTmsLv1 = hasHubUpgrade(hubUpgrades, 'town_marts_tms') || hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus');
-  const hasTmsLv2 = hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus');
-  if (hasTmsLv1) {
-    for (const tm of TM_CATALOG) {
-      if (!hasTmsLv2 && tm.tier >= 3) continue;
-      if (seen.has(tm.moveId)) continue;
-      if (!canSpeciesLearnMove(speciesId, tm.moveId, patchMode)) continue;
-      const m = resolveDisplayMove(tm.moveId);
-      if (!m) continue;
-      seen.add(m.id);
-      out.push({
-        id: m.id,
-        nameZh: getMoveZh(m.id, m.name),
-        type: m.type,
-        category: m.category,
-        power: m.basePower,
-        price: calculateTutorMovePrice(m.id),
-        source: 'tm',
-        requiresDojo: true,
-      });
-    }
   }
 
   // Fallback for gimmick/single-move species (Ditto, Unown, Smeargle) so legalMoves is never empty
@@ -2331,6 +2312,9 @@ protectedPost<{
   );
   const matchedMove = legalMoves.find((m) => m.id === slot.id);
   if (!matchedMove) {
+    if (PERMANENT_TM_MOVE_IDS.has(slot.id) && canSpeciesLearnMove(target.speciesId, slot.id, isPatch)) {
+      return reply.code(400).send({ error: '该招式为永久 TM，请先在商店区「永久TM」购入后再学习' });
+    }
     return reply.code(400).send({ error: '该宝可梦无法习得此招式' });
   }
   const requiresDojo = matchedMove.requiresDojo;
@@ -3026,6 +3010,9 @@ app.post<{
   if (!target) return reply.code(404).send({ error: '未在电脑中找到该搭档' });
   if (typeof targetSpeciesId !== 'string' || !targetSpeciesId.trim()) {
     return reply.code(400).send({ error: '请选择进化目标形态' });
+  }
+  if (isEvolutionBlockedByUniqueMeta(target.uniqueMeta)) {
+    return reply.code(400).send({ error: '圣诞皮卡丘为节日限定形态，无法进化' });
   }
 
   const isPatch = Boolean(profile.patchMode);
@@ -4575,7 +4562,7 @@ function buildReststopCatalogForNode(
   const hubDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
   const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
   const partyNeededEvoItems = Array.from(
-    new Set(run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId, Boolean(run.patchMode)).map((e) => e.itemId)))
+    new Set(run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId, Boolean(run.patchMode), m.uniqueMeta).map((e) => e.itemId)))
   );
   const ownedTmIds = Object.keys(run.bag.tms ?? {}).filter((k) => (run.bag.tms?.[k] ?? 0) > 0);
   const ownedHeldItemKeys = Array.from(
@@ -5038,6 +5025,7 @@ function awardPostRunHubLevels(
     checkMon.item = mon.item ?? '';
     const canEvolveNow = getHubEvolutionOptions(mon.speciesId, toLevel, {
       mon: checkMon,
+      uniqueMeta: mon.uniqueMeta,
       evoItemBag: profile.hubBag?.evoItems,
       patchMode: isHubPatch,
     }).some((o) => o.eligible);
@@ -6743,7 +6731,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           });
         }
       } else if (slot2Roll === 3 && run.stage >= 2) {
-        const partyEvos = run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId, Boolean(run.patchMode)).map((e) => e.itemId));
+        const partyEvos = run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId, Boolean(run.patchMode), m.uniqueMeta).map((e) => e.itemId));
         const evoPickId = partyEvos[0] ?? EVO_ITEMS_CATALOG[(groundHash >>> 12) % EVO_ITEMS_CATALOG.length].id;
         const evoMeta = getEvoItemMeta(evoPickId);
         if (evoMeta) {
@@ -10144,7 +10132,7 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     const boughtRareList = run.shopBoughtRareByNode?.[activeRestNode.id] ?? [];
     if (item.soldOut || (isLimitedStock && boughtRareList.includes(item.id))) {
       return reply.code(400).send({
-        error: item.category === 'tm' ? '已拥有该永久 TM，无需重复购买' : '该商品在本休息站仅限购 1 件',
+        error: item.category === 'tm' ? '本局已拥有该 TM，无需重复购买' : '该商品在本休息站仅限购 1 件',
       });
     }
 
@@ -10791,13 +10779,16 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (targetMon.currentHp <= 0) {
       return reply.code(400).send({ error: '濒死宝可梦无法进化' });
     }
+    if (isEvolutionBlockedByUniqueMeta(targetMon.uniqueMeta)) {
+      return reply.code(400).send({ error: '圣诞皮卡丘为节日限定形态，无法进化' });
+    }
 
     let consumedEvoKey: string | undefined;
     let consumedHeldKey: string | undefined;
     let consumedEquipped = false;
     let effectiveEvoItemId: string | undefined;
     if (useEvoStone || evoItemId) {
-      const pairs = getItemEvolutionsForMon(targetMon.speciesId, Boolean(run.patchMode));
+      const pairs = getItemEvolutionsForMon(targetMon.speciesId, Boolean(run.patchMode), targetMon.uniqueMeta);
       const targetPair = targetSpeciesId
         ? pairs.find((p) => p.targetSpeciesId === targetSpeciesId)
         : evoItemId
@@ -11417,7 +11408,7 @@ protectedPost<{
     const meta = TM_CATALOG.find((t) => t.moveId === itemKey);
     if (!meta) return reply.code(400).send({ error: '未知的永久 TM' });
     if ((run.bag.tms?.[itemKey] ?? 0) > 0) {
-      return reply.code(400).send({ error: '已拥有该永久 TM，无需重复订购' });
+      return reply.code(400).send({ error: '本局已拥有该 TM，无需重复订购' });
     }
     if (meta.tier > maxStageTier) {
       return reply.code(400).send({ error: `该高阶 TM 需在第 ${meta.tier === 2 ? 4 : 6} 关后才可订购` });

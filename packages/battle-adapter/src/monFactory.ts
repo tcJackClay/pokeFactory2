@@ -287,7 +287,7 @@ export function makeMoveSlot(moveNameOrId: string, patchMode?: boolean): RogueMo
     name: simMove.name,
     type: pm?.t ?? src.type,
     category: (pm?.cat ?? src.category) as RogueMoveSlot['category'],
-    basePower: pm?.bp ?? src.basePower,
+    basePower: pm?.bp ?? (simMove.id === 'return' ? 102 : src.basePower),
     accuracy: pm?.acc ?? src.accuracy,
     pp: maxPp,
     maxPp,
@@ -695,6 +695,8 @@ export function canSpeciesLearnMove(
   if (spKey === 'mew' || spKey === 'smeargle') return true;
   const ls = getLearnsetForSpeciesRaw(spKey, patchMode);
   if (ls.has(mvKey)) return true;
+  // Emerald Rogue EX TM01 Return compatibility for Gen 8-9 species (which lack historical Gen 1-7 Return entries)
+  if (mvKey === 'return' && ls.has('facade')) return true;
   // Also accept level-up learnset asset fallback (including baseSpecies fallback for alt forms)
   return getEffectiveLevelUpLearnset(spKey, patchMode).some(([, id]) => id === mvKey);
 }
@@ -970,6 +972,7 @@ export function toShowdownSet(mon: RogueMonInstance) {
     evs: mon.evs,
     ivs: mon.ivs,
     level: mon.level,
+    happiness: 255,
     shiny: mon.shiny,
     teraType: effectiveTeraType,
     ...(mon.gigantamax ? { gigantamax: true } : {}),

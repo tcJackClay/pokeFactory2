@@ -5,6 +5,7 @@ import {
   isLegendaryOrMythicalSpecies,
 } from '@rogue/battle-adapter/dex';
 import { getMoveZh, getSpeciesZh } from '@rogue/assets/client';
+import { ExoticTraitTag } from '../components/UniqueBadge';
 import { getMasteryAchievementsForSpecies, UNIQUE_LAB_SIGNALS_CATALOG } from '@rogue/core';
 import type { PlayerProfile, UniqueLabSignalDefinition } from '@rogue/shared';
 import { Crown } from 'lucide-react';
@@ -198,7 +199,10 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
       const moveNames = [sig.signatureMoveId, ...(sig.extraMoveIds ?? [])]
         .map((id) => getMoveZh(id, id).toLowerCase())
         .join(' ');
+      const speciesZh = getSpeciesZh(sig.speciesId, sig.speciesId).toLowerCase();
       return (
+        speciesZh.includes(kw) ||
+        sig.traitZh.toLowerCase().includes(kw) ||
         sig.nameZh.toLowerCase().includes(kw) ||
         sig.speciesId.toLowerCase().includes(kw) ||
         sig.abilityZh.toLowerCase().includes(kw) ||
@@ -439,19 +443,20 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
               const isShinyCaught = exoticShinySet.has(sig.id);
               const baseSpecies = getDexSpeciesById(sig.speciesId);
               const dexNum = baseSpecies?.num ?? 0;
+              const speciesZh = getSpeciesZh(sig.speciesId, baseSpecies?.name ?? sig.speciesId);
               return (
                 <button
                   key={sig.id}
                   type="button"
-                  title={dexNum > 0 ? `#${String(dexNum).padStart(3, '0')} ${sig.nameZh}` : sig.nameZh}
-                  aria-label={sig.nameZh}
+                  title={dexNum > 0 ? `#${String(dexNum).padStart(3, '0')} ${speciesZh} · ${sig.traitZh}` : `${speciesZh} · ${sig.traitZh}`}
+                  aria-label={`${speciesZh} ${sig.traitZh}`}
                   onClick={() => {
                     battleAudio.playCry(sig.speciesId);
                     if (baseSpecies) {
                       setSelectedExotic(sig);
                       setSelected({
                         ...applyPatchModeToDexSpecies(baseSpecies, isPatchMode),
-                        zhName: sig.nameZh,
+                        zhName: speciesZh,
                       });
                     }
                   }}
@@ -472,12 +477,13 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                     dexNum={dexNum || undefined}
                     shiny={isShinyCaught}
                     variant="sky-gen9"
-                    alt={sig.nameZh}
+                    alt={speciesZh}
                     className={`h-10 w-10 object-contain ${isLogged ? '' : 'grayscale-[65%]'}`}
                   />
                   <span className="mt-0.5 w-full truncate text-center text-[9.5px] font-black leading-tight text-[var(--wf-ink)]">
-                    {sig.nameZh}
+                    {speciesZh}
                   </span>
+                  <ExoticTraitTag label={sig.traitZh} compact className="mt-0.5 max-w-full truncate text-[8.5px]" />
                 </button>
               );
             })}

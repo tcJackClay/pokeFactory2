@@ -4017,6 +4017,8 @@ export class RogueBattleSession {
 
         if (effectiveMoveId === 'acrobatics') {
           if (!curItemId || curItemId === 'flyinggem') displayBasePower = 110;
+        } else if (effectiveMoveId === 'return') {
+          displayBasePower = Math.max(1, Math.floor(((playerActiveSim.happiness ?? 255) * 10) / 25));
         } else if (effectiveMoveId === 'facade') {
           if (playerActiveSim.status) displayBasePower = 140;
         } else if (effectiveMoveId === 'storedpower' || effectiveMoveId === 'powertrip') {

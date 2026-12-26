@@ -36,7 +36,7 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
-import { UniqueBadge } from './UniqueBadge';
+import { ExoticTraitTag, UniqueBadge } from './UniqueBadge';
 import { WfEmptyState, WfModal, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -339,7 +339,12 @@ export function PokedexDetailModal({
           <span className="truncate text-base font-black text-[var(--wf-ink)]">
             {isAltFormPreview ? displayedSpecies.zhName : species.zhName}
           </span>
-          {exotic && !isAltFormPreview && <UniqueBadge rarity="EXOTIC" iconOnly compact />}
+          {exotic && !isAltFormPreview && (
+            <>
+              <UniqueBadge rarity="EXOTIC" iconOnly compact />
+              <ExoticTraitTag label={exotic.traitZh} compact />
+            </>
+          )}
           {isLogged ? (
             <span
               className="inline-flex shrink-0 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]"
