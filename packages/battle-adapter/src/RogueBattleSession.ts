@@ -662,7 +662,6 @@ export class RogueBattleSession {
       teraEnabled:
         this.enabledBattleGimmicks.includes('tera') || this.enemyEnabledBattleGimmicks.includes('tera'),
       teraMap: this.teraMap,
-      firstKoPartyHealRatio: this.config.firstKoPartyHealRatio,
       patchMode: Boolean(this.config.patchMode),
       rng: () => this.battleRng(),
       onLog: (text, kind) => this.appendLog(text, kind),
@@ -2152,8 +2151,6 @@ export class RogueBattleSession {
             if (src) this.eatenBerryUids.add(src.uid);
           }
         }
-      } else if (cmd === '-firstkoheal') {
-        pushLog('【孤狼掠夺】存活队员回复了体力！', 'status');
       } else if (cmd === '-heal' && parts[2]) {
         if (!isSilent) {
           const actor = this.formatActor(parts[2]);
@@ -2786,7 +2783,6 @@ export class RogueBattleSession {
       teraEnabled:
         this.enabledBattleGimmicks.includes('tera') || this.enemyEnabledBattleGimmicks.includes('tera'),
       teraBySideIndex: serializeTeraMap(this.battle, this.teraMap),
-      firstKoPartyHealRatio: this.config.firstKoPartyHealRatio,
       patchMode: Boolean(this.config.patchMode),
       frostbiteBySideIndex: serializeFrostbiteSet(this.battle),
     };

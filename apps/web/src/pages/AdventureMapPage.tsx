@@ -2671,7 +2671,6 @@ function AdventureScreen({
             gimmickCharges: run.gimmickCharges,
             isKeyBattle: true,
             battleRole: 'RIVAL',
-            firstKoPartyHealRatio: getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').rivalOrHideoutHealRatio,
             aiConfig: aiRemoteConfig,
             aiProfileId: profile?.id,
             initialPlayerIntel: run.rivalIntel,

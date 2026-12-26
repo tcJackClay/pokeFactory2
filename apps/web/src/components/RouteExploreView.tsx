@@ -6,7 +6,7 @@ import {
   createEncounterRng,
   rollWildHeldItemForSpecies,
 } from '@rogue/battle-adapter/encounters';
-import { getCharacterCardById, getMaxPartySize, getWildChainShinyOdds, getWildIvCharmDelta } from '@rogue/core';
+import { getMaxPartySize, getWildChainShinyOdds, getWildIvCharmDelta } from '@rogue/core';
 import type {
   FallenMonRecord,
   RouteBerryTree,
@@ -741,9 +741,6 @@ export function RouteExploreView({
           gimmickCharges: run.gimmickCharges,
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
           battleRole: activeBattle.isGatekeeper ? 'RIVAL' : 'OTHER',
-          firstKoPartyHealRatio: activeBattle.isGatekeeper
-            ? getCharacterCardById(run.equippedCardId || 'brendan').rivalOrHideoutHealRatio
-            : undefined,
           aiConfig: getCachedAiConfig(),
           aiProfileId: profileId,
           initialPlayerIntel: activeBattle.isGatekeeper ? run.rivalIntel : undefined,

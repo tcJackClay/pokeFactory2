@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getTypeZh } from '@rogue/assets/client';
-import { getCharacterCardById, getMaxPartySize } from '@rogue/core';
+import { getMaxPartySize } from '@rogue/core';
 import type { FallenMonRecord, HideoutRaidData, RunBag, RunState } from '@rogue/shared';
 import { CheckCircle2, Gift, Lock, Skull } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
@@ -205,7 +205,6 @@ export function HideoutRaidView({
           isKeyBattle: true,
           battleRole: raidData.isLeaderHideout ? 'TEAM_BOSS' : 'OTHER',
           isTeamAdmin: !raidData.isLeaderHideout,
-          firstKoPartyHealRatio: getCharacterCardById(run.equippedCardId || 'brendan').rivalOrHideoutHealRatio,
           patchMode: Boolean(run.patchMode),
           aiConfig: getCachedAiConfig(),
           aiProfileId: run.profileId,

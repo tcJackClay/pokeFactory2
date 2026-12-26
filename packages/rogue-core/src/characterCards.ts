@@ -242,7 +242,7 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     unlockAchievementId: 'gen2_clear',
     unlockConditionZh: '世代成就：通关「Gen 2 城都世代」解锁',
     passiveTagZh: '孤狼掠夺',
-    passiveDescZh: '守门劲敌战和据点决战中，首次击倒对手时，存活队员各回复最大 HP 的 25%。获胜额外获得 ₽800。',
+    passiveDescZh: '击败劲敌或反派据点首领时，额外掠夺 ₽800 并为存活全队回复 25% HP。',
     rivalOrHideoutBountyMoney: 800,
     rivalOrHideoutHealRatio: 0.25,
   },
