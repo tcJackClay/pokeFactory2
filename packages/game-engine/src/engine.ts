@@ -210,7 +210,6 @@ import {
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
   isRankedDifficulty,
-  isStandardAverageSinglesRun,
   isTownDistrictUnlocked,
   isValidNatureName,
   MAX_LARGE_COIN_CASES,
@@ -4423,9 +4422,6 @@ function buildShrineContractForNode(run: RunState, nodeSeed: string): {
 function buildStageBossEncounter(run: RunState, diffBonus: number, isDoubles: boolean) {
   return generateTrainerEncounter({
     seed: `${run.seed}-s${run.stage}-boss-scout`,
-    gymFourSecondSlotSeed: run.stage === 3 && run.levelCap === 45 && isStandardAverageSinglesRun(run)
-      ? `${run.seed}-control-3-1`
-      : undefined,
     pokedexVariant: run.pokedexVariant,
     evilTeamId: run.evilTeamId,
     teamBossTrainerId: run.teamBossTrainerId,
