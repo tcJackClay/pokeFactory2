@@ -450,6 +450,7 @@ export class RogueBattleSession {
   private transformedShinyMap = new Map<SimPokemon, boolean>();
   private activeIllusionSpecies = new Map<SimPokemon, string>();
   private lastTurnMoves: BattleTurnMoveEvent[] = [];
+  private turnCues: NonNullable<BattleSnapshot['turnCues']> = [];
   private itemRecovery?: BattleSnapshot['itemRecovery'];
   private enemyFailedMoves = new WeakMap<SimPokemon, Map<string, { sig: string; turn: number }>>();
   private resolvedAiTier: ResolvedAiTier;
@@ -1115,6 +1116,7 @@ export class RogueBattleSession {
 
   private parseNewShowdownLogs() {
     this.lastTurnMoves = [];
+    this.turnCues = [];
     const rawLines = this.battle.log.slice(this.lastParsedLogIndex);
     this.lastParsedLogIndex = this.battle.log.length;
     this.parseShowdownLogLines(rawLines, false);
@@ -1197,6 +1199,28 @@ export class RogueBattleSession {
       };
     };
 
+    // Showdown reports the private HP line first and a public duplicate second.
+    // Use the former for both entries and residuals, like direct move damage.
+    const readHealth = (raw?: string) => {
+      if (!raw) return;
+      if (raw.includes('fnt')) return { hp: 0 };
+      const match = /^(\d+)\s*\/\s*(\d+)/.exec(raw.trim());
+      if (match) return { hp: Number(match[1]), maxHp: Number(match[2]) };
+    };
+    const uidFor = (ident?: string) => {
+      const sim = this.resolveSimPokemonByIdent(ident);
+      if (!sim) return;
+      return (sim.side.id === 'p1' ? this.p1SimToMon : this.p2SimToMon).get(sim)?.uid ?? sim.name;
+    };
+    const rememberHealth = (ident?: string, raw?: string) => {
+      const target = parseIdentTarget(ident);
+      const health = readHealth(raw);
+      const uid = uidFor(ident);
+      if (target && health && uid) {
+        this.turnCues.push({ kind: 'hp', beforeMove: this.lastTurnMoves.length, ...target, uid, ...health });
+      }
+    };
+
     const getOrCreateHit = (move: BattleTurnMoveEvent, side: 'player' | 'enemy', slot: number) => {
       if (!move.hits) move.hits = [];
       let hit = move.hits.find((h) => h.side === side && h.slot === slot);
@@ -1256,6 +1280,15 @@ export class RogueBattleSession {
       if (cmd === 'split') {
         skipMoveHitLineIdx = i + 2;
         continue;
+      }
+
+      if (!isInitialEntry) {
+        if (cmd === '-heal' || (cmd === '-damage' && (!activeMoveEvent || findFromTag(4)))) {
+          rememberHealth(parts[2], parts[3]);
+        } else if (cmd === '-sethp') {
+          rememberHealth(parts[2], parts[3]);
+          rememberHealth(parts[4], parts[5]);
+        }
       }
 
       if (cmd === 'turn') {
@@ -1533,15 +1566,12 @@ export class RogueBattleSession {
           const t = parseIdentTarget(parts[2]);
           if (t && parts[3]) {
             const hit = getOrCreateHit(activeMoveEvent, t.side, t.slot);
-            if (parts[3].includes('fnt')) {
-              hit.hpAfter = 0;
-              hit.fainted = true;
-            } else {
-              const hpMatch = /^(\d+)\s*\/\s*(\d+)/.exec(parts[3].trim());
-              if (hpMatch) {
-                hit.hpAfter = Number(hpMatch[1]);
-                hit.maxHp = Number(hpMatch[2]);
-              }
+            const health = readHealth(parts[3]);
+            hit.uid = uidFor(parts[2]);
+            if (health) {
+              hit.hpAfter = health.hp;
+              hit.maxHp = health.maxHp;
+              hit.fainted = health.hp === 0;
             }
           }
         }
@@ -2134,9 +2164,14 @@ export class RogueBattleSession {
         if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
           const t = parseIdentTarget(parts[2]);
           if (t) {
-            const hit = getOrCreateHit(activeMoveEvent, t.side, t.slot);
-            hit.hpAfter = 0;
-            hit.fainted = true;
+            // Recoil, poison or hazards can cause a faint after a move. Do not
+            // turn those into a second direct hit on the move's last target.
+            const uid = uidFor(parts[2]);
+            const hit = activeMoveEvent.hits?.find(h => h.side === t.side && h.slot === t.slot && h.uid === uid);
+            if (hit?.hpAfter === 0) hit.fainted = true;
+            else if (!this.turnCues.some(c => c.kind === 'hp' && c.uid === uid && c.hp === 0)) {
+              rememberHealth(parts[2], '0 fnt');
+            }
           }
         }
       } else if (cmd === 'switch' || cmd === 'drag') {
@@ -2152,6 +2187,19 @@ export class RogueBattleSession {
           }
         }
         if (!isInitialEntry) {
+          const target = parseIdentTarget(parts[2]);
+          const health = readHealth(parts[4]);
+          if (target && health && simMon) {
+            const enemy = target.side === 'enemy';
+            const mon = this.mapActiveMon(simMon, enemy ? this.p2SimToMon : this.p1SimToMon, enemy);
+            if (mon) {
+              const status = parts[4].trim().split(/\s+/)[1] ?? '';
+              this.turnCues.push({
+                kind: 'entry', beforeMove: this.lastTurnMoves.length, ...target,
+                mon: { ...mon, ...health, status, fainted: health.hp === 0 },
+              });
+            }
+          }
           const actor = this.formatActor(parts[2]);
           const isShinySwitch = Boolean(parts[3]?.includes(', shiny'));
           if (cmd === 'drag') {
@@ -3067,6 +3115,7 @@ export class RogueBattleSession {
   public submitAction(action: BattlePlayerAction): BattleSnapshot {
     // A queued doubles choice or a rejected action must not replay the preceding move.
     this.lastTurnMoves = [];
+    this.turnCues = [];
     this.itemRecovery = undefined;
     this.lastBallRejected = false;
     this.lastHealRejected = false;
@@ -4466,6 +4515,7 @@ export class RogueBattleSession {
       pendingSwitchUids: pendingSwitchUids.length > 0 ? pendingSwitchUids : undefined,
       pendingDoublesChoices: pendingDoublesChoicesList.length > 0 ? pendingDoublesChoicesList : undefined,
       itemRecovery: this.itemRecovery,
+      turnCues: this.turnCues.length ? [...this.turnCues] : undefined,
       lastTurnMoves: this.lastTurnMoves.length > 0 ? [...this.lastTurnMoves] : undefined,
       canCatch:
         this.config.kind === 'WILD' &&

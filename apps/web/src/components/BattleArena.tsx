@@ -44,6 +44,7 @@ import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
 import { HP_TRAVEL_MS } from './useBattleHp';
+import { finalChanges, showEntry, showHp } from './battlePlayback';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import { LegendaryIntroCinematic } from './LegendaryIntroCinematic';
 import {
@@ -697,36 +698,10 @@ export function BattleArena({
   ) => {
     const nextFxId = () => fxSeqRef.current++;
     const stepMs = (ms: number) => Math.max(40, Math.round(ms / battleAudio.speedMult));
-    const prevLastLogId = prev.logs[prev.logs.length - 1]?.id ?? 0;
-    const newLogs = next.logs.filter((l) => l.id > prevLastLogId);
-    const enemySuper = newLogs.some(
-      (l) => l.text.includes('效果绝佳') && (l.text.includes('敌方') || !l.text.includes('我方'))
-    );
-    const enemyCrit = newLogs.some(
-      (l) => l.text.includes('要害') && (l.text.includes('敌方') || !l.text.includes('我方'))
-    );
-    const playerSuper = newLogs.some((l) => l.text.includes('效果绝佳') && l.text.includes('我方'));
-    const playerCrit = newLogs.some((l) => l.text.includes('要害') && l.text.includes('我方'));
-
-    const enemyChanges: Array<{ idx: number; diff: number }> = [];
-    next.enemyActives.forEach((m, idx) => {
-      const old = prev.enemyActives[idx];
-      if (old && old.uid === m.uid && m.hp !== old.hp) {
-        enemyChanges.push({ idx, diff: m.hp - old.hp });
-      }
-    });
-
-    const playerChanges: Array<{ idx: number; diff: number }> = [];
-    next.playerActives.forEach((m, idx) => {
-      const old = prev.playerActives[idx];
-      if (old && old.uid === m.uid && m.hp !== old.hp) {
-        playerChanges.push({ idx, diff: m.hp - old.hp });
-      }
-    });
-
+    const enemyChanges = finalChanges(prev, next, 'enemy');
+    const playerChanges = finalChanges(prev, next, 'player');
     const enemyDamaged = enemyChanges.filter((c) => c.diff < 0);
     const playerDamaged = playerChanges.filter((c) => c.diff < 0);
-    const playerHealed = playerChanges.filter((c) => c.diff > 0);
 
     const setAutoClearingDelta = (
       side: 'enemy' | 'player',
@@ -770,44 +745,21 @@ export function BattleArena({
         battleAudio.playHeal();
         triggerHaptic([15, 25, 15]);
       } else if (enemyDamaged.length > 0 || playerDamaged.length > 0) {
-        const anyAccent = enemySuper || enemyCrit || playerSuper || playerCrit;
+        const anyAccent = [...enemyDamaged, ...playerDamaged].some(c => c.callout);
         battleAudio.playHit(anyAccent);
         triggerHaptic(anyAccent ? [25, 30, 50] : 16);
       }
 
-      if (enemyDamaged.length > 0) {
-        const eCallout = enemyCrit ? '击中要害!' : enemySuper ? '效果绝佳!' : undefined;
-        enemyDamaged.forEach((c) => {
-          setAutoClearingDelta('enemy', c.idx, {
+      for (const side of ['enemy', 'player'] as const) {
+        for (const c of side === 'enemy' ? enemyChanges : playerChanges) {
+          setAutoClearingDelta(side, c.idx, {
             key: nextFxId(),
-            uid: next.enemyActives[c.idx]?.uid,
-            text: `${c.diff}`,
-            positive: false,
-            callout: eCallout,
-          });
-        });
-      }
-
-      if (actionType === 'heal' && (playerHealed.length > 0 || playerDamaged.length > 0)) {
-        playerChanges.forEach((c) => {
-          setAutoClearingDelta('player', c.idx, {
-            key: nextFxId(),
-            uid: next.playerActives[c.idx]?.uid,
+            uid: c.uid,
             text: c.diff > 0 ? `+${c.diff}` : `${c.diff}`,
             positive: c.diff > 0,
+            callout: c.diff < 0 ? c.callout : undefined,
           });
-        });
-      } else if (playerDamaged.length > 0) {
-        const pCallout = playerCrit ? '击中要害!' : playerSuper ? '效果绝佳!' : undefined;
-        playerDamaged.forEach((c) => {
-          setAutoClearingDelta('player', c.idx, {
-            key: nextFxId(),
-            uid: next.playerActives[c.idx]?.uid,
-            text: `${c.diff}`,
-            positive: false,
-            callout: pCallout,
-          });
-        });
+        }
       }
       return;
     }
@@ -869,7 +821,11 @@ export function BattleArena({
       triggerHaptic([15, 25, 15]);
     }
 
-    if (next.doubles && next.turn === prev.turn && next.outcome === 'ONGOING' && actionType !== 'heal') {
+    const cues = next.turnCues ?? [];
+    const moves = next.lastTurnMoves ?? [];
+    // Queuing the first doubles command is silent. A KO or a pivot can produce
+    // a real move and request a replacement without incrementing the turn.
+    if (next.doubles && !moves.length && !cues.length && next.turn === prev.turn && actionType !== 'heal') {
       setSnapshot(next);
       return;
     }
@@ -878,7 +834,6 @@ export function BattleArena({
     pendingSnapRef.current = next;
     setBusyAnimating(true);
 
-    const moves = next.lastTurnMoves ?? [];
     const workingSnap = structuredClone(prev);
     const recovery = actionType === 'heal' ? next.itemRecovery : undefined;
     const recipient = recovery && workingSnap.playerActives[recovery.slot];
@@ -898,7 +853,7 @@ export function BattleArena({
       // must follow a visible frame at the healed endpoint, even for a net zero turn.
       recoveryDelay = stepMs(HP_TRAVEL_MS + 95 - (moves.length ? 195 : 0));
     }
-    if (moves.length === 0 && recoveryDelay) {
+    if (!moves.length && !cues.length && recoveryDelay) {
       scheduleFeedback(() => {
         pendingSnapRef.current = null;
         setSnapshot(next);
@@ -906,7 +861,7 @@ export function BattleArena({
       }, recoveryDelay);
       return;
     }
-    if (moves.length === 0) {
+    if (!moves.length && !cues.length) {
       pendingSnapRef.current = null;
       setSnapshot(next);
       if (enemyDamaged.length > 0 || playerDamaged.length > 0) {
@@ -944,7 +899,40 @@ export function BattleArena({
       return;
     }
 
+    let cursor = 0;
     const playMoveStep = (idx: number) => {
+      // Entries precede any following hit. Show simultaneous replacements
+      // together, then play hazards, drain, recoil and other HP events in order.
+      let entered = false;
+      while (cursor < cues.length && cues[cursor].beforeMove === idx) {
+        const cue = cues[cursor];
+        if (cue.kind === 'entry') {
+          showEntry(workingSnap, cue);
+          entered = true;
+          cursor++;
+          continue;
+        }
+        if (entered) break;
+        cursor++;
+        const list = cue.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
+        const diff = showHp(list[cue.slot], cue);
+        if (!diff) continue;
+        setSnapshot(structuredClone(workingSnap));
+        setAutoClearingDelta(cue.side, cue.slot, {
+          key: nextFxId(),
+          uid: cue.uid,
+          text: diff > 0 ? `+${diff}` : `${diff}`,
+          positive: diff > 0,
+        });
+        scheduleFeedback(() => playMoveStep(idx), stepMs(HP_TRAVEL_MS + 45));
+        return;
+      }
+      if (entered && (idx < moves.length || cursor < cues.length)) {
+        setSnapshot(structuredClone(workingSnap));
+        setActiveActor(null);
+        scheduleFeedback(() => playMoveStep(idx), stepMs(130));
+        return;
+      }
       if (idx >= moves.length) {
         pendingSnapRef.current = null;
         setSnapshot(next);
@@ -1063,19 +1051,15 @@ export function BattleArena({
             rawHits.forEach((h) => {
               const list = h.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
               const targetMon = list[h.slot];
-              if (!targetMon) return;
+              if (!targetMon || (h.uid && targetMon.uid !== h.uid)) return;
               if (h.crit) anyCrit = true;
               if (h.superEffective) anySuper = true;
 
               const callout = h.crit ? '击中要害!' : h.superEffective ? '效果绝佳!' : undefined;
               let diff = 0;
               if (typeof h.hpAfter === 'number') {
-                const clamped = Math.max(0, Math.min(targetMon.maxHp, h.hpAfter));
-                diff = clamped - targetMon.hp;
-                targetMon.hp = clamped;
-                if (h.fainted || clamped <= 0) {
-                  targetMon.hp = 0;
-                  targetMon.fainted = true;
+                diff = showHp(targetMon, { uid: h.uid, hp: h.hpAfter, maxHp: h.maxHp });
+                if (targetMon.fainted) {
                   newlyFainted.push({ side: h.side, slot: h.slot });
                 }
               }
@@ -1145,7 +1129,7 @@ export function BattleArena({
             setMoveBanner(null);
             setStageDim(null);
             playMoveStep(idx + 1);
-          }, stepMs(180));
+          }, stepMs(newlyFainted.length || cues[cursor]?.beforeMove === idx + 1 ? HP_TRAVEL_MS + 40 : 180));
         }, stepMs(115));
       }, stepMs(80));
     };

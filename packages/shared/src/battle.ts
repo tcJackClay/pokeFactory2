@@ -263,7 +263,18 @@ export interface BattleLogEntry {
   kind: 'info' | 'attack' | 'damage' | 'status' | 'capture' | 'exp' | 'system';
 }
 
+/** Transient playback only. A slot can belong to several combatants during one turn. */
+export type BattleTurnCue = {
+  beforeMove: number;
+  side: 'player' | 'enemy';
+  slot: number;
+} & (
+  | { kind: 'entry'; mon: BattleActiveMonView }
+  | { kind: 'hp'; uid: string; hp: number; maxHp?: number }
+);
+
 export interface BattleTurnMoveHit {
+  uid?: string;
   side: 'player' | 'enemy';
   slot: number;
   hpAfter?: number;
@@ -306,6 +317,7 @@ export interface BattleSnapshot {
   pendingSwitchUids?: string[];
   pendingDoublesChoices?: Array<{ slot: number; label: string }>;
   lastTurnMoves?: BattleTurnMoveEvent[];
+  turnCues?: BattleTurnCue[];
   /** Presentation only. The actual active HP after an item, before the free turn. */
   itemRecovery?: { uid: string; slot: number; hp: number; maxHp: number; status: string };
   canCatch: boolean;
