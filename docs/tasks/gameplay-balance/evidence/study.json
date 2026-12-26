@@ -1,0 +1,2670 @@
+{
+  "seedCount": 1000,
+  "variant": "POKEDEX_VARIANT_ROGUE_MODERN",
+  "starterSpeciesId": "mudkip",
+  "routes": [
+    {
+      "stage": 1,
+      "routes": 5780,
+      "toughNodes": 453,
+      "allPathsTough": 50,
+      "allPathsTwoTough": 0,
+      "canBuyRevive": 399,
+      "shopWithoutNurse": 330,
+      "noShopOrNurse": 254,
+      "noShopNurseAndForcedTough": 13,
+      "canChooseTough": 331,
+      "canVisitNurse": 416,
+      "canVisitTutor": 417,
+      "canVisitBoth": 13,
+      "noNurseAndForcedTough": 30,
+      "nurseOnCalmPath": 369,
+      "sumMin": 50,
+      "sumMax": 412,
+      "noTutorToDate": 583
+    },
+    {
+      "stage": 2,
+      "routes": 3486,
+      "toughNodes": 299,
+      "allPathsTough": 20,
+      "allPathsTwoTough": 0,
+      "canBuyRevive": 415,
+      "shopWithoutNurse": 351,
+      "noShopOrNurse": 270,
+      "noShopNurseAndForcedTough": 8,
+      "canChooseTough": 241,
+      "canVisitNurse": 379,
+      "canVisitTutor": 393,
+      "canVisitBoth": 15,
+      "noNurseAndForcedTough": 15,
+      "nurseOnCalmPath": 362,
+      "sumMin": 20,
+      "sumMax": 275,
+      "noTutorToDate": 339
+    },
+    {
+      "stage": 3,
+      "routes": 3225,
+      "toughNodes": 243,
+      "allPathsTough": 19,
+      "allPathsTwoTough": 0,
+      "canBuyRevive": 383,
+      "shopWithoutNurse": 322,
+      "noShopOrNurse": 242,
+      "noShopNurseAndForcedTough": 3,
+      "canChooseTough": 197,
+      "canVisitNurse": 436,
+      "canVisitTutor": 376,
+      "canVisitBoth": 29,
+      "noNurseAndForcedTough": 9,
+      "nurseOnCalmPath": 405,
+      "sumMin": 19,
+      "sumMax": 230,
+      "noTutorToDate": 208
+    },
+    {
+      "stage": 4,
+      "routes": 3300,
+      "toughNodes": 240,
+      "allPathsTough": 12,
+      "allPathsTwoTough": 0,
+      "canBuyRevive": 394,
+      "shopWithoutNurse": 322,
+      "noShopOrNurse": 265,
+      "noShopNurseAndForcedTough": 4,
+      "canChooseTough": 208,
+      "canVisitNurse": 413,
+      "canVisitTutor": 402,
+      "canVisitBoth": 48,
+      "noNurseAndForcedTough": 7,
+      "nurseOnCalmPath": 391,
+      "sumMin": 12,
+      "sumMax": 226,
+      "noTutorToDate": 135
+    },
+    {
+      "stage": 5,
+      "routes": 3373,
+      "toughNodes": 239,
+      "allPathsTough": 27,
+      "allPathsTwoTough": 0,
+      "canBuyRevive": 383,
+      "shopWithoutNurse": 305,
+      "noShopOrNurse": 268,
+      "noShopNurseAndForcedTough": 4,
+      "canChooseTough": 192,
+      "canVisitNurse": 427,
+      "canVisitTutor": 391,
+      "canVisitBoth": 41,
+      "noNurseAndForcedTough": 9,
+      "nurseOnCalmPath": 394,
+      "sumMin": 27,
+      "sumMax": 223,
+      "noTutorToDate": 85
+    },
+    {
+      "stage": 6,
+      "routes": 3546,
+      "toughNodes": 265,
+      "allPathsTough": 30,
+      "allPathsTwoTough": 0,
+      "canBuyRevive": 392,
+      "shopWithoutNurse": 313,
+      "noShopOrNurse": 295,
+      "noShopNurseAndForcedTough": 11,
+      "canChooseTough": 212,
+      "canVisitNurse": 392,
+      "canVisitTutor": 439,
+      "canVisitBoth": 32,
+      "noNurseAndForcedTough": 20,
+      "nurseOnCalmPath": 362,
+      "sumMin": 30,
+      "sumMax": 253,
+      "noTutorToDate": 40
+    },
+    {
+      "stage": 7,
+      "routes": 3445,
+      "toughNodes": 289,
+      "allPathsTough": 20,
+      "allPathsTwoTough": 0,
+      "canBuyRevive": 424,
+      "shopWithoutNurse": 339,
+      "noShopOrNurse": 250,
+      "noShopNurseAndForcedTough": 6,
+      "canChooseTough": 239,
+      "canVisitNurse": 411,
+      "canVisitTutor": 375,
+      "canVisitBoth": 46,
+      "noNurseAndForcedTough": 15,
+      "nurseOnCalmPath": 389,
+      "sumMin": 20,
+      "sumMax": 272,
+      "noTutorToDate": 21
+    },
+    {
+      "stage": 8,
+      "routes": 3284,
+      "toughNodes": 245,
+      "allPathsTough": 26,
+      "allPathsTwoTough": 0,
+      "canBuyRevive": 421,
+      "shopWithoutNurse": 340,
+      "noShopOrNurse": 292,
+      "noShopNurseAndForcedTough": 11,
+      "canChooseTough": 197,
+      "canVisitNurse": 368,
+      "canVisitTutor": 419,
+      "canVisitBoth": 45,
+      "noNurseAndForcedTough": 19,
+      "nurseOnCalmPath": 346,
+      "sumMin": 26,
+      "sumMax": 233,
+      "noTutorToDate": 13
+    },
+    {
+      "stage": 9,
+      "routes": 2672,
+      "toughNodes": 2185,
+      "allPathsTough": 385,
+      "allPathsTwoTough": 25,
+      "canBuyRevive": 446,
+      "shopWithoutNurse": 266,
+      "noShopOrNurse": 255,
+      "noShopNurseAndForcedTough": 91,
+      "canChooseTough": 851,
+      "canVisitNurse": 479,
+      "canVisitTutor": 479,
+      "canVisitBoth": 151,
+      "noNurseAndForcedTough": 199,
+      "nurseOnCalmPath": 220,
+      "sumMin": 411,
+      "sumMax": 1663,
+      "noTutorToDate": 7
+    },
+    {
+      "stage": 10,
+      "routes": 2643,
+      "toughNodes": 2112,
+      "allPathsTough": 364,
+      "allPathsTwoTough": 18,
+      "canBuyRevive": 456,
+      "shopWithoutNurse": 276,
+      "noShopOrNurse": 234,
+      "noShopNurseAndForcedTough": 87,
+      "canChooseTough": 831,
+      "canVisitNurse": 490,
+      "canVisitTutor": 461,
+      "canVisitBoth": 157,
+      "noNurseAndForcedTough": 186,
+      "nurseOnCalmPath": 254,
+      "sumMin": 383,
+      "sumMax": 1619,
+      "noTutorToDate": 4
+    },
+    {
+      "stage": 11,
+      "routes": 2640,
+      "toughNodes": 2129,
+      "allPathsTough": 381,
+      "allPathsTwoTough": 18,
+      "canBuyRevive": 493,
+      "shopWithoutNurse": 295,
+      "noShopOrNurse": 226,
+      "noShopNurseAndForcedTough": 91,
+      "canChooseTough": 843,
+      "canVisitNurse": 479,
+      "canVisitTutor": 467,
+      "canVisitBoth": 170,
+      "noNurseAndForcedTough": 209,
+      "nurseOnCalmPath": 239,
+      "sumMin": 399,
+      "sumMax": 1631,
+      "noTutorToDate": 1
+    },
+    {
+      "stage": 12,
+      "routes": 2560,
+      "toughNodes": 2089,
+      "allPathsTough": 382,
+      "allPathsTwoTough": 17,
+      "canBuyRevive": 490,
+      "shopWithoutNurse": 297,
+      "noShopOrNurse": 248,
+      "noShopNurseAndForcedTough": 98,
+      "canChooseTough": 832,
+      "canVisitNurse": 455,
+      "canVisitTutor": 493,
+      "canVisitBoth": 170,
+      "noNurseAndForcedTough": 211,
+      "nurseOnCalmPath": 223,
+      "sumMin": 399,
+      "sumMax": 1611,
+      "noTutorToDate": 1
+    },
+    {
+      "stage": 13,
+      "routes": 1861,
+      "toughNodes": 1473,
+      "allPathsTough": 205,
+      "allPathsTwoTough": 7,
+      "canBuyRevive": 1000,
+      "shopWithoutNurse": 0,
+      "noShopOrNurse": 0,
+      "noShopNurseAndForcedTough": 0,
+      "canChooseTough": 761,
+      "canVisitNurse": 1000,
+      "canVisitTutor": 1000,
+      "canVisitBoth": 1000,
+      "noNurseAndForcedTough": 0,
+      "nurseOnCalmPath": 696,
+      "sumMin": 212,
+      "sumMax": 1192,
+      "noTutorToDate": 0
+    },
+    {
+      "stage": 14,
+      "routes": 1842,
+      "toughNodes": 1478,
+      "allPathsTough": 174,
+      "allPathsTwoTough": 5,
+      "canBuyRevive": 1000,
+      "shopWithoutNurse": 0,
+      "noShopOrNurse": 0,
+      "noShopNurseAndForcedTough": 0,
+      "canChooseTough": 813,
+      "canVisitNurse": 1000,
+      "canVisitTutor": 1000,
+      "canVisitBoth": 1000,
+      "noNurseAndForcedTough": 0,
+      "nurseOnCalmPath": 725,
+      "sumMin": 179,
+      "sumMax": 1239,
+      "noTutorToDate": 0
+    }
+  ],
+  "controls": {
+    "EASY": [
+      {
+        "stage": 1,
+        "size": 3,
+        "slots": 0,
+        "iv": 0,
+        "members": 3000,
+        "held": 0,
+        "withField": 0,
+        "aceLevel": 14,
+        "rawMean": 376.8,
+        "adjustedMean": 377.2
+      },
+      {
+        "stage": 2,
+        "size": 3,
+        "slots": 1,
+        "iv": 0,
+        "members": 3000,
+        "held": 1000,
+        "withField": 0,
+        "aceLevel": 23,
+        "rawMean": 386.34,
+        "adjustedMean": 387.43
+      },
+      {
+        "stage": 3,
+        "size": 4,
+        "slots": 2,
+        "iv": 0,
+        "members": 4000,
+        "held": 1996,
+        "withField": 0,
+        "aceLevel": 33,
+        "rawMean": 418.62,
+        "adjustedMean": 427.85
+      },
+      {
+        "stage": 4,
+        "size": 5,
+        "slots": 2,
+        "iv": 8,
+        "members": 5000,
+        "held": 2000,
+        "withField": 0,
+        "aceLevel": 43,
+        "rawMean": 482.19,
+        "adjustedMean": 483.55
+      },
+      {
+        "stage": 5,
+        "size": 5,
+        "slots": 4,
+        "iv": 10,
+        "members": 5000,
+        "held": 4000,
+        "withField": 0,
+        "aceLevel": 53,
+        "rawMean": 481.56,
+        "adjustedMean": 481.56
+      },
+      {
+        "stage": 6,
+        "size": 6,
+        "slots": 5,
+        "iv": 10,
+        "members": 6000,
+        "held": 4986,
+        "withField": 0,
+        "aceLevel": 63,
+        "rawMean": 481.27,
+        "adjustedMean": 481.52
+      },
+      {
+        "stage": 7,
+        "size": 6,
+        "slots": 6,
+        "iv": 10,
+        "members": 6000,
+        "held": 6000,
+        "withField": 0,
+        "aceLevel": 73,
+        "rawMean": 479.34,
+        "adjustedMean": 479.88
+      },
+      {
+        "stage": 8,
+        "size": 6,
+        "slots": 6,
+        "iv": 10,
+        "members": 6000,
+        "held": 6000,
+        "withField": 0,
+        "aceLevel": 83,
+        "rawMean": 520.37,
+        "adjustedMean": 520.37
+      },
+      {
+        "stage": 9,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5995,
+        "withField": 0,
+        "aceLevel": 86,
+        "rawMean": 497.94,
+        "adjustedMean": 497.94
+      },
+      {
+        "stage": 10,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5996,
+        "withField": 0,
+        "aceLevel": 89,
+        "rawMean": 497.58,
+        "adjustedMean": 497.58
+      },
+      {
+        "stage": 11,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5981,
+        "withField": 0,
+        "aceLevel": 92,
+        "rawMean": 500.95,
+        "adjustedMean": 500.95
+      },
+      {
+        "stage": 12,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5992,
+        "withField": 0,
+        "aceLevel": 95,
+        "rawMean": 509.69,
+        "adjustedMean": 509.69
+      },
+      {
+        "stage": 13,
+        "size": 6,
+        "slots": 6,
+        "iv": 20,
+        "members": 6000,
+        "held": 5993,
+        "withField": 0,
+        "aceLevel": 98,
+        "rawMean": 512.83,
+        "adjustedMean": 512.83
+      },
+      {
+        "stage": 14,
+        "size": 6,
+        "slots": 6,
+        "iv": 20,
+        "members": 6000,
+        "held": 6000,
+        "withField": 0,
+        "aceLevel": 98,
+        "rawMean": 442.75,
+        "adjustedMean": 443.81
+      }
+    ],
+    "AVERAGE": [
+      {
+        "stage": 1,
+        "size": 3,
+        "slots": 0,
+        "iv": 0,
+        "members": 3000,
+        "held": 0,
+        "withField": 0,
+        "aceLevel": 16,
+        "rawMean": 376.8,
+        "adjustedMean": 377.2
+      },
+      {
+        "stage": 2,
+        "size": 3,
+        "slots": 1,
+        "iv": 0,
+        "members": 3000,
+        "held": 1000,
+        "withField": 0,
+        "aceLevel": 25,
+        "rawMean": 386.34,
+        "adjustedMean": 387.43
+      },
+      {
+        "stage": 3,
+        "size": 4,
+        "slots": 2,
+        "iv": 0,
+        "members": 4000,
+        "held": 1996,
+        "withField": 0,
+        "aceLevel": 35,
+        "rawMean": 418.62,
+        "adjustedMean": 427.7
+      },
+      {
+        "stage": 4,
+        "size": 5,
+        "slots": 4,
+        "iv": 8,
+        "members": 5000,
+        "held": 3992,
+        "withField": 0,
+        "aceLevel": 45,
+        "rawMean": 482.19,
+        "adjustedMean": 483.41
+      },
+      {
+        "stage": 5,
+        "size": 5,
+        "slots": 5,
+        "iv": 10,
+        "members": 5000,
+        "held": 5000,
+        "withField": 439,
+        "aceLevel": 55,
+        "rawMean": 481.56,
+        "adjustedMean": 481.56
+      },
+      {
+        "stage": 6,
+        "size": 6,
+        "slots": 6,
+        "iv": 10,
+        "members": 6000,
+        "held": 5986,
+        "withField": 609,
+        "aceLevel": 65,
+        "rawMean": 481.27,
+        "adjustedMean": 481.36
+      },
+      {
+        "stage": 7,
+        "size": 6,
+        "slots": 6,
+        "iv": 10,
+        "members": 6000,
+        "held": 6000,
+        "withField": 884,
+        "aceLevel": 75,
+        "rawMean": 479.34,
+        "adjustedMean": 479.55
+      },
+      {
+        "stage": 8,
+        "size": 6,
+        "slots": 6,
+        "iv": 10,
+        "members": 6000,
+        "held": 6000,
+        "withField": 581,
+        "aceLevel": 85,
+        "rawMean": 520.37,
+        "adjustedMean": 520.37
+      },
+      {
+        "stage": 9,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5995,
+        "withField": 532,
+        "aceLevel": 88,
+        "rawMean": 497.94,
+        "adjustedMean": 497.94
+      },
+      {
+        "stage": 10,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5992,
+        "withField": 466,
+        "aceLevel": 91,
+        "rawMean": 497.58,
+        "adjustedMean": 497.58
+      },
+      {
+        "stage": 11,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5987,
+        "withField": 459,
+        "aceLevel": 94,
+        "rawMean": 500.95,
+        "adjustedMean": 500.95
+      },
+      {
+        "stage": 12,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5989,
+        "withField": 389,
+        "aceLevel": 97,
+        "rawMean": 509.69,
+        "adjustedMean": 509.69
+      },
+      {
+        "stage": 13,
+        "size": 6,
+        "slots": 6,
+        "iv": 20,
+        "members": 6000,
+        "held": 5995,
+        "withField": 695,
+        "aceLevel": 100,
+        "rawMean": 512.83,
+        "adjustedMean": 512.83
+      },
+      {
+        "stage": 14,
+        "size": 6,
+        "slots": 6,
+        "iv": 20,
+        "members": 6000,
+        "held": 6000,
+        "withField": 0,
+        "aceLevel": 100,
+        "rawMean": 442.75,
+        "adjustedMean": 443.81
+      }
+    ],
+    "BRUTAL": [
+      {
+        "stage": 1,
+        "size": 6,
+        "slots": 6,
+        "iv": 15,
+        "members": 6000,
+        "held": 5987,
+        "withField": 618,
+        "aceLevel": 16,
+        "rawMean": 406.06,
+        "adjustedMean": 406.63
+      },
+      {
+        "stage": 2,
+        "size": 6,
+        "slots": 6,
+        "iv": 19,
+        "members": 6000,
+        "held": 5999,
+        "withField": 495,
+        "aceLevel": 25,
+        "rawMean": 410.93,
+        "adjustedMean": 412.32
+      },
+      {
+        "stage": 3,
+        "size": 6,
+        "slots": 6,
+        "iv": 19,
+        "members": 6000,
+        "held": 5975,
+        "withField": 651,
+        "aceLevel": 35,
+        "rawMean": 421.94,
+        "adjustedMean": 428.14
+      },
+      {
+        "stage": 4,
+        "size": 6,
+        "slots": 6,
+        "iv": 21,
+        "members": 6000,
+        "held": 5995,
+        "withField": 613,
+        "aceLevel": 45,
+        "rawMean": 483.26,
+        "adjustedMean": 484.34
+      },
+      {
+        "stage": 5,
+        "size": 6,
+        "slots": 6,
+        "iv": 21,
+        "members": 6000,
+        "held": 6000,
+        "withField": 439,
+        "aceLevel": 55,
+        "rawMean": 482.13,
+        "adjustedMean": 482.13
+      },
+      {
+        "stage": 6,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 5988,
+        "withField": 609,
+        "aceLevel": 65,
+        "rawMean": 481.27,
+        "adjustedMean": 481.38
+      },
+      {
+        "stage": 7,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 6000,
+        "withField": 884,
+        "aceLevel": 75,
+        "rawMean": 479.34,
+        "adjustedMean": 479.53
+      },
+      {
+        "stage": 8,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 6000,
+        "withField": 581,
+        "aceLevel": 85,
+        "rawMean": 520.37,
+        "adjustedMean": 520.37
+      },
+      {
+        "stage": 9,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 5998,
+        "withField": 532,
+        "aceLevel": 88,
+        "rawMean": 497.94,
+        "adjustedMean": 497.94
+      },
+      {
+        "stage": 10,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 5995,
+        "withField": 466,
+        "aceLevel": 91,
+        "rawMean": 497.58,
+        "adjustedMean": 497.58
+      },
+      {
+        "stage": 11,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 5982,
+        "withField": 459,
+        "aceLevel": 94,
+        "rawMean": 500.95,
+        "adjustedMean": 500.95
+      },
+      {
+        "stage": 12,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 5990,
+        "withField": 389,
+        "aceLevel": 97,
+        "rawMean": 509.69,
+        "adjustedMean": 509.69
+      },
+      {
+        "stage": 13,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 5995,
+        "withField": 695,
+        "aceLevel": 100,
+        "rawMean": 512.83,
+        "adjustedMean": 512.83
+      },
+      {
+        "stage": 14,
+        "size": 6,
+        "slots": 6,
+        "iv": 31,
+        "members": 6000,
+        "held": 6000,
+        "withField": 0,
+        "aceLevel": 100,
+        "rawMean": 442.75,
+        "adjustedMean": 443.81
+      }
+    ]
+  },
+  "rivals": {
+    "EASY": {
+      "teamsWithEvo": 877,
+      "teamsWithTwo": 527,
+      "slotsWithEvo": 1660,
+      "pastSlots": 1660,
+      "protectedSlots": 1023,
+      "protectedItems": {
+        "eviolite": 1023
+      },
+      "policies": {
+        "asIs": {
+          "changedTeams": 0,
+          "changedSlots": 0,
+          "below360": 1455,
+          "below400": 1527,
+          "overChampion": 16,
+          "rawMean": 442.75,
+          "p10": 392.5,
+          "p50": 445.33,
+          "p90": 488.33
+        },
+        "one": {
+          "changedTeams": 877,
+          "changedSlots": 877,
+          "below360": 621,
+          "below400": 683,
+          "overChampion": 73,
+          "rawMean": 470.6,
+          "p10": 426.67,
+          "p50": 476.17,
+          "p90": 505
+        },
+        "two": {
+          "changedTeams": 877,
+          "changedSlots": 1404,
+          "below360": 181,
+          "below400": 229,
+          "overChampion": 105,
+          "rawMean": 485.13,
+          "p10": 456,
+          "p50": 488,
+          "p90": 508.67
+        },
+        "all": {
+          "changedTeams": 877,
+          "changedSlots": 1660,
+          "below360": 0,
+          "below400": 32,
+          "overChampion": 129,
+          "rawMean": 491.53,
+          "p10": 472.83,
+          "p50": 491.17,
+          "p90": 510
+        },
+        "guardedOne": {
+          "changedTeams": 505,
+          "changedSlots": 505,
+          "below360": 962,
+          "below400": 1034,
+          "overChampion": 40,
+          "rawMean": 458.42,
+          "p10": 415,
+          "p50": 461.17,
+          "p90": 497.33
+        },
+        "guardedTwo": {
+          "changedTeams": 505,
+          "changedSlots": 619,
+          "below360": 850,
+          "below400": 922,
+          "overChampion": 42,
+          "rawMean": 461.71,
+          "p10": 418.33,
+          "p50": 464.33,
+          "p90": 498.33
+        },
+        "guardedAll": {
+          "changedTeams": 505,
+          "changedSlots": 637,
+          "below360": 832,
+          "below400": 904,
+          "overChampion": 42,
+          "rawMean": 462.21,
+          "p10": 418.67,
+          "p50": 464.83,
+          "p90": 498.33
+        }
+      }
+    },
+    "AVERAGE": {
+      "teamsWithEvo": 877,
+      "teamsWithTwo": 527,
+      "slotsWithEvo": 1660,
+      "pastSlots": 1660,
+      "protectedSlots": 1007,
+      "protectedItems": {
+        "eviolite": 1007
+      },
+      "policies": {
+        "asIs": {
+          "changedTeams": 0,
+          "changedSlots": 0,
+          "below360": 1455,
+          "below400": 1527,
+          "overChampion": 16,
+          "rawMean": 442.75,
+          "p10": 392.5,
+          "p50": 445.33,
+          "p90": 488.33
+        },
+        "one": {
+          "changedTeams": 877,
+          "changedSlots": 877,
+          "below360": 621,
+          "below400": 683,
+          "overChampion": 73,
+          "rawMean": 470.6,
+          "p10": 426.67,
+          "p50": 476.17,
+          "p90": 505
+        },
+        "two": {
+          "changedTeams": 877,
+          "changedSlots": 1404,
+          "below360": 181,
+          "below400": 229,
+          "overChampion": 105,
+          "rawMean": 485.13,
+          "p10": 456,
+          "p50": 488,
+          "p90": 508.67
+        },
+        "all": {
+          "changedTeams": 877,
+          "changedSlots": 1660,
+          "below360": 0,
+          "below400": 32,
+          "overChampion": 129,
+          "rawMean": 491.53,
+          "p10": 472.83,
+          "p50": 491.17,
+          "p90": 510
+        },
+        "guardedOne": {
+          "changedTeams": 512,
+          "changedSlots": 512,
+          "below360": 953,
+          "below400": 1025,
+          "overChampion": 40,
+          "rawMean": 458.72,
+          "p10": 416.67,
+          "p50": 461,
+          "p90": 497.33
+        },
+        "guardedTwo": {
+          "changedTeams": 512,
+          "changedSlots": 637,
+          "below360": 831,
+          "below400": 903,
+          "overChampion": 42,
+          "rawMean": 462.3,
+          "p10": 420.67,
+          "p50": 464.67,
+          "p90": 498.33
+        },
+        "guardedAll": {
+          "changedTeams": 512,
+          "changedSlots": 653,
+          "below360": 815,
+          "below400": 887,
+          "overChampion": 43,
+          "rawMean": 462.74,
+          "p10": 421.33,
+          "p50": 465.17,
+          "p90": 498.67
+        }
+      }
+    },
+    "BRUTAL": {
+      "teamsWithEvo": 877,
+      "teamsWithTwo": 527,
+      "slotsWithEvo": 1660,
+      "pastSlots": 1660,
+      "protectedSlots": 1007,
+      "protectedItems": {
+        "eviolite": 1007
+      },
+      "policies": {
+        "asIs": {
+          "changedTeams": 0,
+          "changedSlots": 0,
+          "below360": 1455,
+          "below400": 1527,
+          "overChampion": 16,
+          "rawMean": 442.75,
+          "p10": 392.5,
+          "p50": 445.33,
+          "p90": 488.33
+        },
+        "one": {
+          "changedTeams": 877,
+          "changedSlots": 877,
+          "below360": 621,
+          "below400": 683,
+          "overChampion": 73,
+          "rawMean": 470.6,
+          "p10": 426.67,
+          "p50": 476.17,
+          "p90": 505
+        },
+        "two": {
+          "changedTeams": 877,
+          "changedSlots": 1404,
+          "below360": 181,
+          "below400": 229,
+          "overChampion": 105,
+          "rawMean": 485.13,
+          "p10": 456,
+          "p50": 488,
+          "p90": 508.67
+        },
+        "all": {
+          "changedTeams": 877,
+          "changedSlots": 1660,
+          "below360": 0,
+          "below400": 32,
+          "overChampion": 129,
+          "rawMean": 491.53,
+          "p10": 472.83,
+          "p50": 491.17,
+          "p90": 510
+        },
+        "guardedOne": {
+          "changedTeams": 512,
+          "changedSlots": 512,
+          "below360": 953,
+          "below400": 1025,
+          "overChampion": 40,
+          "rawMean": 458.72,
+          "p10": 416.67,
+          "p50": 461,
+          "p90": 497.33
+        },
+        "guardedTwo": {
+          "changedTeams": 512,
+          "changedSlots": 637,
+          "below360": 831,
+          "below400": 903,
+          "overChampion": 42,
+          "rawMean": 462.3,
+          "p10": 420.67,
+          "p50": 464.67,
+          "p90": 498.33
+        },
+        "guardedAll": {
+          "changedTeams": 512,
+          "changedSlots": 653,
+          "below360": 815,
+          "below400": 887,
+          "overChampion": 43,
+          "rawMean": 462.74,
+          "p10": 421.33,
+          "p50": 465.17,
+          "p90": 498.67
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "seed": "review-1",
+      "before": [
+        "morelull",
+        "spheal",
+        "salazzle",
+        "malamar",
+        "kleavor",
+        "conkeldurr"
+      ],
+      "levels": [
+        99,
+        99,
+        99,
+        99,
+        99,
+        100
+      ],
+      "guardedTwo": [
+        "morelull",
+        "walrein",
+        "salazzle",
+        "malamar",
+        "kleavor",
+        "conkeldurr"
+      ]
+    },
+    {
+      "seed": "review-13",
+      "before": [
+        "abra",
+        "furret",
+        "lanturn",
+        "bronzong",
+        "luxray",
+        "haxorus"
+      ],
+      "levels": [
+        99,
+        99,
+        99,
+        99,
+        99,
+        100
+      ],
+      "guardedTwo": [
+        "alakazam",
+        "furret",
+        "lanturn",
+        "bronzong",
+        "luxray",
+        "haxorus"
+      ]
+    }
+  ],
+  "shelves": {
+    "DAYCARE": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "FULL": [
+      [
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "SHOP": [
+      [
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000,
+        2000
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "BATTLE": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "growth": {
+    "forms": 440,
+    "pace": [
+      {
+        "stage": 1,
+        "current": {
+          "previous": 10,
+          "hard": 15,
+          "levels": [
+            12,
+            15,
+            15
+          ],
+          "route": [
+            7,
+            9,
+            11
+          ]
+        },
+        "trial": {
+          "previous": 10,
+          "hard": 15,
+          "levels": [
+            12,
+            15,
+            15
+          ],
+          "route": [
+            7,
+            9,
+            11
+          ]
+        },
+        "school": [
+          13,
+          16,
+          16
+        ],
+        "schoolTrial": [
+          13,
+          16,
+          16
+        ],
+        "wally": [
+          12,
+          15,
+          15
+        ],
+        "wallyTrial": [
+          12,
+          15,
+          15
+        ],
+        "newlyReachable": []
+      },
+      {
+        "stage": 2,
+        "current": {
+          "previous": 15,
+          "hard": 25,
+          "levels": [
+            19,
+            23,
+            25
+          ],
+          "route": [
+            15,
+            17,
+            19
+          ]
+        },
+        "trial": {
+          "previous": 15,
+          "hard": 25,
+          "levels": [
+            20,
+            24,
+            25
+          ],
+          "route": [
+            15,
+            18,
+            20
+          ]
+        },
+        "school": [
+          20,
+          24,
+          25
+        ],
+        "schoolTrial": [
+          21,
+          25,
+          25
+        ],
+        "wally": [
+          19,
+          24,
+          25
+        ],
+        "wallyTrial": [
+          20,
+          25,
+          25
+        ],
+        "newlyReachable": [
+          {
+            "level": 20,
+            "learnForms": 248,
+            "evolveForms": 8,
+            "evolves": [
+              [
+                "bunnelby",
+                "diggersby"
+              ],
+              [
+                "burmy",
+                "wormadam"
+              ],
+              [
+                "burmy",
+                "wormadamsandy"
+              ],
+              [
+                "burmy",
+                "wormadamtrash"
+              ],
+              [
+                "burmy",
+                "mothim"
+              ],
+              [
+                "tyrogue",
+                "hitmonlee"
+              ],
+              [
+                "tyrogue",
+                "hitmonchan"
+              ],
+              [
+                "tyrogue",
+                "hitmontop"
+              ],
+              [
+                "zigzagoon",
+                "linoone"
+              ],
+              [
+                "grubbin",
+                "charjabug"
+              ],
+              [
+                "beldum",
+                "metang"
+              ],
+              [
+                "rattataalola",
+                "raticatealola"
+              ],
+              [
+                "zigzagoongalar",
+                "linoonegalar"
+              ]
+            ]
+          },
+          {
+            "level": 24,
+            "learnForms": 232,
+            "evolveForms": 4,
+            "evolves": [
+              [
+                "houndour",
+                "houndoom"
+              ],
+              [
+                "tinkatink",
+                "tinkatuff"
+              ],
+              [
+                "makuhita",
+                "hariyama"
+              ],
+              [
+                "morelull",
+                "shiinotic"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "stage": 3,
+        "current": {
+          "previous": 25,
+          "hard": 35,
+          "levels": [
+            29,
+            33,
+            35
+          ],
+          "route": [
+            25,
+            27,
+            29
+          ]
+        },
+        "trial": {
+          "previous": 25,
+          "hard": 35,
+          "levels": [
+            30,
+            34,
+            35
+          ],
+          "route": [
+            25,
+            28,
+            30
+          ]
+        },
+        "school": [
+          29,
+          33,
+          35
+        ],
+        "schoolTrial": [
+          30,
+          34,
+          35
+        ],
+        "wally": [
+          29,
+          34,
+          35
+        ],
+        "wallyTrial": [
+          30,
+          35,
+          35
+        ],
+        "newlyReachable": [
+          {
+            "level": 30,
+            "learnForms": 148,
+            "evolveForms": 15,
+            "evolves": [
+              [
+                "flaaffy",
+                "ampharos"
+              ],
+              [
+                "whirlipede",
+                "scolipede"
+              ],
+              [
+                "mudbray",
+                "mudsdale"
+              ],
+              [
+                "barboach",
+                "whiscash"
+              ],
+              [
+                "dottler",
+                "orbeetle"
+              ],
+              [
+                "voltorb",
+                "electrode"
+              ],
+              [
+                "inkay",
+                "malamar"
+              ],
+              [
+                "smoochum",
+                "jynx"
+              ],
+              [
+                "luxio",
+                "luxray"
+              ],
+              [
+                "shellos",
+                "gastrodon"
+              ],
+              [
+                "wimpod",
+                "golisopod"
+              ],
+              [
+                "zorua",
+                "zoroark"
+              ],
+              [
+                "dratini",
+                "dragonair"
+              ],
+              [
+                "larvitar",
+                "pupitar"
+              ],
+              [
+                "zoruahisui",
+                "zoroarkhisui"
+              ]
+            ]
+          },
+          {
+            "level": 34,
+            "learnForms": 51,
+            "evolveForms": 8,
+            "evolves": [
+              [
+                "fomantis",
+                "lurantis"
+              ],
+              [
+                "yamask",
+                "cofagrigus"
+              ],
+              [
+                "cufant",
+                "copperajah"
+              ],
+              [
+                "seel",
+                "dewgong"
+              ],
+              [
+                "dwebble",
+                "crustle"
+              ],
+              [
+                "hippopotas",
+                "hippowdon"
+              ],
+              [
+                "carkol",
+                "coalossal"
+              ],
+              [
+                "stunky",
+                "skuntank"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "stage": 4,
+        "current": {
+          "previous": 35,
+          "hard": 45,
+          "levels": [
+            39,
+            43,
+            45
+          ],
+          "route": [
+            35,
+            37,
+            39
+          ]
+        },
+        "trial": {
+          "previous": 35,
+          "hard": 45,
+          "levels": [
+            40,
+            44,
+            45
+          ],
+          "route": [
+            35,
+            38,
+            40
+          ]
+        },
+        "school": [
+          39,
+          43,
+          45
+        ],
+        "schoolTrial": [
+          40,
+          44,
+          45
+        ],
+        "wally": [
+          39,
+          44,
+          45
+        ],
+        "wallyTrial": [
+          40,
+          45,
+          45
+        ],
+        "newlyReachable": [
+          {
+            "level": 40,
+            "learnForms": 204,
+            "evolveForms": 7,
+            "evolves": [
+              [
+                "skorupi",
+                "drapion"
+              ],
+              [
+                "ponyta",
+                "rapidash"
+              ],
+              [
+                "varoom",
+                "revavroom"
+              ],
+              [
+                "snover",
+                "abomasnow"
+              ],
+              [
+                "krokorok",
+                "krookodile"
+              ],
+              [
+                "goomy",
+                "sliggoo"
+              ],
+              [
+                "ponytagalar",
+                "rapidashgalar"
+              ]
+            ]
+          },
+          {
+            "level": 44,
+            "learnForms": 152,
+            "evolveForms": 1,
+            "evolves": [
+              [
+                "sealeo",
+                "walrein"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "stage": 5,
+        "current": {
+          "previous": 45,
+          "hard": 55,
+          "levels": [
+            49,
+            53,
+            55
+          ],
+          "route": [
+            45,
+            47,
+            49
+          ]
+        },
+        "trial": {
+          "previous": 45,
+          "hard": 55,
+          "levels": [
+            50,
+            54,
+            55
+          ],
+          "route": [
+            45,
+            48,
+            50
+          ]
+        },
+        "school": [
+          49,
+          53,
+          55
+        ],
+        "schoolTrial": [
+          50,
+          54,
+          55
+        ],
+        "wally": [
+          49,
+          54,
+          55
+        ],
+        "wallyTrial": [
+          50,
+          55,
+          55
+        ],
+        "newlyReachable": [
+          {
+            "level": 50,
+            "learnForms": 103,
+            "evolveForms": 3,
+            "evolves": [
+              [
+                "deino",
+                "zweilous"
+              ],
+              [
+                "sliggoo",
+                "goodra"
+              ],
+              [
+                "sliggoohisui",
+                "goodrahisui"
+              ]
+            ]
+          },
+          {
+            "level": 54,
+            "learnForms": 50,
+            "evolveForms": 1,
+            "evolves": [
+              [
+                "arctibax",
+                "baxcalibur"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "stage": 6,
+        "current": {
+          "previous": 55,
+          "hard": 65,
+          "levels": [
+            59,
+            63,
+            65
+          ],
+          "route": [
+            55,
+            57,
+            59
+          ]
+        },
+        "trial": {
+          "previous": 55,
+          "hard": 65,
+          "levels": [
+            60,
+            64,
+            65
+          ],
+          "route": [
+            55,
+            58,
+            60
+          ]
+        },
+        "school": [
+          59,
+          63,
+          65
+        ],
+        "schoolTrial": [
+          60,
+          64,
+          65
+        ],
+        "wally": [
+          59,
+          64,
+          65
+        ],
+        "wallyTrial": [
+          60,
+          65,
+          65
+        ],
+        "newlyReachable": [
+          {
+            "level": 60,
+            "learnForms": 46,
+            "evolveForms": 0,
+            "evolves": []
+          },
+          {
+            "level": 64,
+            "learnForms": 20,
+            "evolveForms": 1,
+            "evolves": [
+              [
+                "zweilous",
+                "hydreigon"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "stage": 7,
+        "current": {
+          "previous": 65,
+          "hard": 75,
+          "levels": [
+            69,
+            73,
+            75
+          ],
+          "route": [
+            65,
+            67,
+            69
+          ]
+        },
+        "trial": {
+          "previous": 65,
+          "hard": 75,
+          "levels": [
+            70,
+            74,
+            75
+          ],
+          "route": [
+            65,
+            68,
+            70
+          ]
+        },
+        "school": [
+          69,
+          73,
+          75
+        ],
+        "schoolTrial": [
+          70,
+          74,
+          75
+        ],
+        "wally": [
+          69,
+          74,
+          75
+        ],
+        "wallyTrial": [
+          70,
+          75,
+          75
+        ],
+        "newlyReachable": [
+          {
+            "level": 70,
+            "learnForms": 1,
+            "evolveForms": 0,
+            "evolves": []
+          },
+          {
+            "level": 74,
+            "learnForms": 6,
+            "evolveForms": 0,
+            "evolves": []
+          }
+        ]
+      },
+      {
+        "stage": 8,
+        "current": {
+          "previous": 75,
+          "hard": 85,
+          "levels": [
+            79,
+            83,
+            85
+          ],
+          "route": [
+            75,
+            77,
+            79
+          ]
+        },
+        "trial": {
+          "previous": 75,
+          "hard": 85,
+          "levels": [
+            80,
+            84,
+            85
+          ],
+          "route": [
+            75,
+            78,
+            80
+          ]
+        },
+        "school": [
+          79,
+          83,
+          85
+        ],
+        "schoolTrial": [
+          80,
+          84,
+          85
+        ],
+        "wally": [
+          79,
+          84,
+          85
+        ],
+        "wallyTrial": [
+          80,
+          85,
+          85
+        ],
+        "newlyReachable": [
+          {
+            "level": 80,
+            "learnForms": 3,
+            "evolveForms": 0,
+            "evolves": []
+          },
+          {
+            "level": 84,
+            "learnForms": 0,
+            "evolveForms": 0,
+            "evolves": []
+          }
+        ]
+      },
+      {
+        "stage": 9,
+        "current": {
+          "previous": 85,
+          "hard": 88,
+          "levels": [
+            88,
+            88,
+            88
+          ],
+          "route": [
+            85,
+            87,
+            88
+          ]
+        },
+        "trial": {
+          "previous": 85,
+          "hard": 88,
+          "levels": [
+            88,
+            88,
+            88
+          ],
+          "route": [
+            85,
+            87,
+            88
+          ]
+        },
+        "school": [
+          88,
+          88,
+          88
+        ],
+        "schoolTrial": [
+          88,
+          88,
+          88
+        ],
+        "wally": [
+          88,
+          88,
+          88
+        ],
+        "wallyTrial": [
+          88,
+          88,
+          88
+        ],
+        "newlyReachable": []
+      },
+      {
+        "stage": 10,
+        "current": {
+          "previous": 88,
+          "hard": 91,
+          "levels": [
+            91,
+            91,
+            91
+          ],
+          "route": [
+            88,
+            90,
+            91
+          ]
+        },
+        "trial": {
+          "previous": 88,
+          "hard": 91,
+          "levels": [
+            91,
+            91,
+            91
+          ],
+          "route": [
+            88,
+            90,
+            91
+          ]
+        },
+        "school": [
+          91,
+          91,
+          91
+        ],
+        "schoolTrial": [
+          91,
+          91,
+          91
+        ],
+        "wally": [
+          91,
+          91,
+          91
+        ],
+        "wallyTrial": [
+          91,
+          91,
+          91
+        ],
+        "newlyReachable": []
+      },
+      {
+        "stage": 11,
+        "current": {
+          "previous": 91,
+          "hard": 94,
+          "levels": [
+            94,
+            94,
+            94
+          ],
+          "route": [
+            91,
+            93,
+            94
+          ]
+        },
+        "trial": {
+          "previous": 91,
+          "hard": 94,
+          "levels": [
+            94,
+            94,
+            94
+          ],
+          "route": [
+            91,
+            93,
+            94
+          ]
+        },
+        "school": [
+          94,
+          94,
+          94
+        ],
+        "schoolTrial": [
+          94,
+          94,
+          94
+        ],
+        "wally": [
+          94,
+          94,
+          94
+        ],
+        "wallyTrial": [
+          94,
+          94,
+          94
+        ],
+        "newlyReachable": []
+      },
+      {
+        "stage": 12,
+        "current": {
+          "previous": 94,
+          "hard": 97,
+          "levels": [
+            97,
+            97,
+            97
+          ],
+          "route": [
+            94,
+            96,
+            97
+          ]
+        },
+        "trial": {
+          "previous": 94,
+          "hard": 97,
+          "levels": [
+            97,
+            97,
+            97
+          ],
+          "route": [
+            94,
+            96,
+            97
+          ]
+        },
+        "school": [
+          97,
+          97,
+          97
+        ],
+        "schoolTrial": [
+          97,
+          97,
+          97
+        ],
+        "wally": [
+          97,
+          97,
+          97
+        ],
+        "wallyTrial": [
+          97,
+          97,
+          97
+        ],
+        "newlyReachable": []
+      },
+      {
+        "stage": 13,
+        "current": {
+          "previous": 97,
+          "hard": 100,
+          "levels": [
+            100,
+            100,
+            100
+          ],
+          "route": [
+            97,
+            99,
+            100
+          ]
+        },
+        "trial": {
+          "previous": 97,
+          "hard": 100,
+          "levels": [
+            100,
+            100,
+            100
+          ],
+          "route": [
+            97,
+            99,
+            100
+          ]
+        },
+        "school": [
+          100,
+          100,
+          100
+        ],
+        "schoolTrial": [
+          100,
+          100,
+          100
+        ],
+        "wally": [
+          100,
+          100,
+          100
+        ],
+        "wallyTrial": [
+          100,
+          100,
+          100
+        ],
+        "newlyReachable": []
+      },
+      {
+        "stage": 14,
+        "current": {
+          "previous": 100,
+          "hard": 100,
+          "levels": [
+            100,
+            100,
+            100
+          ],
+          "route": [
+            100,
+            100,
+            100
+          ]
+        },
+        "trial": {
+          "previous": 100,
+          "hard": 100,
+          "levels": [
+            100,
+            100,
+            100
+          ],
+          "route": [
+            100,
+            100,
+            100
+          ]
+        },
+        "school": [
+          100,
+          100,
+          100
+        ],
+        "schoolTrial": [
+          100,
+          100,
+          100
+        ],
+        "wally": [
+          100,
+          100,
+          100
+        ],
+        "wallyTrial": [
+          100,
+          100,
+          100
+        ],
+        "newlyReachable": []
+      }
+    ],
+    "current": [
+      {
+        "level": 29,
+        "exp": 24389,
+        "granted": 8764,
+        "canEvolve": []
+      },
+      {
+        "level": 33,
+        "exp": 35937,
+        "granted": 11548,
+        "canEvolve": [
+          "mudsdale"
+        ]
+      },
+      {
+        "level": 35,
+        "exp": 42875,
+        "granted": 6938,
+        "canEvolve": [
+          "mudsdale"
+        ]
+      }
+    ],
+    "double": [
+      {
+        "level": 29,
+        "exp": 24389,
+        "granted": 8764,
+        "canEvolve": []
+      },
+      {
+        "level": 33,
+        "exp": 35937,
+        "granted": 11548,
+        "canEvolve": [
+          "mudsdale"
+        ]
+      },
+      {
+        "level": 35,
+        "exp": 42875,
+        "granted": 6938,
+        "canEvolve": [
+          "mudsdale"
+        ]
+      }
+    ],
+    "trial": [
+      {
+        "level": 30,
+        "exp": 27000,
+        "granted": 11375,
+        "canEvolve": [
+          "mudsdale"
+        ]
+      },
+      {
+        "level": 34,
+        "exp": 39304,
+        "granted": 12304,
+        "canEvolve": [
+          "mudsdale"
+        ]
+      },
+      {
+        "level": 35,
+        "exp": 42875,
+        "granted": 3571,
+        "canEvolve": [
+          "mudsdale"
+        ]
+      }
+    ]
+  },
+  "evs": {
+    "noItem": [
+      [
+        1,
+        22
+      ],
+      [
+        4,
+        88
+      ],
+      [
+        8,
+        176
+      ],
+      [
+        12,
+        264
+      ],
+      [
+        16,
+        352
+      ],
+      [
+        20,
+        440
+      ],
+      [
+        24,
+        510
+      ]
+    ],
+    "brace": [
+      [
+        1,
+        44
+      ],
+      [
+        4,
+        176
+      ],
+      [
+        8,
+        352
+      ],
+      [
+        12,
+        510
+      ]
+    ]
+  },
+  "awardsGrid": {
+    "EASY": [
+      {
+        "badges": 0,
+        "steps": 2,
+        "coins": 400,
+        "materials": 1,
+        "solo": 0,
+        "pairEach": 0,
+        "soloTrial": 0,
+        "pairEachTrial": 0,
+        "materialsTrial": 1
+      },
+      {
+        "badges": 1,
+        "steps": 4,
+        "coins": 1100,
+        "materials": 1,
+        "solo": 2,
+        "pairEach": 1,
+        "soloTrial": 2,
+        "pairEachTrial": 1,
+        "materialsTrial": 1
+      },
+      {
+        "badges": 2,
+        "steps": 8,
+        "coins": 2200,
+        "materials": 2,
+        "solo": 3,
+        "pairEach": 2,
+        "soloTrial": 3,
+        "pairEachTrial": 2,
+        "materialsTrial": 2
+      },
+      {
+        "badges": 4,
+        "steps": 16,
+        "coins": 4400,
+        "materials": 4,
+        "solo": 6,
+        "pairEach": 3,
+        "soloTrial": 7,
+        "pairEachTrial": 4,
+        "materialsTrial": 4
+      },
+      {
+        "badges": 8,
+        "steps": 32,
+        "coins": 8800,
+        "materials": 8,
+        "solo": 12,
+        "pairEach": 6,
+        "soloTrial": 14,
+        "pairEachTrial": 8,
+        "materialsTrial": 8
+      },
+      {
+        "badges": 13,
+        "steps": 52,
+        "coins": 14300,
+        "materials": 13,
+        "solo": 20,
+        "pairEach": 10,
+        "soloTrial": 22,
+        "pairEachTrial": 12,
+        "materialsTrial": 13
+      },
+      {
+        "badges": 14,
+        "steps": 56,
+        "coins": 17200,
+        "materials": 15,
+        "solo": 21,
+        "pairEach": 11,
+        "soloTrial": 24,
+        "pairEachTrial": 14,
+        "materialsTrial": 15
+      }
+    ],
+    "AVERAGE": [
+      {
+        "badges": 0,
+        "steps": 2,
+        "coins": 500,
+        "materials": 1,
+        "solo": 0,
+        "pairEach": 0,
+        "soloTrial": 0,
+        "pairEachTrial": 0,
+        "materialsTrial": 1
+      },
+      {
+        "badges": 1,
+        "steps": 4,
+        "coins": 1300,
+        "materials": 1,
+        "solo": 2,
+        "pairEach": 1,
+        "soloTrial": 2,
+        "pairEachTrial": 1,
+        "materialsTrial": 1
+      },
+      {
+        "badges": 2,
+        "steps": 8,
+        "coins": 2600,
+        "materials": 2,
+        "solo": 4,
+        "pairEach": 2,
+        "soloTrial": 4,
+        "pairEachTrial": 2,
+        "materialsTrial": 2
+      },
+      {
+        "badges": 4,
+        "steps": 16,
+        "coins": 5200,
+        "materials": 4,
+        "solo": 8,
+        "pairEach": 4,
+        "soloTrial": 9,
+        "pairEachTrial": 5,
+        "materialsTrial": 4
+      },
+      {
+        "badges": 8,
+        "steps": 32,
+        "coins": 10400,
+        "materials": 8,
+        "solo": 16,
+        "pairEach": 8,
+        "soloTrial": 18,
+        "pairEachTrial": 10,
+        "materialsTrial": 8
+      },
+      {
+        "badges": 13,
+        "steps": 52,
+        "coins": 16900,
+        "materials": 13,
+        "solo": 26,
+        "pairEach": 13,
+        "soloTrial": 28,
+        "pairEachTrial": 15,
+        "materialsTrial": 13
+      },
+      {
+        "badges": 14,
+        "steps": 56,
+        "coins": 20000,
+        "materials": 15,
+        "solo": 28,
+        "pairEach": 14,
+        "soloTrial": 31,
+        "pairEachTrial": 17,
+        "materialsTrial": 15
+      }
+    ],
+    "BRUTAL": [
+      {
+        "badges": 0,
+        "steps": 2,
+        "coins": 700,
+        "materials": 1,
+        "solo": 0,
+        "pairEach": 0,
+        "soloTrial": 0,
+        "pairEachTrial": 0,
+        "materialsTrial": 1
+      },
+      {
+        "badges": 1,
+        "steps": 4,
+        "coins": 1700,
+        "materials": 1,
+        "solo": 3,
+        "pairEach": 1,
+        "soloTrial": 3,
+        "pairEachTrial": 1,
+        "materialsTrial": 1
+      },
+      {
+        "badges": 2,
+        "steps": 8,
+        "coins": 3400,
+        "materials": 2,
+        "solo": 5,
+        "pairEach": 3,
+        "soloTrial": 5,
+        "pairEachTrial": 3,
+        "materialsTrial": 2
+      },
+      {
+        "badges": 4,
+        "steps": 16,
+        "coins": 6800,
+        "materials": 4,
+        "solo": 10,
+        "pairEach": 5,
+        "soloTrial": 11,
+        "pairEachTrial": 6,
+        "materialsTrial": 5
+      },
+      {
+        "badges": 8,
+        "steps": 32,
+        "coins": 13600,
+        "materials": 8,
+        "solo": 20,
+        "pairEach": 10,
+        "soloTrial": 22,
+        "pairEachTrial": 12,
+        "materialsTrial": 10
+      },
+      {
+        "badges": 13,
+        "steps": 52,
+        "coins": 22100,
+        "materials": 13,
+        "solo": 33,
+        "pairEach": 16,
+        "soloTrial": 35,
+        "pairEachTrial": 18,
+        "materialsTrial": 15
+      },
+      {
+        "badges": 14,
+        "steps": 56,
+        "coins": 25600,
+        "materials": 15,
+        "solo": 35,
+        "pairEach": 18,
+        "soloTrial": 38,
+        "pairEachTrial": 21,
+        "materialsTrial": 18
+      }
+    ]
+  }
+}

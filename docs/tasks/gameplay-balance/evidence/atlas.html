@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>十四关难度对照 · 绿宝石肉鸽 Web</title>
+<style>
+:root{--ink:#153e38;--muted:#4d695f;--paper:#f5f6ef;--line:#d5e1d8;--white:#fffefa;--deep:#113e37;--jade:#007759;--mint:#c9efdc;--pale:#e6f5ed;--amber:#99510b;--gold:#e4a047;--red:#a03d2c;--slate:#527671}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#006450;text-underline-offset:4px}a:hover{color:#943800}button,select,input{font:inherit;color:inherit}
+button,select{cursor:pointer;touch-action:manipulation}
+button{border:0;background:transparent}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #d36c24;outline-offset:2px}
+main,.width{max-width:1260px;width:calc(100% - 88px);margin-inline:auto}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1,h2,h3{font-weight:800;line-height:1.3;text-wrap:balance}h1{font-size:clamp(28px,3vw,44px);letter-spacing:-.035em}h2{font-size:24px}h3{font-size:18px}
+small,.small{font-size:13px;color:var(--muted)}strong,b,th{font-weight:700}
+header{background:var(--deep);color:var(--white);border-top:5px solid #84dab2}
+header .width{padding-block:23px 27px}
+.meta,.row,.top,.seg,.key{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.meta{gap:9px;letter-spacing:.08em;font-size:13px;font-weight:bold;color:#b4e5ce;margin-bottom:11px}
+.meta::before{content:"";display:inline-block;width:13px;height:13px;background:#8ae6b7;clip-path:polygon(50% 0,100% 34%,82% 83%,50% 100%,18% 83%,0 34%)}
+.meta i{font-style:normal;margin-left:auto;color:#d7ebdf;font-weight:400;letter-spacing:0}
+.top{justify-content:space-between;gap:14px}
+header p{color:#d5eade;margin-top:7px;font-size:15px}
+.seg{gap:2px;border-radius:9px;padding:4px;background:#e4eee7;flex-wrap:nowrap}
+.seg button{flex:1;min-height:40px;min-width:76px;font-size:15px;padding:6px 15px;line-height:1.4;border-radius:6px;font-weight:700;white-space:nowrap;color:#34544a}
+.seg button:hover{background:#d3e6dc}
+.seg button[aria-pressed=true]{background:#09674f;color:white;box-shadow:0 1px 2px #173e341c}
+.seg button:focus-visible{outline-offset:0}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.callout{padding:20px 23px;background:var(--pale);border-left:4px solid var(--jade);border-radius:0 10px 10px 0}
+.key{gap:18px;padding-block:16px;font-size:14px;color:var(--muted)}
+.key i,.dot{display:inline-block;width:11px;height:11px;background:var(--jade);border-radius:3px;margin-right:6px}
+table{width:100%;text-align:left;border-collapse:collapse;font-size:15px;line-height:1.55}
+th,td{padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+thead{background:#e9efe7;font-size:14px}
+tbody tr:last-child :is(th,td){border-bottom:none}
+code,.num{font-family:Consolas,ui-monospace,monospace}
+footer{font-size:14px;color:var(--muted);padding:20px 0 36px}
+button:disabled{cursor:default;opacity:.6}
+[hidden]{display:none!important}
+@media(max-width:950px){main,.width{width:calc(100% - 44px)}td,th{padding:8px}h2{font-size:22px}.meta{font-size:12px}}
+@media(max-width:680px){main,.width{width:calc(100% - 28px)}h1{font-size:27px}h2{font-size:20px}h3{font-size:17px}
+body{font-size:15px}header .width{padding-block:18px 20px}header p{font-size:14px;line-height:1.6}
+.seg{width:100%}.seg button{min-width:0;padding:7px 6px;min-height:44px}
+.meta{letter-spacing:0;gap:6px}.meta i{font-size:11px}.panel{border-radius:10px}.key{gap:6px 14px;font-size:12px;padding:12px 0}
+td,th{padding:8px 5px}table{font-size:14px}thead{font-size:12px}.callout{padding:14px}.small,small{font-size:13px}footer{font-size:13px}}
+@media print{*{print-color-adjust:exact}body{background:white;font-size:12px}main,.width{width:100%}header .width{padding-block:14px}h1{font-size:24px}section,.panel{break-inside:avoid}a{color:inherit}}
+#grid th{text-align:center}
+#grid th:first-child,#grid td:first-child{text-align:left;padding-left:21px}
+#grid td,#grid th{white-space:nowrap;padding-block:8px;text-align:center}
+#grid tbody tr:nth-child(even){background:#f7f9f4}
+#grid tbody tr:nth-child(9),#grid tbody tr:nth-child(13){border-top:2px solid #93ad9d}
+#grid tr:nth-child(4) th,#grid tr:nth-child(9) th,#grid tr:nth-child(14) th{border-left:4px solid var(--gold);color:var(--amber)}
+.slot{width:12px;height:12px;border-radius:3px;background:#d9e3db;display:inline-block;vertical-align:middle;margin:0 1px}
+.slot.yes{background:var(--jade)}.slot.no{background:#a8bbb0}
+.count{font-weight:700;display:inline-block;min-width:38px;margin-left:6px}
+.rate{display:flex;align-items:center;justify-content:center;gap:7px}
+.rate span{width:64px;background:#e8ede8;height:8px;border-radius:10px;overflow:hidden}
+.rate i{display:block;height:100%;background:#288669;border-radius:6px}
+.rate.warn i{background:#c27719}
+.rate b{font-weight:500;text-align:right;width:52px}
+#focus{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:18px}
+#focus article{border-top:3px solid #99c2ac;padding-top:11px}
+#focus p{margin-top:6px;font-size:14px;color:var(--muted)}
+#mobileCols{display:none}
+@media(max-width:840px){
+ #mobileCols{display:flex;margin-bottom:10px}
+ #grid :is(.second,.desk){display:none}
+ #grid.extra :is(.second,.desk){display:table-cell}
+ #grid.extra tr>:not(:first-child):not(.second):not(.desk){display:none}
+}
+@media(max-width:1060px){.rate span{width:35px}.slot{width:8px;height:10px}.rate{gap:4px}.slot{display:none}.count{margin:0}.rate b{width:48px}#grid td,#grid th{padding-inline:6px}}
+@media(max-width:840px){.rate span{display:none}.rate b{text-align:center}.second{display:none}#grid th:first-child{padding-left:9px}#focus{grid-template-columns:1fr;gap:14px}}
+@media(max-width:620px){.desk{display:none}#grid td,#grid th{padding:9px 4px;font-size:13px}#grid thead th{font-size:12px}#grid th:first-child{padding-left:7px}.rate b{width:auto}#grid td:nth-child(7){color:#98510a;font-weight:bold}.count{min-width:auto}.key{gap:6px}.key span:first-child{display:none}}
+</style>
+</head>
+<body>
+<header><div class="width">
+<div class="meta">绿宝石肉鸽 Web　 /　关卡对照 <i>基线 102da0c</i></div>
+<div class="top"><h1>十四关，难在哪一段？</h1><div class="seg" role="group" aria-label="选择难度">
+<button type="button" data-d="EASY" aria-pressed="false">简单</button><button type="button" data-d="AVERAGE" aria-pressed="true">普通</button><button type="button" data-d="BRUTAL" aria-pressed="false">残酷</button>
+</div></div><p>当前版本 · 同一批 1,000 个种子，逐关对照首领队伍和所有能走到终点的路线。地图列只表示机会与限制。</p>
+</div></header>
+<main>
+<div class="key"><span><i></i>强化配招资格　<i style="background:#a8bbb0"></i>常规配招</span>
+<span>强化席位 / 全队人数</span><span>必经险路指所有走法都要经过险峻路线</span></div>
+<div class="seg" id="mobileCols" role="group" aria-label="切换数据列"><button type="button" aria-pressed="true">队伍与路线</button><button type="button" aria-pressed="false">属性与教学</button></div>
+<div class="panel">
+<table id="grid" aria-label="14 关队伍与地图数据">
+<thead><tr><th>关卡</th><th>王牌<span class="desk">等级</span></th><th>强化<span class="desk">席位</span></th><th class="second">个体值</th><th class="desk">平均种族值</th><th class="second">开场环境</th><th>必经险路</th><th>有护士</th><th class="desk">有教学站</th></tr></thead>
+<tbody id="body"></tbody></table></div>
+<div id="focus" aria-live="polite"></div>
+<footer>标准单打，现代图鉴，水跃鱼，已建学院，关闭补丁和敌方特殊机制。每档 14,000 支首领队伍。种族值采用图鉴原始值，只反映基础属性。强化席位表示可用竞技配招，实际道具和招式会再筛选。开场环境含自带天气或场地。护士和教学站均按至少一条路径可达计算。<br><a href="README.md">统计口径与复验方法</a>　·　<a href="study.json">原始汇总</a></footer>
+</main>
+<script id="metrics" type="application/json">{"controls":{"EASY":[{"stage":1,"size":3,"slots":0,"iv":0,"members":3000,"held":0,"withField":0,"aceLevel":14,"rawMean":376.8,"adjustedMean":377.2},{"stage":2,"size":3,"slots":1,"iv":0,"members":3000,"held":1000,"withField":0,"aceLevel":23,"rawMean":386.34,"adjustedMean":387.43},{"stage":3,"size":4,"slots":2,"iv":0,"members":4000,"held":1996,"withField":0,"aceLevel":33,"rawMean":418.62,"adjustedMean":427.85},{"stage":4,"size":5,"slots":2,"iv":8,"members":5000,"held":2000,"withField":0,"aceLevel":43,"rawMean":482.19,"adjustedMean":483.55},{"stage":5,"size":5,"slots":4,"iv":10,"members":5000,"held":4000,"withField":0,"aceLevel":53,"rawMean":481.56,"adjustedMean":481.56},{"stage":6,"size":6,"slots":5,"iv":10,"members":6000,"held":4986,"withField":0,"aceLevel":63,"rawMean":481.27,"adjustedMean":481.52},{"stage":7,"size":6,"slots":6,"iv":10,"members":6000,"held":6000,"withField":0,"aceLevel":73,"rawMean":479.34,"adjustedMean":479.88},{"stage":8,"size":6,"slots":6,"iv":10,"members":6000,"held":6000,"withField":0,"aceLevel":83,"rawMean":520.37,"adjustedMean":520.37},{"stage":9,"size":6,"slots":6,"iv":15,"members":6000,"held":5995,"withField":0,"aceLevel":86,"rawMean":497.94,"adjustedMean":497.94},{"stage":10,"size":6,"slots":6,"iv":15,"members":6000,"held":5996,"withField":0,"aceLevel":89,"rawMean":497.58,"adjustedMean":497.58},{"stage":11,"size":6,"slots":6,"iv":15,"members":6000,"held":5981,"withField":0,"aceLevel":92,"rawMean":500.95,"adjustedMean":500.95},{"stage":12,"size":6,"slots":6,"iv":15,"members":6000,"held":5992,"withField":0,"aceLevel":95,"rawMean":509.69,"adjustedMean":509.69},{"stage":13,"size":6,"slots":6,"iv":20,"members":6000,"held":5993,"withField":0,"aceLevel":98,"rawMean":512.83,"adjustedMean":512.83},{"stage":14,"size":6,"slots":6,"iv":20,"members":6000,"held":6000,"withField":0,"aceLevel":98,"rawMean":442.75,"adjustedMean":443.81}],"AVERAGE":[{"stage":1,"size":3,"slots":0,"iv":0,"members":3000,"held":0,"withField":0,"aceLevel":16,"rawMean":376.8,"adjustedMean":377.2},{"stage":2,"size":3,"slots":1,"iv":0,"members":3000,"held":1000,"withField":0,"aceLevel":25,"rawMean":386.34,"adjustedMean":387.43},{"stage":3,"size":4,"slots":2,"iv":0,"members":4000,"held":1996,"withField":0,"aceLevel":35,"rawMean":418.62,"adjustedMean":427.7},{"stage":4,"size":5,"slots":4,"iv":8,"members":5000,"held":3992,"withField":0,"aceLevel":45,"rawMean":482.19,"adjustedMean":483.41},{"stage":5,"size":5,"slots":5,"iv":10,"members":5000,"held":5000,"withField":439,"aceLevel":55,"rawMean":481.56,"adjustedMean":481.56},{"stage":6,"size":6,"slots":6,"iv":10,"members":6000,"held":5986,"withField":609,"aceLevel":65,"rawMean":481.27,"adjustedMean":481.36},{"stage":7,"size":6,"slots":6,"iv":10,"members":6000,"held":6000,"withField":884,"aceLevel":75,"rawMean":479.34,"adjustedMean":479.55},{"stage":8,"size":6,"slots":6,"iv":10,"members":6000,"held":6000,"withField":581,"aceLevel":85,"rawMean":520.37,"adjustedMean":520.37},{"stage":9,"size":6,"slots":6,"iv":15,"members":6000,"held":5995,"withField":532,"aceLevel":88,"rawMean":497.94,"adjustedMean":497.94},{"stage":10,"size":6,"slots":6,"iv":15,"members":6000,"held":5992,"withField":466,"aceLevel":91,"rawMean":497.58,"adjustedMean":497.58},{"stage":11,"size":6,"slots":6,"iv":15,"members":6000,"held":5987,"withField":459,"aceLevel":94,"rawMean":500.95,"adjustedMean":500.95},{"stage":12,"size":6,"slots":6,"iv":15,"members":6000,"held":5989,"withField":389,"aceLevel":97,"rawMean":509.69,"adjustedMean":509.69},{"stage":13,"size":6,"slots":6,"iv":20,"members":6000,"held":5995,"withField":695,"aceLevel":100,"rawMean":512.83,"adjustedMean":512.83},{"stage":14,"size":6,"slots":6,"iv":20,"members":6000,"held":6000,"withField":0,"aceLevel":100,"rawMean":442.75,"adjustedMean":443.81}],"BRUTAL":[{"stage":1,"size":6,"slots":6,"iv":15,"members":6000,"held":5987,"withField":618,"aceLevel":16,"rawMean":406.06,"adjustedMean":406.63},{"stage":2,"size":6,"slots":6,"iv":19,"members":6000,"held":5999,"withField":495,"aceLevel":25,"rawMean":410.93,"adjustedMean":412.32},{"stage":3,"size":6,"slots":6,"iv":19,"members":6000,"held":5975,"withField":651,"aceLevel":35,"rawMean":421.94,"adjustedMean":428.14},{"stage":4,"size":6,"slots":6,"iv":21,"members":6000,"held":5995,"withField":613,"aceLevel":45,"rawMean":483.26,"adjustedMean":484.34},{"stage":5,"size":6,"slots":6,"iv":21,"members":6000,"held":6000,"withField":439,"aceLevel":55,"rawMean":482.13,"adjustedMean":482.13},{"stage":6,"size":6,"slots":6,"iv":31,"members":6000,"held":5988,"withField":609,"aceLevel":65,"rawMean":481.27,"adjustedMean":481.38},{"stage":7,"size":6,"slots":6,"iv":31,"members":6000,"held":6000,"withField":884,"aceLevel":75,"rawMean":479.34,"adjustedMean":479.53},{"stage":8,"size":6,"slots":6,"iv":31,"members":6000,"held":6000,"withField":581,"aceLevel":85,"rawMean":520.37,"adjustedMean":520.37},{"stage":9,"size":6,"slots":6,"iv":31,"members":6000,"held":5998,"withField":532,"aceLevel":88,"rawMean":497.94,"adjustedMean":497.94},{"stage":10,"size":6,"slots":6,"iv":31,"members":6000,"held":5995,"withField":466,"aceLevel":91,"rawMean":497.58,"adjustedMean":497.58},{"stage":11,"size":6,"slots":6,"iv":31,"members":6000,"held":5982,"withField":459,"aceLevel":94,"rawMean":500.95,"adjustedMean":500.95},{"stage":12,"size":6,"slots":6,"iv":31,"members":6000,"held":5990,"withField":389,"aceLevel":97,"rawMean":509.69,"adjustedMean":509.69},{"stage":13,"size":6,"slots":6,"iv":31,"members":6000,"held":5995,"withField":695,"aceLevel":100,"rawMean":512.83,"adjustedMean":512.83},{"stage":14,"size":6,"slots":6,"iv":31,"members":6000,"held":6000,"withField":0,"aceLevel":100,"rawMean":442.75,"adjustedMean":443.81}]},"routes":[{"stage":1,"routes":5780,"toughNodes":453,"allPathsTough":50,"allPathsTwoTough":0,"canBuyRevive":399,"shopWithoutNurse":330,"noShopOrNurse":254,"noShopNurseAndForcedTough":13,"canChooseTough":331,"canVisitNurse":416,"canVisitTutor":417,"canVisitBoth":13,"noNurseAndForcedTough":30,"nurseOnCalmPath":369,"sumMin":50,"sumMax":412,"noTutorToDate":583},{"stage":2,"routes":3486,"toughNodes":299,"allPathsTough":20,"allPathsTwoTough":0,"canBuyRevive":415,"shopWithoutNurse":351,"noShopOrNurse":270,"noShopNurseAndForcedTough":8,"canChooseTough":241,"canVisitNurse":379,"canVisitTutor":393,"canVisitBoth":15,"noNurseAndForcedTough":15,"nurseOnCalmPath":362,"sumMin":20,"sumMax":275,"noTutorToDate":339},{"stage":3,"routes":3225,"toughNodes":243,"allPathsTough":19,"allPathsTwoTough":0,"canBuyRevive":383,"shopWithoutNurse":322,"noShopOrNurse":242,"noShopNurseAndForcedTough":3,"canChooseTough":197,"canVisitNurse":436,"canVisitTutor":376,"canVisitBoth":29,"noNurseAndForcedTough":9,"nurseOnCalmPath":405,"sumMin":19,"sumMax":230,"noTutorToDate":208},{"stage":4,"routes":3300,"toughNodes":240,"allPathsTough":12,"allPathsTwoTough":0,"canBuyRevive":394,"shopWithoutNurse":322,"noShopOrNurse":265,"noShopNurseAndForcedTough":4,"canChooseTough":208,"canVisitNurse":413,"canVisitTutor":402,"canVisitBoth":48,"noNurseAndForcedTough":7,"nurseOnCalmPath":391,"sumMin":12,"sumMax":226,"noTutorToDate":135},{"stage":5,"routes":3373,"toughNodes":239,"allPathsTough":27,"allPathsTwoTough":0,"canBuyRevive":383,"shopWithoutNurse":305,"noShopOrNurse":268,"noShopNurseAndForcedTough":4,"canChooseTough":192,"canVisitNurse":427,"canVisitTutor":391,"canVisitBoth":41,"noNurseAndForcedTough":9,"nurseOnCalmPath":394,"sumMin":27,"sumMax":223,"noTutorToDate":85},{"stage":6,"routes":3546,"toughNodes":265,"allPathsTough":30,"allPathsTwoTough":0,"canBuyRevive":392,"shopWithoutNurse":313,"noShopOrNurse":295,"noShopNurseAndForcedTough":11,"canChooseTough":212,"canVisitNurse":392,"canVisitTutor":439,"canVisitBoth":32,"noNurseAndForcedTough":20,"nurseOnCalmPath":362,"sumMin":30,"sumMax":253,"noTutorToDate":40},{"stage":7,"routes":3445,"toughNodes":289,"allPathsTough":20,"allPathsTwoTough":0,"canBuyRevive":424,"shopWithoutNurse":339,"noShopOrNurse":250,"noShopNurseAndForcedTough":6,"canChooseTough":239,"canVisitNurse":411,"canVisitTutor":375,"canVisitBoth":46,"noNurseAndForcedTough":15,"nurseOnCalmPath":389,"sumMin":20,"sumMax":272,"noTutorToDate":21},{"stage":8,"routes":3284,"toughNodes":245,"allPathsTough":26,"allPathsTwoTough":0,"canBuyRevive":421,"shopWithoutNurse":340,"noShopOrNurse":292,"noShopNurseAndForcedTough":11,"canChooseTough":197,"canVisitNurse":368,"canVisitTutor":419,"canVisitBoth":45,"noNurseAndForcedTough":19,"nurseOnCalmPath":346,"sumMin":26,"sumMax":233,"noTutorToDate":13},{"stage":9,"routes":2672,"toughNodes":2185,"allPathsTough":385,"allPathsTwoTough":25,"canBuyRevive":446,"shopWithoutNurse":266,"noShopOrNurse":255,"noShopNurseAndForcedTough":91,"canChooseTough":851,"canVisitNurse":479,"canVisitTutor":479,"canVisitBoth":151,"noNurseAndForcedTough":199,"nurseOnCalmPath":220,"sumMin":411,"sumMax":1663,"noTutorToDate":7},{"stage":10,"routes":2643,"toughNodes":2112,"allPathsTough":364,"allPathsTwoTough":18,"canBuyRevive":456,"shopWithoutNurse":276,"noShopOrNurse":234,"noShopNurseAndForcedTough":87,"canChooseTough":831,"canVisitNurse":490,"canVisitTutor":461,"canVisitBoth":157,"noNurseAndForcedTough":186,"nurseOnCalmPath":254,"sumMin":383,"sumMax":1619,"noTutorToDate":4},{"stage":11,"routes":2640,"toughNodes":2129,"allPathsTough":381,"allPathsTwoTough":18,"canBuyRevive":493,"shopWithoutNurse":295,"noShopOrNurse":226,"noShopNurseAndForcedTough":91,"canChooseTough":843,"canVisitNurse":479,"canVisitTutor":467,"canVisitBoth":170,"noNurseAndForcedTough":209,"nurseOnCalmPath":239,"sumMin":399,"sumMax":1631,"noTutorToDate":1},{"stage":12,"routes":2560,"toughNodes":2089,"allPathsTough":382,"allPathsTwoTough":17,"canBuyRevive":490,"shopWithoutNurse":297,"noShopOrNurse":248,"noShopNurseAndForcedTough":98,"canChooseTough":832,"canVisitNurse":455,"canVisitTutor":493,"canVisitBoth":170,"noNurseAndForcedTough":211,"nurseOnCalmPath":223,"sumMin":399,"sumMax":1611,"noTutorToDate":1},{"stage":13,"routes":1861,"toughNodes":1473,"allPathsTough":205,"allPathsTwoTough":7,"canBuyRevive":1000,"shopWithoutNurse":0,"noShopOrNurse":0,"noShopNurseAndForcedTough":0,"canChooseTough":761,"canVisitNurse":1000,"canVisitTutor":1000,"canVisitBoth":1000,"noNurseAndForcedTough":0,"nurseOnCalmPath":696,"sumMin":212,"sumMax":1192,"noTutorToDate":0},{"stage":14,"routes":1842,"toughNodes":1478,"allPathsTough":174,"allPathsTwoTough":5,"canBuyRevive":1000,"shopWithoutNurse":0,"noShopOrNurse":0,"noShopNurseAndForcedTough":0,"canChooseTough":813,"canVisitNurse":1000,"canVisitTutor":1000,"canVisitBoth":1000,"noNurseAndForcedTough":0,"nurseOnCalmPath":725,"sumMin":179,"sumMax":1239,"noTutorToDate":0}]}</script>
+<script>
+'use strict';
+const db=JSON.parse(document.getElementById('metrics').textContent);
+const label=i=>i<8?'第 '+(i+1)+' 馆':i<12?'天王 '+(i-7):i===12?'冠军':'最终劲敌';
+const rate=(n,warn=false)=>'<div class="rate'+(warn?' warn':'')+'"><span aria-hidden="true"><i style="width:'+n/10+'%"></i></span><b>'+(n===1000?'100':(n/10).toFixed(1))+'%</b></div>';
+function draw(d){
+ const t=db.controls[d];
+ document.querySelectorAll('[data-d]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.d===d)));
+ document.getElementById('body').innerHTML=t.map((r,i)=>{
+ const m=db.routes[i];
+ const cells=Array.from({length:6},(_,x)=>'<i class="slot '+(x<r.slots?'yes':x<r.size?'no':'')+'" aria-hidden="true"></i>').join('');
+ return '<tr><th scope="row">'+label(i)+'</th><td>'+r.aceLevel+'</td><td>'+cells+'<span class="count">'+r.slots+' / '+r.size+'</span></td><td class="second">'+r.iv+'</td><td class="desk">'+r.rawMean.toFixed(1)+'</td><td class="second">'+rate(r.withField)+'</td><td>'+rate(m.allPathsTough,true)+'</td><td>'+rate(m.canVisitNurse)+'</td><td class="desk">'+rate(m.canVisitTutor)+'</td></tr>';
+ }).join('');
+ const desc={
+ EASY:['简单 · 第 4 馆','对手从 4 只增至 5 只，强化配招仍为 2 席。其余队员的等级比王牌低 1 级。'],
+ AVERAGE:['普通 · 第 4 馆','对手从 4 只增至 5 只，强化配招从 2 席增至 4 席，个体值从 0 升至 8。'],
+ BRUTAL:['残酷 · 第 1 馆','一开始就有 6 只和 6 个强化席位。王牌等级与普通相同，差别主要在阵容和决策。']
+ }[d];
+ document.getElementById('focus').innerHTML=[desc,['第 9 关 · 走哪条路','必经险路的地图从 26 张增至 385 张。其中 91 张既没有护士，也没有卖活力碎片的站点。'],['第 14 关 · 同等级的对手','冠军到劲敌，平均种族值从 '+t[12].rawMean.toFixed(1)+' 变为 '+t[13].rawMean.toFixed(1)+'。还需看道具、配招和对战结果。']].map(x=>'<article><h3>'+x[0]+'</h3><p>'+x[1]+'</p></article>').join('');
+}
+document.querySelectorAll('[data-d]').forEach(b=>b.addEventListener('click',()=>draw(b.dataset.d)));
+const columns=document.querySelectorAll('#mobileCols button');
+columns.forEach((b,i)=>b.addEventListener('click',()=>{
+ columns.forEach(x=>x.setAttribute('aria-pressed',String(b===x)));
+ document.getElementById('grid').classList.toggle('extra',i===1);
+}));
+draw('AVERAGE');
+</script>
+</body></html>
