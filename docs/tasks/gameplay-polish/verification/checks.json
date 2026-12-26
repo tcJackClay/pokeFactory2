@@ -1,0 +1,190 @@
+{
+  "from": "6bea77b",
+  "build": "1e8d910565af9c0cd85d440805419224e84f9b91",
+  "branch": "codex/dev-5bb21ec",
+  "buildCommands": [
+    "pnpm -r --workspace-concurrency=1 build",
+    "pnpm -r --workspace-concurrency=1 typecheck"
+  ],
+  "web": [
+    "✓ 1991 modules transformed.",
+    "(!) Some chunks are larger than 1200 kB after minification. Consider:",
+    "✓ built in 31.43s"
+  ],
+  "typecheck": [
+    "@rogue/shared@0.1.0",
+    "@rogue/assets@0.1.0",
+    "@rogue/core@0.1.0",
+    "@rogue/server@0.1.0",
+    "@rogue/battle-adapter@0.1.0",
+    "@rogue/game-engine@0.1.0",
+    "@rogue/web@0.1.0"
+  ],
+  "main": [
+    "ℹ tests 433",
+    "ℹ pass 433",
+    "ℹ fail 0",
+    "ℹ skipped 0"
+  ],
+  "focus": [
+    "ℹ tests 27",
+    "ℹ pass 27",
+    "ℹ fail 0",
+    "ℹ skipped 0"
+  ],
+  "assets": [
+    "PASS 6.1a: All 228/228 GBA trainers resolve to valid local transparent PNGs",
+    "PASS 6.1b: All 32 character card / evil team / fallback aliases resolve to local PNGs",
+    "PASS 6.3: All 8 town buildings, 18 type icons, 18 battleback sprites, and 4 hazard sprites verified locally",
+    "PASS 6.3b: Verified 7 item PNGs, 46 trainer look sprites, and 3 PWA root assets",
+    "PASS 6.3-HTTP: 3 trainer images at local preview returned 200 and matched local files",
+    "ALL_PHASE_6_ASSET_CHECKS_PASSED"
+  ],
+  "trackedCopy": {
+    "sourceFilesCompared": 353,
+    "all": [
+      "ℹ tests 954",
+      "ℹ pass 954",
+      "ℹ fail 0",
+      "ℹ skipped 0",
+      "Total: 104 passed, 0 failed in 8332.1ms"
+    ]
+  },
+  "currentTree": {
+    "all": [
+      "ℹ tests 1148",
+      "ℹ pass 1146",
+      "ℹ fail 2",
+      "ℹ skipped 0"
+    ],
+    "untracked": [
+      {
+        "script": "scripts/mobile/action-field-return3.test.mjs",
+        "missing": "./action-field-return3.mjs"
+      },
+      {
+        "script": "scripts/mobile/observation.test.mjs",
+        "missing": "./longrun-individual.mjs"
+      }
+    ]
+  },
+  "rematch": "8 first turn pairs, 40 replacements. Result object equals rematch.json.",
+  "browser": "159.0.8154.113",
+  "gallery": [
+    {
+      "viewport": {
+        "width": 1310,
+        "height": 895
+      },
+      "sections": 31,
+      "actions": 17,
+      "pictures": 439,
+      "files": 501,
+      "failures": [],
+      "errors": [],
+      "decodedAll": true,
+      "interaction": {
+        "results": 1,
+        "page": "1e8d910",
+        "drain": "4da6e38",
+        "first": "07　修改后 · 吸取 · 起手",
+        "changed": true,
+        "returned": true,
+        "closed": true,
+        "standard": [
+          true,
+          72,
+          0
+        ],
+        "winter": [
+          true,
+          27,
+          0
+        ],
+        "visitor": [
+          true,
+          18,
+          0
+        ]
+      }
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "sections": 31,
+      "actions": 17,
+      "pictures": 439,
+      "files": 501,
+      "failures": [],
+      "errors": [],
+      "decodedAll": false,
+      "interaction": {
+        "page": "1e8d910",
+        "drain": "4da6e38",
+        "first": "07　修改后 · 吸取 · 起手",
+        "changed": true,
+        "returned": true,
+        "closed": true,
+        "standard": [
+          true,
+          72,
+          0
+        ],
+        "winter": [
+          true,
+          27,
+          0
+        ],
+        "visitor": [
+          true,
+          18,
+          0
+        ]
+      }
+    },
+    {
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "sections": 31,
+      "actions": 17,
+      "pictures": 439,
+      "files": 501,
+      "failures": [],
+      "errors": [],
+      "decodedAll": false,
+      "interaction": {
+        "page": "1e8d910",
+        "drain": "4da6e38",
+        "first": "07　修改后 · 吸取 · 起手",
+        "changed": true,
+        "returned": true,
+        "closed": true,
+        "standard": [
+          true,
+          72,
+          0
+        ],
+        "winter": [
+          true,
+          27,
+          0
+        ],
+        "visitor": [
+          true,
+          18,
+          0
+        ]
+      }
+    }
+  ],
+  "numberedChanges": {
+    "commits": 31,
+    "coveredImages": 294,
+    "verifiedAgainstGit": true
+  },
+  "docLinks": 400
+}

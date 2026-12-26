@@ -1,0 +1,116 @@
+{
+  "browser": "159.0.8154.113",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "method": "独立的深色临时访客。全程用游戏面板操作、正常选招与捕捉。未指定种子，未注入数值，未使用开发胜利。另建的回放副本不写回该访客。",
+  "beforeUpdate": {
+    "build": "9c001b0",
+    "difficulty": "普通单打",
+    "partner": "泥驴仔",
+    "ending": "获三枚徽章后在地图主动选择结算并结束",
+    "wins": 16,
+    "caught": 5,
+    "score": 1479,
+    "townFunds": 4900,
+    "materials": 3,
+    "achievements": [
+      "初出茅庐",
+      "道馆首胜",
+      "问答满贯王"
+    ],
+    "materialsFromAchievements": 9,
+    "materialsAfterAcademy": 4,
+    "shots": "01–09"
+  },
+  "afterUpdate": {
+    "build": "972cbd2",
+    "difficulty": "BRUTAL",
+    "battleFormat": "SINGLES",
+    "startingLevel": 11,
+    "location": "第 1 关第 3 层，劲敌白露",
+    "ending": "全队濒死",
+    "wins": 7,
+    "caught": 4,
+    "badges": 0,
+    "score": 701,
+    "townFunds": 2450,
+    "materials": 1,
+    "balance": 13050,
+    "materialsAfter": 5,
+    "activeRunsAtSetup": 0,
+    "shots": "10–17"
+  },
+  "errors": [],
+  "shots": [
+    [
+      "01-choose",
+      "深色初选只显示种族和属性"
+    ],
+    [
+      "02-ready",
+      "领养后可见持久力，未建学院仍为普通单打"
+    ],
+    [
+      "03-rest-label-old",
+      "首场劲敌战后，旧提示说全队满恢复"
+    ],
+    [
+      "04-hp-old",
+      "泥驴仔仍为 0/60，凉脊龙也已濒死"
+    ],
+    [
+      "05-evolved",
+      "学会吸取之吻的巧锻匠击败第二位馆主"
+    ],
+    [
+      "06-gym",
+      "第三馆满编队伍，同步和普通回复都不会复活濒死队员"
+    ],
+    [
+      "07-third-win",
+      "第三道馆用冰柱坠击和铁头收尾"
+    ],
+    [
+      "08-voluntary",
+      "三枚徽章后从地图主动结束，按现有规则结算"
+    ],
+    [
+      "09-school",
+      "从实玩与成就拿到 12 建材，对战学院需要 8"
+    ],
+    [
+      "10-brutal",
+      "升级学院后刷新仍有 4 份建材，可正常选择残酷单打"
+    ],
+    [
+      "11-card",
+      "随机启程签确认残酷单打"
+    ],
+    [
+      "12-caught",
+      "残酷单打第一场收服怨影娃娃"
+    ],
+    [
+      "13-enter",
+      "实战换上泥驴仔后承受撞击，持久力发动"
+    ],
+    [
+      "14-kick",
+      "常速二连踢首击便击倒目标，战果 +866 经验"
+    ],
+    [
+      "15-fainted",
+      "残酷单打首关劲敌白露，花蓓蓓击倒最后队员"
+    ],
+    [
+      "16-settlement",
+      "残酷单打首关被击败，零徽章结算"
+    ],
+    [
+      "17-setup",
+      "再来一局后停在备战，保留难度与搭档，未擅自开局"
+    ]
+  ]
+}
