@@ -131,6 +131,7 @@ import { progressUi } from '../data/uiStrings';
 import { useBattleEntry } from '../components/BattleEntry';
 import { rentalRoster } from '../utils/battleEntry';
 import { validProfile } from '../utils/profileSession';
+import { rentalWagerAmounts } from '../utils/wagerPreview';
 import { validScout, validShop } from '../utils/roomValidation';
 import {
   captureReceipt, CheckpointRejected, quickLeadChange, readRunCheckpoint, requestCheckpoint, validEntry, validRun,
@@ -2075,14 +2076,12 @@ function AdventureScreen({
     // 1b. BATTLE_SIM Pre-Battle Fair 3v3 Rental Preview + True-Risk Wager Card (Option A)
     if (rType === 'BATTLE_SIM' && !encounterConfirmed) {
       const wp = enc.battleSimWagerPreview;
-      const moneyWin = wp?.moneyWin ?? 2000 + run.stage * 300;
-      const moneyLosePct = wp?.moneyLosePct ?? 40;
+      const amounts = rentalWagerAmounts(run, wp);
       const ivWinDelta = wp?.ivWinDelta ?? 8;
       const ivLoseDelta = wp?.ivLoseDelta ?? 6;
       const itemPrizeNameZh = wp?.itemPrizeNameZh ?? '精选携带物';
       const itemPrizeId = wp?.itemPrizeId ?? 'leftovers';
       const itemWinBonus = wp?.itemWinBonusMoney ?? 400;
-      const itemLoseCount = wp?.itemLoseCount ?? 2;
 
       const wagers: Array<{
         id: 'money' | 'held_item' | 'iv_boost';
@@ -2095,14 +2094,14 @@ function AdventureScreen({
           id: 'held_item',
           title: '精选携带物',
           winText: `${itemPrizeNameZh} ×1 + ₽${itemWinBonus}`,
-          loseText: `没收 ${itemLoseCount} 件常规补给，不足扣 25% 现金`,
+          loseText: amounts.itemLoseText,
           itemKey: itemPrizeId,
         },
         {
           id: 'money',
           title: '高额赏金',
-          winText: `+₽${moneyWin.toLocaleString()}`,
-          loseText: `扣除 ${moneyLosePct}% 局内现金`,
+          winText: amounts.winText,
+          loseText: amounts.loseText,
           itemKey: 'amulet-coin',
         },
         {
