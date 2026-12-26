@@ -1,0 +1,838 @@
+{
+  "before": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "theme": "light",
+      "map": [
+        1,
+        186.3,
+        318,
+        256.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        13,
+        451.1,
+        294,
+        46
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            268,
+            458.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "进入",
+          [
+            194.7,
+            455.1,
+            62.3,
+            44
+          ],
+          [
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            263,
+            455.1,
+            44,
+            44
+          ],
+          [
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "status",
+            "status",
+            "status"
+          ]
+        ]
+      ],
+      "manualDismiss": false,
+      "afterSingleTap": "map",
+      "continued": true,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "theme": "light",
+      "map": [
+        1,
+        186.3,
+        388,
+        532.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        13,
+        727.1,
+        364,
+        46
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            338,
+            734.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "进入",
+          [
+            264.7,
+            731.1,
+            62.3,
+            44
+          ],
+          [
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            333,
+            731.1,
+            44,
+            44
+          ],
+          [
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "status",
+            "status",
+            "status"
+          ]
+        ]
+      ],
+      "manualDismiss": false,
+      "afterSingleTap": "map",
+      "continued": true,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": [
+        430,
+        932
+      ],
+      "theme": "dark",
+      "map": [
+        1,
+        186.3,
+        428,
+        620.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        13,
+        815.1,
+        404,
+        46
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            378,
+            822.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "进入",
+          [
+            304.7,
+            819.1,
+            62.3,
+            44
+          ],
+          [
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            373,
+            819.1,
+            44,
+            44
+          ],
+          [
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "关闭提示",
+            "status",
+            "status",
+            "status"
+          ]
+        ]
+      ],
+      "manualDismiss": false,
+      "afterSingleTap": "map",
+      "continued": true,
+      "errors": [],
+      "missing": 0
+    }
+  ],
+  "after": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "theme": "light",
+      "map": [
+        1,
+        186.3,
+        318,
+        200.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        9,
+        393.1,
+        302,
+        44
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            273,
+            399.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "进入",
+          [
+            194.7,
+            455.1,
+            62.3,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            263,
+            455.1,
+            44,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ]
+      ],
+      "manualDismiss": false,
+      "afterSingleTap": "encounter",
+      "continued": false,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "theme": "light",
+      "map": [
+        1,
+        186.3,
+        388,
+        476.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        9,
+        669.1,
+        372,
+        44
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            343,
+            675.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "进入",
+          [
+            264.7,
+            731.1,
+            62.3,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            333,
+            731.1,
+            44,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ]
+      ],
+      "manualDismiss": false,
+      "afterSingleTap": "encounter",
+      "continued": false,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": [
+        430,
+        932
+      ],
+      "theme": "dark",
+      "map": [
+        1,
+        186.3,
+        428,
+        564.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        9,
+        757.1,
+        412,
+        44
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            383,
+            763.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "进入",
+          [
+            304.7,
+            819.1,
+            62.3,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            373,
+            819.1,
+            44,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ]
+      ],
+      "manualDismiss": false,
+      "afterSingleTap": "encounter",
+      "continued": false,
+      "errors": [],
+      "missing": 0
+    }
+  ],
+  "manual": {
+    "start": {
+      "map": [
+        1,
+        186.3,
+        318,
+        200.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        9,
+        393.1,
+        302,
+        44
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            273,
+            399.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "进入",
+          [
+            194.7,
+            455.1,
+            62.3,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            263,
+            455.1,
+            44,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ]
+      ]
+    },
+    "previewClosed": {
+      "map": [
+        1,
+        186.3,
+        318,
+        266.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        9,
+        459.1,
+        302,
+        44
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            273,
+            465.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ]
+      ]
+    },
+    "noticeClosed": {
+      "map": [
+        1,
+        186.3,
+        318,
+        256.9
+      ],
+      "noticeBounds": null,
+      "overhang": 0,
+      "buttons": [
+        [
+          "进入",
+          [
+            194.7,
+            455.1,
+            62.3,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            263,
+            455.1,
+            44,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ]
+      ]
+    },
+    "errors": [],
+    "missing": 0
+  },
+  "autoDismiss": {
+    "before": {
+      "map": [
+        1,
+        186.3,
+        388,
+        476.9
+      ],
+      "notice": "灯火幽灵 · 已加入本局队伍，并送往原野区",
+      "noticeBounds": [
+        9,
+        669.1,
+        372,
+        44
+      ],
+      "overhang": 0,
+      "buttons": [
+        [
+          "关闭提示",
+          [
+            343,
+            675.1,
+            32,
+            32
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "进入",
+          [
+            264.7,
+            731.1,
+            62.3,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            333,
+            731.1,
+            44,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ]
+      ]
+    },
+    "after": {
+      "map": [
+        1,
+        186.3,
+        388,
+        532.9
+      ],
+      "noticeBounds": null,
+      "overhang": 0,
+      "buttons": [
+        [
+          "进入",
+          [
+            264.7,
+            731.1,
+            62.3,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ],
+        [
+          "关闭预览",
+          [
+            333,
+            731.1,
+            44,
+            44
+          ],
+          [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        ]
+      ]
+    }
+  }
+}

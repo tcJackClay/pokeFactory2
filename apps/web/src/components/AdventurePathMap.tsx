@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import type { AdventureNode, FallenMonRecord, RoomType, RunState } from '@rogue/shared';
 import {
@@ -216,6 +216,7 @@ interface AdventurePathMapProps {
   readyEvoUids?: string[];
   todoMonUids?: string[];
   onRequestAbandon: () => void;
+  mapNotice?: ReactNode;
   fallenNotice: FallenMonRecord[];
   onDismissFallenNotice: () => void;
 }
@@ -237,6 +238,7 @@ export function AdventurePathMap({
   readyEvoUids = [],
   todoMonUids = [],
   onRequestAbandon,
+  mapNotice,
   fallenNotice,
   onDismissFallenNotice,
 }: AdventurePathMapProps) {
@@ -797,6 +799,9 @@ export function AdventurePathMap({
           )}
         </div>
       </div>
+
+      {/* Keep the preview controls anchored and reachable until the message expires. */}
+      {mapNotice}
 
       {/* 4. Compact Floating Bottom Action Strip (Only when a node is selected) */}
       {selectedNode && (

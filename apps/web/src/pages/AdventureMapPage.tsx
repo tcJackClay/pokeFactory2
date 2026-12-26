@@ -3904,21 +3904,6 @@ function AdventureScreen({
           </NoticeBar>
         </div>
       )}
-      {(battleSimToast || syncNotice) && (
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-40">
-          <NoticeBar
-            tone={battleSimToast ? 'warning' : 'success'}
-            variant="floating"
-            action={!battleSimToast ? renderSyncNoticeAction() : undefined}
-            onDismiss={() => {
-              setBattleSimToast(null);
-              setSyncNotice(null);
-            }}
-          >
-            {battleSimToast || syncNotice?.text}
-          </NoticeBar>
-        </div>
-      )}
       {pendingContest && (
         <div className="pointer-events-none absolute inset-x-3 top-2 z-30">
           <NoticeBar
@@ -3963,6 +3948,22 @@ function AdventureScreen({
         readyEvoUids={readyEvoUids}
         todoMonUids={todoMonUids}
         onRequestAbandon={() => setConfirmAbandon(true)}
+        mapNotice={
+          (battleSimToast || syncNotice) && (
+            <NoticeBar
+              tone={battleSimToast ? 'warning' : 'success'}
+              variant="inline"
+              className="mx-2 my-1.5 shrink-0"
+              action={!battleSimToast ? renderSyncNoticeAction() : undefined}
+              onDismiss={() => {
+                setBattleSimToast(null);
+                setSyncNotice(null);
+              }}
+            >
+              {battleSimToast || syncNotice?.text}
+            </NoticeBar>
+          )
+        }
         fallenNotice={fallenNotice}
         onDismissFallenNotice={() => setFallenNotice([])}
       />
