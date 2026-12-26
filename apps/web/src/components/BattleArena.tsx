@@ -1400,6 +1400,18 @@ export function BattleArena({
     setArmedGimmick(null);
   }, [snapshot.turn, snapshot.activeControlSlot, snapshot.playerActive?.uid]);
 
+  // 投球确认只对本次打开的精灵球列表、当前行动和目标有效。
+  useEffect(() => {
+    setConfirmMasterBall(false);
+  }, [
+    effectiveTab,
+    bagSubTab,
+    snapshot.turn,
+    snapshot.activeControlSlot,
+    snapshot.playerActive?.uid,
+    snapshot.enemyActives[0]?.uid,
+  ]);
+
   // Auto-switch doubles target slot if the currently targeted enemy fainted
   useEffect(() => {
     if (!snapshot.doubles) return;
@@ -2854,6 +2866,7 @@ export function BattleArena({
                   type="button"
                   disabled={(!snapshot.canRun && !allowSurrender) || busyAnimating || aiThinking || finishing}
                   onClick={() => {
+                    setConfirmMasterBall(false);
                     if (allowSurrender && !snapshot.canRun) {
                       setConfirmSurrenderOpen(true);
                       return;
@@ -3839,12 +3852,12 @@ export function BattleArena({
                             accent={isMasterConfirm ? 'emerald' : 'amber'}
                             disabled={!snapshot.canCatch || Boolean(snapshot.speciesClauseBlocked) || count <= 0 || busyAnimating}
                             onClick={() => {
+                              setConfirmRareFlee(false);
                               if (ballId === 'master-ball' && !confirmMasterBall) {
                                 setConfirmMasterBall(true);
                                 return;
                               }
                               setConfirmMasterBall(false);
-                              setConfirmRareFlee(false);
                               setActionTab('moves');
                               dispatchAction({ type: 'ball', ballId });
                             }}
