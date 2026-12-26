@@ -6,8 +6,9 @@ export const flaskAction = '使用疗伤水壶恢复未倒下的队员';
 export const livingPartyRestored = '未倒下的队员已完全恢复';
 
 export function rivalWinMessage(name: string, run: RecoveryOptions) {
+  const recovery = run.healingFlaskEnabled ? '未倒下的队员回复一半 HP' : livingPartyRestored;
   const charge = run.enabledGimmicks?.length ? ' · 获得星愿充能核 ×1' : '';
-  return `击败 ${name} · 出口解封 · ${livingPartyRestored}${charge}`;
+  return `击败 ${name} · 出口解封 · ${recovery}${charge}`;
 }
 
 export function nurseMessage(run: Pick<RunState, 'healingFlaskEnabled'>) {

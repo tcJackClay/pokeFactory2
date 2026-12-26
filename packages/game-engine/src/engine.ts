@@ -4199,19 +4199,6 @@ function returnItemNameToBag(bag: RunBag, itemName?: string): string | undefined
   return undefined;
 }
 
-function restoreLivingParty(party: RogueMonInstance[]): RogueMonInstance[] {
-  return party.map((mon) =>
-    mon.currentHp > 0
-      ? {
-          ...mon,
-          currentHp: mon.maxHp,
-          status: '',
-          moves: mon.moves.map((move) => ({ ...move, pp: move.maxPp })),
-        }
-      : mon
-  );
-}
-
 function reconcilePostBattlePartyEvos(
   run: RunState,
   nextParty: RogueMonInstance[],
@@ -6875,7 +6862,9 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         clearRewardZh: isLeaderHideout
           ? '保底大师球 ×1 + 精选携带物'
           : '保底神奇糖果 ×2 + 精选携带物',
-        healNoteZh: '通关后存活队员全恢复',
+        healNoteZh: run.healingFlaskEnabled
+          ? '通关后存活队伍恢复 50% HP'
+          : '通关后存活队伍恢复满状态',
         grunt: {
           enemyName: gruntEnc.enemyName,
           trainerSprite: gruntEnc.trainerSprite,
@@ -8790,7 +8779,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       }
     }
 
-    // Only a scheduled gatekeeper victory grants the rival rewards and recovery.
+    // Authentic GBA Rival schedule encounter completion tracking (Option A heal: 50% HP when Flask ON, 100% full when Flask OFF)
     const isValidRouteRival = routeNode.roomType === 'ROUTE' && shouldRouteSpawnGatekeeper(run, routeNode);
     const isValidReststopRival = routeNode.roomType === 'RESTSTOP' && shouldReststopSpawnRival(run, routeNode);
     const validRivalGatekeeper =
@@ -8813,7 +8802,24 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         nextBag.heals = nextBag.heals ?? {};
         nextBag.heals['gimmick-charge'] = (nextBag.heals['gimmick-charge'] ?? 0) + 1;
       }
-      nextParty = restoreLivingParty(nextParty);
+      if (run.healingFlaskEnabled) {
+        nextParty = nextParty.map((m) =>
+          m.currentHp > 0
+            ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.ceil(m.maxHp * 0.5)) }
+            : m
+        );
+      } else {
+        nextParty = nextParty.map((m) =>
+          m.currentHp > 0
+            ? {
+                ...m,
+                currentHp: m.maxHp,
+                status: '',
+                moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+              }
+            : m
+        );
+      }
     }
 
     if (outcome === 'WIN' || outcome === 'CAUGHT') {
@@ -9917,12 +9923,26 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     // Authentic Emerald Rogue EXIT_ENCOUNTER trigger (e.g. mr_randoman, shopping_spree, big_saver)
     pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'EXIT_ENCOUNTER', run, questCtx));
 
-    // Victory recovery never consumes or refills the player's flask.
-    if (
-      !isBattleSim && outcome === 'WIN' &&
-      (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'TEAM_HIDEOUT')
-    ) {
-      run.party = restoreLivingParty(run.party);
+    // Unified post-battle recovery (respects healingFlaskEnabled on TEAM_HIDEOUT!)
+    if (!isBattleSim && outcome === 'WIN') {
+      if (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || (node.roomType === 'TEAM_HIDEOUT' && !run.healingFlaskEnabled)) {
+        run.party = run.party.map((m) =>
+          m.currentHp > 0
+            ? {
+                ...m,
+                currentHp: m.maxHp,
+                status: '',
+                moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+              }
+            : m
+        );
+      } else if (node.roomType === 'TEAM_HIDEOUT' && run.healingFlaskEnabled) {
+        run.party = run.party.map((m) =>
+          m.currentHp > 0
+            ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.ceil(m.maxHp * 0.5)) }
+            : m
+        );
+      }
     }
 
     // Advance stage ONLY when BOSS is actually defeated (outcome === 'WIN')
