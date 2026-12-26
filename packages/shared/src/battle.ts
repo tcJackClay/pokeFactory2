@@ -99,7 +99,8 @@ export interface RogueMonInstance {
   uniqueMeta?: UniqueMonMeta;
 }
 
-export interface BattleTransformedMoveMeta {
+export interface BattleTransformedMoveMeta extends Pick<BattleMoveChoice,
+  'priority' | 'isStab' | 'effectiveness' | 'effectivenessByTarget'> {
   id: string;
   name: string;
   type: string;

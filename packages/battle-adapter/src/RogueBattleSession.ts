@@ -4067,6 +4067,56 @@ export class RogueBattleSession {
             getDynamaxRequest?: (skip?: boolean) => { maxMoves?: Array<{ move: string; target: string; disabled?: boolean }> } | null;
           } | undefined)?.getDynamaxRequest?.(true)?.maxMoves ?? [])
         : []);
+    const matchup = (effectiveMoveId: string, moveType: string, category: string, effectiveTarget?: string) => {
+      let effectivenessByTarget: Record<number, number> | undefined;
+      if (category !== 'Status') {
+        effectivenessByTarget = {};
+        for (let foeIdx = 0; foeIdx < this.battle.p2.active.length; foeIdx++) {
+          const foeSim = this.battle.p2.active[foeIdx];
+          if (foeSim && !foeSim.fainted) {
+            effectivenessByTarget[foeIdx + 1] = computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              foeSim,
+              true,
+              this.battle
+            );
+          }
+        }
+        if (this.doubles && (effectiveTarget === 'normal' || effectiveTarget === 'any')) {
+          const allyIdx = activeControlSlot === 0 ? 1 : 0;
+          const allySim = this.battle.p1.active[allyIdx];
+          if (allySim && !allySim.fainted) {
+            effectivenessByTarget[-(allyIdx + 1)] = computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              allySim,
+              true,
+              this.battle
+            );
+          }
+        }
+      }
+      const primaryEff =
+        category !== 'Status' && enemyActiveSim
+          ? computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              enemyActiveSim,
+              true,
+              this.battle
+            )
+          : undefined;
+      return {
+        isStab: category !== 'Status' && playerStabTypes.includes(moveType),
+        effectiveness: primaryEff,
+        effectivenessByTarget,
+      };
+    };
+
     const availableMoves: BattleMoveChoice[] = rawMoves.map((m, idx) => {
       const baseDexMove = Dex.moves.get(m.id);
       const effectiveMoveId = isDynamaxed && maxMovesArr[idx]?.move ? maxMovesArr[idx].move : m.id;
@@ -4192,51 +4242,8 @@ export class RogueBattleSession {
           ? maxMovesArr[idx].target
           : (m.target ?? (dexMove.exists ? dexMove.target : undefined));
 
-      let effectivenessByTarget: Record<number, number> | undefined;
-      if (category !== 'Status') {
-        effectivenessByTarget = {};
-        for (let foeIdx = 0; foeIdx < this.battle.p2.active.length; foeIdx++) {
-          const foeSim = this.battle.p2.active[foeIdx];
-          if (foeSim && !foeSim.fainted) {
-            effectivenessByTarget[foeIdx + 1] = computeEffectiveTypeMultiplier(
-              effectiveMoveId,
-              moveType,
-              playerActiveSim,
-              foeSim,
-              true,
-              this.battle
-            );
-          }
-        }
-        if (this.doubles && (effectiveTarget === 'normal' || effectiveTarget === 'any')) {
-          const allyIdx = activeControlSlot === 0 ? 1 : 0;
-          const allySim = this.battle.p1.active[allyIdx];
-          if (allySim && !allySim.fainted) {
-            effectivenessByTarget[-(allyIdx + 1)] = computeEffectiveTypeMultiplier(
-              effectiveMoveId,
-              moveType,
-              playerActiveSim,
-              allySim,
-              true,
-              this.battle
-            );
-          }
-        }
-      }
-      const primaryEff =
-        category !== 'Status' && enemyActiveSim
-          ? computeEffectiveTypeMultiplier(
-              effectiveMoveId,
-              moveType,
-              playerActiveSim,
-              enemyActiveSim,
-              true,
-              this.battle
-            )
-          : undefined;
-
       const basePriority = isDynamaxed
-        ? 0
+        ? (dexMove.exists ? dexMove.priority : 0)
         : patchMove?.prio !== undefined
           ? patchMove.prio
           : playerActiveSim && dexMove.exists
@@ -4268,9 +4275,7 @@ export class RogueBattleSession {
         maxPp: maxPpVal,
         disabled: disabledVal,
         priority: effectivePriority,
-        isStab: category !== 'Status' && playerStabTypes.includes(moveType),
-        effectiveness: primaryEff,
-        effectivenessByTarget,
+        ...matchup(effectiveMoveId, moveType, category, effectiveTarget),
       };
     });
 
@@ -4350,6 +4355,8 @@ export class RogueBattleSession {
         basePower: bp,
         accuracy: true,
         shortDesc: formatZMoveDesc(zId, zDex, baseMv, zType),
+        priority: baseMv?.category === 'Status' ? availableMoves[idx]?.priority : (zDex.priority ?? 0),
+        ...matchup(zId, zType, baseMv?.category ?? zDex.category, z.target ?? zDex.target),
       };
     });
     const maxMoveNames = maxMovesArr.map((mm) =>
@@ -4377,6 +4384,8 @@ export class RogueBattleSession {
               basePower: bp,
               accuracy: true,
               shortDesc: getMoveDescZh(mm.move, mDex.exists ? mDex.shortDesc : ''),
+              priority: mDex.exists ? mDex.priority : 0,
+              ...matchup(mm.move, mDex.type, maxCategory, mm.target ?? mDex.target),
             };
           })
         : undefined;

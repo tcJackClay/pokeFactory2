@@ -76,6 +76,12 @@ import {
   triggerHaptic,
 } from './battleStageThemes';
 import { resolveMoveVfx } from './moveVfxCatalog';
+import {
+  classifyMoveTarget,
+  getDoublesMoveScopeTag,
+  previewBattleMove,
+  targetEffectiveness,
+} from './battleMovePreview';
 import { attackTargets, hitLabel, resultLabel } from './battleVfx/targets';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
@@ -129,54 +135,6 @@ const TYPE_ACCENT_HEX: Record<string, string> = {
 
 type ActionTab = 'moves' | 'bag' | 'party';
 type InfoPanelTab = 'log' | 'field' | 'boosts';
-type MoveTargetScope =
-  | 'foe_or_ally'
-  | 'foe_only'
-  | 'ally_only'
-  | 'ally_or_self'
-  | 'spread_foes'
-  | 'spread_all'
-  | 'self_or_auto';
-
-function classifyMoveTarget(target?: string): MoveTargetScope {
-  switch (target) {
-    case 'normal':
-    case 'any':
-      return 'foe_or_ally';
-    case 'adjacentFoe':
-    case 'scripted':
-      return 'foe_only';
-    case 'adjacentAlly':
-      return 'ally_only';
-    case 'adjacentAllyOrSelf':
-      return 'ally_or_self';
-    case 'allAdjacentFoes':
-    case 'foeSide':
-    case 'randomNormal':
-      return 'spread_foes';
-    case 'allAdjacent':
-    case 'all':
-      return 'spread_all';
-    default:
-      return 'self_or_auto';
-  }
-}
-
-function getDoublesMoveScopeTag(scope: MoveTargetScope): { label: string; cls: string } | null {
-  switch (scope) {
-    case 'spread_foes':
-      return { label: '群攻', cls: 'bg-[#0284c7]/15 text-[#0284c7]' };
-    case 'spread_all':
-      return { label: '含队友', cls: 'bg-[#f59e0b]/15 text-[#d97706]' };
-    case 'ally_only':
-      return { label: '队友', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)]' };
-    case 'ally_or_self':
-      return { label: '我方', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)]' };
-    default:
-      return null;
-  }
-}
-
 function resolveTargetForMove(
   move: BattleMoveChoice | null | undefined,
   preferredTargetSlot: number,
@@ -1677,21 +1635,15 @@ export function BattleArena({
                 selectedMoveSlot != null && snapshot.outcome === 'ONGOING' && !snapshot.forceSwitch && actionTab === 'moves'
                   ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
                   : null;
-              const previewMeta =
-                rawPreviewMove && armedGimmick === 'dynamax'
-                  ? snapshot.gimmickState?.maxMovesMeta?.[rawPreviewMove.slotIndex - 1]
-                  : rawPreviewMove && armedGimmick === 'zmove'
-                    ? snapshot.gimmickState?.zMovesMeta?.[rawPreviewMove.slotIndex - 1]
-                    : null;
-              const previewMove =
-                rawPreviewMove && previewMeta
-                  ? { ...rawPreviewMove, target: previewMeta.target ?? rawPreviewMove.target }
-                  : rawPreviewMove;
+              const previewMove = rawPreviewMove
+                ? previewBattleMove(rawPreviewMove, armedGimmick, snapshot.gimmickState)
+                : null;
               const previewScope = previewMove ? classifyMoveTarget(previewMove.target) : null;
               const resolvedTarget = resolveTargetForMove(previewMove, selectedTargetSlot, snapshot);
               const isEnemyTargeted = (idx: number) => {
                 const foe = snapshot.enemyActives[idx];
                 if (!foe || foe.fainted) return false;
+                if (previewScope === 'random_foe' || previewScope === 'field' || previewScope === 'foe_field') return false;
                 if (previewScope === 'spread_foes' || previewScope === 'spread_all') return true;
                 if (previewScope === 'self_or_auto' || previewScope === 'ally_only' || previewScope === 'ally_or_self') {
                   return false;
@@ -1745,7 +1697,7 @@ export function BattleArena({
                       <button
                         key={`enemy-sprite-${enemy.uid}-${idx}`}
                         type="button"
-                        disabled={enemy.fainted}
+                        disabled={enemy.fainted || previewScope === 'random_foe' || previewScope === 'field' || previewScope === 'foe_field'}
                         aria-label={`选择敌方${slotNum}号位 ${getSpeciesZh(enemy.speciesId, enemy.name)}`}
                         onClick={() => !enemy.fainted && setSelectedTargetSlot(slotNum)}
                         data-vfx-anchor={`enemy-${idx}`}
@@ -1901,16 +1853,9 @@ export function BattleArena({
                 selectedMoveSlot != null && snapshot.outcome === 'ONGOING' && !snapshot.forceSwitch && actionTab === 'moves'
                   ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
                   : null;
-              const previewMeta =
-                rawPreviewMove && armedGimmick === 'dynamax'
-                  ? snapshot.gimmickState?.maxMovesMeta?.[rawPreviewMove.slotIndex - 1]
-                  : rawPreviewMove && armedGimmick === 'zmove'
-                    ? snapshot.gimmickState?.zMovesMeta?.[rawPreviewMove.slotIndex - 1]
-                    : null;
-              const previewMove =
-                rawPreviewMove && previewMeta
-                  ? { ...rawPreviewMove, target: previewMeta.target ?? rawPreviewMove.target }
-                  : rawPreviewMove;
+              const previewMove = rawPreviewMove
+                ? previewBattleMove(rawPreviewMove, armedGimmick, snapshot.gimmickState)
+                : null;
               const previewScope = previewMove ? classifyMoveTarget(previewMove.target) : null;
               const resolvedTarget = resolveTargetForMove(previewMove, selectedTargetSlot, snapshot);
               const queuedSet = new Set((snapshot.pendingDoublesChoices ?? []).map((c) => c.slot));
@@ -3223,42 +3168,7 @@ export function BattleArena({
               const hasAnyGimmickBtn = Boolean(
                 gm && (gm.enabledInBattle.length > 0 || gm.canMega || gm.canZMove || gm.canDynamax || gm.canTera || gm.isDynamaxed)
               );
-              const resolveEffectiveMove = (baseMove: BattleMoveChoice): BattleMoveChoice => {
-                const idx = baseMove.slotIndex - 1;
-                if (armedGimmick === 'dynamax') {
-                  const meta = gm?.maxMovesMeta?.[idx];
-                  if (meta) {
-                    return {
-                      ...baseMove,
-                      id: meta.id,
-                      name: meta.name,
-                      type: meta.type,
-                      category: meta.category,
-                      target: meta.target ?? baseMove.target,
-                      basePower: meta.basePower,
-                      accuracy: meta.accuracy,
-                      shortDesc: meta.shortDesc ?? baseMove.shortDesc,
-                      disabled: baseMove.pp <= 0 ? true : false,
-                    };
-                  }
-                } else if (armedGimmick === 'zmove') {
-                  const meta = gm?.zMovesMeta?.[idx];
-                  if (meta) {
-                    return {
-                      ...baseMove,
-                      id: meta.id,
-                      name: meta.name,
-                      type: meta.type,
-                      category: meta.category,
-                      target: meta.target ?? baseMove.target,
-                      basePower: meta.basePower,
-                      accuracy: meta.accuracy,
-                      shortDesc: meta.shortDesc ?? baseMove.shortDesc,
-                    };
-                  }
-                }
-                return baseMove;
-              };
+              const resolveEffectiveMove = (baseMove: BattleMoveChoice) => previewBattleMove(baseMove, armedGimmick, gm);
               const rawSelectedMove =
                 selectedMoveSlot != null
                   ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
@@ -3540,10 +3450,7 @@ export function BattleArena({
                       const moveTargetSlot = snapshot.doubles
                         ? resolveTargetForMove(move, selectedTargetSlot, snapshot)
                         : 1;
-                      const moveEff =
-                        snapshot.doubles && move.effectivenessByTarget?.[moveTargetSlot] !== undefined
-                          ? move.effectivenessByTarget[moveTargetSlot]
-                          : move.effectiveness;
+                      const moveEff = targetEffectiveness(move, moveTargetSlot, snapshot.doubles);
                       const cancelLongPress = () => {
                         if (longPressTimerRef.current) {
                           clearTimeout(longPressTimerRef.current);
@@ -3647,10 +3554,7 @@ export function BattleArena({
                     const resolvedActiveTarget = snapshot.doubles
                       ? resolveTargetForMove(activeSelectedMove, selectedTargetSlot, snapshot)
                       : 1;
-                    const activeEff =
-                      snapshot.doubles && activeSelectedMove.effectivenessByTarget?.[resolvedActiveTarget] !== undefined
-                        ? activeSelectedMove.effectivenessByTarget[resolvedActiveTarget]
-                        : activeSelectedMove.effectiveness;
+                    const activeEff = targetEffectiveness(activeSelectedMove, resolvedActiveTarget, snapshot.doubles);
                     const activeZBlocked =
                       armedGimmick === 'zmove' && !gm?.zMoveNames?.[activeSelectedMove.slotIndex - 1];
                     const allyIdx = snapshot.activeControlSlot === 0 ? 1 : 0;
@@ -3731,15 +3635,21 @@ export function BattleArena({
                                 自身
                               </button>
                             )}
+                            {activeScope === 'random_foe' && (
+                              <span className="rounded-md bg-[#0284c7]/15 px-1.5 py-0.5 font-black text-[#0284c7]">随机打 1 只</span>
+                            )}
+                            {(activeScope === 'field' || activeScope === 'foe_field') && (
+                              <span className="font-bold">{activeScope === 'field' ? '全场' : '敌方场地'}</span>
+                            )}
                             {activeScope === 'spread_foes' && (
                               <span className="rounded-md bg-[#0284c7]/15 px-1.5 py-0.5 text-[10px] font-black text-[#0284c7]">
-                                全体敌方
+                                敌方全体
                               </span>
                             )}
                             {activeScope === 'spread_all' && (
                               <span className="inline-flex items-center gap-0.5 rounded-md bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706]">
                                 <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                <span>全场含队友</span>
+                                <span>{allyAlive ? '会打到队友' : '敌方全体'}</span>
                               </span>
                             )}
                             {activeScope === 'self_or_auto' && (
