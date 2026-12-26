@@ -3033,9 +3033,16 @@ export class RogueBattleSession {
     return 0;
   }
 
-  private finalizeTurnChoices(p1ChoiceStr: string) {
+  private finalizeTurnChoices(p1ChoiceStr: string, hasHpHealAvailable?: boolean) {
     const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[] } | undefined;
     const req2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[]; wait?: boolean } | undefined;
+
+    const pendingHabits = this.resolvedAiTier.role === 'OTHER' || req1?.forceSwitch
+      ? this.habitObserver
+      : this.habitObserver.afterChoices(
+          this.battle, p1ChoiceStr,
+          hasHpHealAvailable === true && !this.config.activeCurses?.includes('curse_no_battle_heal')
+        );
 
     // Activate deferred player Gen 9 Dynamax volatile right before makeChoices so Doubles Undo is 100% reversible! (D5)
     if (this.pendingDoublesDynamaxSlots.size > 0) {
@@ -3085,10 +3092,12 @@ export class RogueBattleSession {
       p2Choice = this.sanitizeAndPrepareEnemyChoice(p2Choice);
       try {
         this.battle.makeChoices(p1ChoiceStr, p2Choice);
+        this.habitObserver = pendingHabits;
       } catch {
         // Fallback: retry with Showdown-safe default on whichever side rejected the choice
         try {
           this.battle.makeChoices(p1ChoiceStr, 'default');
+          this.habitObserver = pendingHabits;
         } catch {
           try {
             this.battle.makeChoices('default', 'default');
@@ -3131,14 +3140,10 @@ export class RogueBattleSession {
     }
   }
 
-  public async submitActionAsync(action: BattlePlayerAction): Promise<BattleSnapshot> {
+  public async submitActionAsync(action: BattlePlayerAction, hasHpHealAvailable?: boolean): Promise<BattleSnapshot> {
     if (this.outcome !== 'ONGOING') {
       return this.getSnapshot();
     }
-    if (action.type === 'heal') {
-      this.playerUsedHealInBattle = true;
-    }
-
     const isSimultaneousMoveOrSwitch = action.type === 'move' || action.type === 'switch';
     const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[] } | undefined;
     const isForceSwitch = Boolean(req1?.forceSwitch);
@@ -3167,10 +3172,10 @@ export class RogueBattleSession {
       }
     }
 
-    return this.submitAction(action);
+    return this.submitAction(action, hasHpHealAvailable);
   }
 
-  public submitAction(action: BattlePlayerAction): BattleSnapshot {
+  public submitAction(action: BattlePlayerAction, hasHpHealAvailable?: boolean): BattleSnapshot {
     // A queued doubles choice or a rejected action must not replay the preceding move.
     this.lastTurnMoves = [];
     this.turnCues = [];
@@ -3180,27 +3185,6 @@ export class RogueBattleSession {
     if (this.outcome !== 'ONGOING') {
       return this.getSnapshot();
     }
-    if (this.resolvedAiTier.role !== 'OTHER' && action.type !== 'undo' && action.type !== 'run') {
-      const slot = this.getCurrentControlSlot();
-      const activePlayer = this.battle.p1.active[slot];
-      const enemyActives = this.battle.p2.active.filter((p): p is SimPokemon => Boolean(p && !p.fainted));
-      const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[]; active?: Array<{ moves?: Array<{ id: string }> } | null> } | undefined;
-      if (!req1?.forceSwitch) {
-        const moveId =
-          action.type === 'move' ? req1?.active?.[slot]?.moves?.[action.moveSlot - 1]?.id : undefined;
-        this.habitObserver.observePlayerAction({
-          actionType: action.type,
-          moveId,
-          playerActive: activePlayer,
-          enemyActives,
-          battle: this.battle,
-        });
-      }
-    }
-    if (action.type === 'heal') {
-      this.playerUsedHealInBattle = true;
-    }
-
     if (action.type === 'undo') {
       if (this.doubles && this.pendingDoublesChoices.length > 0) {
         this.pendingDoublesChoices = [];
@@ -3492,6 +3476,9 @@ export class RogueBattleSession {
           this.appendLog(`${getSpeciesZh(simMon.species.id, simMon.name)} 当前无需使用 ${item.nameZh}。`, 'system');
           return this.getSnapshot();
         }
+        if (healed > 0 && this.resolvedAiTier.role !== 'OTHER' && this.battle.p1.active.includes(simMon)) {
+          this.habitObserver.observeHpRecovery(before, simMon.maxhp);
+        }
         const slot = this.battle.p1.active.indexOf(simMon);
         if (slot >= 0 && healed > 0) {
           this.itemRecovery = {
@@ -3509,6 +3496,7 @@ export class RogueBattleSession {
           'status'
         );
       }
+      this.playerUsedHealInBattle = true;
       this.pendingDoublesChoices = [];
       this.pendingDoublesLabels = [];
       this.pendingDoublesDynamaxSlots.clear();
@@ -3613,7 +3601,7 @@ export class RogueBattleSession {
       } else {
         p1Choice = `switch ${action.partySlot}`;
       }
-      this.finalizeTurnChoices(p1Choice);
+      this.finalizeTurnChoices(p1Choice, hasHpHealAvailable);
       return this.getSnapshot();
     }
 
@@ -3759,7 +3747,7 @@ export class RogueBattleSession {
     );
 
     if (allReady) {
-      this.finalizeTurnChoices(this.pendingDoublesChoices.slice(0, totalSlots).join(', '));
+      this.finalizeTurnChoices(this.pendingDoublesChoices.slice(0, totalSlots).join(', '), hasHpHealAvailable);
     }
 
     return this.getSnapshot();

@@ -1176,7 +1176,12 @@ export function BattleArena({
       if (needsWait) {
         thinkTimer = setTimeout(() => setAiThinking(true), 80);
       }
-      nextSnap = await sessionRef.current.submitActionAsync(action);
+      // Only a yes/no opportunity is relevant to habit counts. Do not pass
+      // the inventory or the current choice into the opponent's decision.
+      const hasHpHealAvailable = !config.activeCurses?.includes('curse_no_battle_heal') &&
+        (['potion', 'super-potion', 'hyper-potion', 'max-potion', 'full-restore'] as const)
+          .some(id => (bag.heals[id] ?? 0) > 0);
+      nextSnap = await sessionRef.current.submitActionAsync(action, hasHpHealAvailable);
     } finally {
       if (thinkTimer) clearTimeout(thinkTimer);
       setAiThinking(false);
