@@ -1,0 +1,631 @@
+{
+  "browser": "159.0.8154.113",
+  "source": "930e620 第四馆战前独立测试访客副本，重放同一战斗",
+  "before": [
+    {
+      "viewport": {
+        "w": 320,
+        "h": 568
+      },
+      "notice": "解锁「半程徽章」· +₽2000 ◈5",
+      "noticeBounds": [
+        13,
+        57,
+        294,
+        46
+      ],
+      "mapBounds": [
+        1,
+        183,
+        318,
+        326.1
+      ],
+      "overflow": 0,
+      "controls": [
+        {
+          "name": "关闭提示",
+          "bounds": [
+            268,
+            64,
+            32,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "整备 3",
+          "bounds": [
+            199.6,
+            55,
+            59.2,
+            32
+          ],
+          "ok": 0,
+          "touches": [
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status"
+          ]
+        },
+        {
+          "name": "结束",
+          "bounds": [
+            269.8,
+            55,
+            39.2,
+            32
+          ],
+          "ok": 0,
+          "touches": [
+            "status",
+            "status",
+            "status",
+            "关闭提示",
+            "关闭提示",
+            "status",
+            "关闭提示",
+            "关闭提示",
+            "status"
+          ]
+        }
+      ],
+      "attacks": [
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "地震",
+        "地震",
+        "地震"
+      ],
+      "opened": false,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "notice": "解锁「半程徽章」· +₽2000 ◈5",
+      "noticeBounds": [
+        13,
+        57,
+        364,
+        46
+      ],
+      "mapBounds": [
+        1,
+        183,
+        388,
+        602.1
+      ],
+      "overflow": 0,
+      "controls": [
+        {
+          "name": "关闭提示",
+          "bounds": [
+            338,
+            64,
+            32,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "整备 3",
+          "bounds": [
+            269.6,
+            55,
+            59.2,
+            32
+          ],
+          "ok": 0,
+          "touches": [
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status"
+          ]
+        },
+        {
+          "name": "结束",
+          "bounds": [
+            339.8,
+            55,
+            39.2,
+            32
+          ],
+          "ok": 0,
+          "touches": [
+            "status",
+            "status",
+            "status",
+            "关闭提示",
+            "关闭提示",
+            "status",
+            "关闭提示",
+            "关闭提示",
+            "status"
+          ]
+        }
+      ],
+      "attacks": [
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "地震",
+        "地震",
+        "地震"
+      ],
+      "opened": false,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": {
+        "w": 430,
+        "h": 932,
+        "dark": true
+      },
+      "notice": "解锁「半程徽章」· +₽2000 ◈5",
+      "noticeBounds": [
+        13,
+        57,
+        404,
+        46
+      ],
+      "mapBounds": [
+        1,
+        183,
+        428,
+        690.1
+      ],
+      "overflow": 0,
+      "controls": [
+        {
+          "name": "关闭提示",
+          "bounds": [
+            378,
+            64,
+            32,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "整备 3",
+          "bounds": [
+            309.6,
+            55,
+            59.2,
+            32
+          ],
+          "ok": 0,
+          "touches": [
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "status"
+          ]
+        },
+        {
+          "name": "结束",
+          "bounds": [
+            379.8,
+            55,
+            39.2,
+            32
+          ],
+          "ok": 0,
+          "touches": [
+            "status",
+            "status",
+            "status",
+            "关闭提示",
+            "关闭提示",
+            "status",
+            "关闭提示",
+            "关闭提示",
+            "status"
+          ]
+        }
+      ],
+      "attacks": [
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "地震",
+        "地震",
+        "地震"
+      ],
+      "opened": false,
+      "errors": [],
+      "missing": 0
+    }
+  ],
+  "after": [
+    {
+      "viewport": {
+        "w": 320,
+        "h": 568
+      },
+      "notice": "解锁「半程徽章」· +₽2000 ◈5",
+      "noticeBounds": [
+        13,
+        55,
+        294,
+        44
+      ],
+      "mapBounds": [
+        1,
+        233,
+        318,
+        276.1
+      ],
+      "overflow": 0,
+      "controls": [
+        {
+          "name": "关闭提示",
+          "bounds": [
+            269,
+            61,
+            32,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "整备 3",
+          "bounds": [
+            199.6,
+            105,
+            59.2,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "结束",
+          "bounds": [
+            269.8,
+            105,
+            39.2,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        }
+      ],
+      "attacks": [
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "地震",
+        "地震",
+        "地震"
+      ],
+      "opened": true,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "notice": "解锁「半程徽章」· +₽2000 ◈5",
+      "noticeBounds": [
+        13,
+        55,
+        364,
+        44
+      ],
+      "mapBounds": [
+        1,
+        233,
+        388,
+        552.1
+      ],
+      "overflow": 0,
+      "controls": [
+        {
+          "name": "关闭提示",
+          "bounds": [
+            339,
+            61,
+            32,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "整备 3",
+          "bounds": [
+            269.6,
+            105,
+            59.2,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "结束",
+          "bounds": [
+            339.8,
+            105,
+            39.2,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        }
+      ],
+      "attacks": [
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "地震",
+        "地震",
+        "地震"
+      ],
+      "opened": true,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": {
+        "w": 430,
+        "h": 932,
+        "dark": true
+      },
+      "notice": "解锁「半程徽章」· +₽2000 ◈5",
+      "noticeBounds": [
+        13,
+        55,
+        404,
+        44
+      ],
+      "mapBounds": [
+        1,
+        233,
+        428,
+        640.1
+      ],
+      "overflow": 0,
+      "controls": [
+        {
+          "name": "关闭提示",
+          "bounds": [
+            379,
+            61,
+            32,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "整备 3",
+          "bounds": [
+            309.6,
+            105,
+            59.2,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        {
+          "name": "结束",
+          "bounds": [
+            379.8,
+            105,
+            39.2,
+            32
+          ],
+          "ok": 9,
+          "touches": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        }
+      ],
+      "attacks": [
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "叶刃",
+        "地震",
+        "地震",
+        "地震"
+      ],
+      "opened": true,
+      "errors": [],
+      "missing": 0
+    }
+  ],
+  "endTaps": [
+    {
+      "viewport": {
+        "w": 320,
+        "h": 568
+      },
+      "hasToast": true,
+      "dialog": " 5/8 整备 3 结束 道馆 天王 ◆ #939 45 #966 45 #71 45 #668 45 #750 45 #823 45 第5道馆 岩谷 · 守关 结束本次冒险？ 已获得 4 枚徽章，将按失败结算发放资金、建材与电脑搭档升级并结束本局 继续冒险 结算并结束 冒险 城镇 原野 电脑 图鉴 6 成就",
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "hasToast": true,
+      "dialog": " 5/8 整备 3 结束 道馆 天王 ◆ #939 45 #966 45 #71 45 #668 45 #750 45 #823 45 第5道馆 岩谷 · 守关 结束本次冒险？ 已获得 4 枚徽章，将按失败结算发放资金、建材与电脑搭档升级并结束本局 继续冒险 结算并结束 冒险 城镇 原野 电脑 图鉴 6 成就",
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": {
+        "w": 430,
+        "h": 932,
+        "dark": true
+      },
+      "hasToast": true,
+      "dialog": " 5/8 整备 3 结束 道馆 天王 ◆ #939 45 #966 45 #71 45 #668 45 #750 45 #823 45 第5道馆 岩谷 · 守关 结束本次冒险？ 已获得 4 枚徽章，将按失败结算发放资金、建材与电脑搭档升级并结束本局 继续冒险 结算并结束 冒险 城镇 原野 电脑 图鉴 6 成就",
+      "errors": [],
+      "missing": 0
+    }
+  ]
+}

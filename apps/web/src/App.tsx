@@ -469,6 +469,17 @@ export default function App() {
               {session.notice.text}
             </NoticeBar>
           )}
+          {activeToast && (
+            <NoticeBar
+              tone="warning"
+              variant="inline"
+              className="mx-3 mt-1.5 shrink-0"
+              icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-[#d97706] dark:text-[#fde047]" />}
+              onDismiss={() => setToastQueue((prev) => prev.slice(1))}
+            >
+              解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
+            </NoticeBar>
+          )}
         </>
       )}
     >
@@ -478,16 +489,6 @@ export default function App() {
           {lockedNavNotice && (
             <NoticeBar tone="info" variant="floating" onDismiss={() => setLockedNavNotice(null)}>
               {lockedNavNotice}
-            </NoticeBar>
-          )}
-          {activeToast && (
-            <NoticeBar
-              tone="warning"
-              variant="floating"
-              icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-[#d97706] dark:text-[#fde047]" />}
-              onDismiss={() => setToastQueue((prev) => prev.slice(1))}
-            >
-              解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
             </NoticeBar>
           )}
           <UpdateBanner
