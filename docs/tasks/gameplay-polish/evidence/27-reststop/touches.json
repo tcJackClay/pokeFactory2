@@ -1,0 +1,595 @@
+{
+  "method": "受控培育屋，1 次真实触摸中心。full 为按钮内九个采样点的命中测试，layout 为视口宽高、页面宽度、消息的 x/y/宽/高。members 每行是现有 HP、最大 HP、异常状态和已消耗 PP。",
+  "before": [
+    {
+      "tag": "before",
+      "width": 320,
+      "height": 568,
+      "probe": {
+        "recovery": {
+          "x": 228.578125,
+          "y": 170,
+          "width": 78.421875,
+          "height": 28,
+          "inView": true,
+          "hit": false,
+          "full": false
+        },
+        "leave": {
+          "x": 13,
+          "y": 461.109375,
+          "width": 294,
+          "height": 40,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "layout": [
+          320,
+          568,
+          320,
+          13,
+          170,
+          294,
+          46
+        ]
+      },
+      "before": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "after": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "notification": [],
+      "errors": {
+        "errors": [],
+        "missing": 0
+      }
+    },
+    {
+      "tag": "before",
+      "width": 390,
+      "height": 844,
+      "probe": {
+        "recovery": {
+          "x": 298.578125,
+          "y": 170,
+          "width": 78.421875,
+          "height": 28,
+          "inView": true,
+          "hit": false,
+          "full": false
+        },
+        "leave": {
+          "x": 13,
+          "y": 737.109375,
+          "width": 364,
+          "height": 40,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "layout": [
+          390,
+          844,
+          390,
+          13,
+          170,
+          364,
+          46
+        ]
+      },
+      "before": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "after": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "notification": [],
+      "errors": {
+        "errors": [],
+        "missing": 0
+      }
+    },
+    {
+      "tag": "before",
+      "width": 430,
+      "height": 932,
+      "probe": {
+        "recovery": {
+          "x": 338.578125,
+          "y": 170,
+          "width": 78.421875,
+          "height": 28,
+          "inView": true,
+          "hit": false,
+          "full": false
+        },
+        "leave": {
+          "x": 13,
+          "y": 825.109375,
+          "width": 404,
+          "height": 40,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "layout": [
+          430,
+          932,
+          430,
+          13,
+          170,
+          404,
+          46
+        ]
+      },
+      "before": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "after": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "notification": [],
+      "errors": {
+        "errors": [],
+        "missing": 0
+      }
+    }
+  ],
+  "after": [
+    {
+      "tag": "after",
+      "width": 320,
+      "height": 568,
+      "probe": {
+        "recovery": {
+          "x": 228.578125,
+          "y": 170,
+          "width": 78.421875,
+          "height": 28,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "leave": {
+          "x": 13,
+          "y": 461.109375,
+          "width": 294,
+          "height": 40,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "layout": [
+          320,
+          568,
+          320,
+          13,
+          403.109375,
+          294,
+          44
+        ]
+      },
+      "before": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "after": {
+        "members": [
+          [
+            46,
+            46,
+            "",
+            0
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "notification": [
+        "全队已恢复"
+      ],
+      "errors": {
+        "errors": [],
+        "missing": 0
+      }
+    },
+    {
+      "tag": "after",
+      "width": 390,
+      "height": 844,
+      "probe": {
+        "recovery": {
+          "x": 298.578125,
+          "y": 170,
+          "width": 78.421875,
+          "height": 28,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "leave": {
+          "x": 13,
+          "y": 737.109375,
+          "width": 364,
+          "height": 40,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "layout": [
+          390,
+          844,
+          390,
+          13,
+          679.109375,
+          364,
+          44
+        ]
+      },
+      "before": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "after": {
+        "members": [
+          [
+            46,
+            46,
+            "",
+            0
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "notification": [
+        "全队已恢复"
+      ],
+      "errors": {
+        "errors": [],
+        "missing": 0
+      }
+    },
+    {
+      "tag": "after",
+      "width": 430,
+      "height": 932,
+      "probe": {
+        "recovery": {
+          "x": 338.578125,
+          "y": 170,
+          "width": 78.421875,
+          "height": 28,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "leave": {
+          "x": 13,
+          "y": 825.109375,
+          "width": 404,
+          "height": 40,
+          "inView": true,
+          "hit": true,
+          "full": true
+        },
+        "layout": [
+          430,
+          932,
+          430,
+          13,
+          767.109375,
+          404,
+          44
+        ]
+      },
+      "before": {
+        "members": [
+          [
+            0,
+            46,
+            "",
+            4
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "after": {
+        "members": [
+          [
+            46,
+            46,
+            "",
+            0
+          ],
+          [
+            99,
+            99,
+            "",
+            0
+          ],
+          [
+            71,
+            71,
+            "",
+            0
+          ],
+          [
+            78,
+            78,
+            "",
+            0
+          ]
+        ],
+        "flask": 0
+      },
+      "notification": [
+        "全队已恢复"
+      ],
+      "errors": {
+        "errors": [],
+        "missing": 0
+      }
+    }
+  ]
+}
