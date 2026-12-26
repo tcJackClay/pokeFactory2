@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>成长、平衡与难度方案 · 绿宝石肉鸽 Web</title>
+<style>
+:root{--ink:#153e38;--muted:#4d695f;--paper:#f5f6ef;--line:#d5e1d8;--white:#fffefa;--deep:#113e37;--jade:#007759;--mint:#c9efdc;--pale:#e6f5ed;--amber:#99510b;--gold:#e4a047;--red:#a03d2c;--slate:#527671}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#006450;text-underline-offset:4px}a:hover{color:#943800}button,select,input{font:inherit;color:inherit}
+button,select{cursor:pointer;touch-action:manipulation}
+button{border:0;background:transparent}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #d36c24;outline-offset:2px}
+main,.width{max-width:1260px;width:calc(100% - 88px);margin-inline:auto}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1,h2,h3{font-weight:800;line-height:1.3;text-wrap:balance}h1{font-size:clamp(28px,3vw,44px);letter-spacing:-.035em}h2{font-size:24px}h3{font-size:18px}
+small,.small{font-size:13px;color:var(--muted)}strong,b,th{font-weight:700}
+header{background:var(--deep);color:var(--white);border-top:5px solid #84dab2}
+header .width{padding-block:23px 27px}
+.meta,.row,.top,.seg,.key{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.meta{gap:9px;letter-spacing:.08em;font-size:13px;font-weight:bold;color:#b4e5ce;margin-bottom:11px}
+.meta::before{content:"";display:inline-block;width:13px;height:13px;background:#8ae6b7;clip-path:polygon(50% 0,100% 34%,82% 83%,50% 100%,18% 83%,0 34%)}
+.meta i{font-style:normal;margin-left:auto;color:#d7ebdf;font-weight:400;letter-spacing:0}
+.top{justify-content:space-between;gap:14px}
+header p{color:#d5eade;margin-top:7px;font-size:15px}
+.seg{gap:2px;border-radius:9px;padding:4px;background:#e4eee7;flex-wrap:nowrap}
+.seg button{flex:1;min-height:40px;min-width:76px;font-size:15px;padding:6px 15px;line-height:1.4;border-radius:6px;font-weight:700;white-space:nowrap;color:#34544a}
+.seg button:hover{background:#d3e6dc}
+.seg button[aria-pressed=true]{background:#09674f;color:white;box-shadow:0 1px 2px #173e341c}
+.seg button:focus-visible{outline-offset:0}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.callout{padding:20px 23px;background:var(--pale);border-left:4px solid var(--jade);border-radius:0 10px 10px 0}
+.key{gap:18px;padding-block:16px;font-size:14px;color:var(--muted)}
+.key i,.dot{display:inline-block;width:11px;height:11px;background:var(--jade);border-radius:3px;margin-right:6px}
+table{width:100%;text-align:left;border-collapse:collapse;font-size:15px;line-height:1.55}
+th,td{padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+thead{background:#e9efe7;font-size:14px}
+tbody tr:last-child :is(th,td){border-bottom:none}
+code,.num{font-family:Consolas,ui-monospace,monospace}
+footer{font-size:14px;color:var(--muted);padding:20px 0 36px}
+button:disabled{cursor:default;opacity:.6}
+[hidden]{display:none!important}
+@media(max-width:950px){main,.width{width:calc(100% - 44px)}td,th{padding:8px}h2{font-size:22px}.meta{font-size:12px}}
+@media(max-width:680px){main,.width{width:calc(100% - 28px)}h1{font-size:27px}h2{font-size:20px}h3{font-size:17px}
+body{font-size:15px}header .width{padding-block:18px 20px}header p{font-size:14px;line-height:1.6}
+.seg{width:100%}.seg button{min-width:0;padding:7px 6px;min-height:44px}
+.meta{letter-spacing:0;gap:6px}.meta i{font-size:11px}.panel{border-radius:10px}.key{gap:6px 14px;font-size:12px;padding:12px 0}
+td,th{padding:8px 5px}table{font-size:14px}thead{font-size:12px}.callout{padding:14px}.small,small{font-size:13px}footer{font-size:13px}}
+@media print{*{print-color-adjust:exact}body{background:white;font-size:12px}main,.width{width:100%}header .width{padding-block:14px}h1{font-size:24px}section,.panel{break-inside:avoid}a{color:inherit}}
+.skip{position:fixed;top:10px;left:10px;z-index:2;background:white;color:var(--ink);padding:10px 17px;border-radius:7px;transform:translateY(-150%)}.skip:focus{transform:none}
+header .width{padding:27px 0 33px}
+header h1{font-size:clamp(30px,3.5vw,47px)}
+header .intro{display:grid;grid-template-columns:1fr auto;align-items:center;gap:22px}
+.stamp{color:#15372d;background:#caebc7;border-radius:6px;padding:8px 14px;line-height:1.4;font-weight:bold;font-size:14px}
+header .sub{color:#deefe5;margin-top:9px;font-size:17px}
+#sheets{margin-top:23px;display:grid;grid-template-columns:252px 1fr;gap:20px}
+#tabs{display:flex;flex-direction:column;gap:6px}
+#tabs button{border-radius:9px;display:flex;align-items:center;gap:13px;padding:12px 14px;min-height:66px;text-align:left;border:1px solid transparent;width:100%}
+#tabs .seq{font-size:14px;font-weight:700;font-family:Consolas,monospace;background:#e4ede1;color:#3f6251;display:inline-grid;place-content:center;width:30px;height:30px;border-radius:6px;flex:0 0 auto}
+#tabs button:hover{background:#e8efe5}
+#tabs button[aria-pressed=true]{background:var(--deep);color:#f8fff5}
+#tabs button[aria-pressed=true] small{color:#c1e1d3}
+#tabs button[aria-pressed=true] .seq{background:#93dbb3;color:#153e38}
+#tabs b{font-size:17px;display:block}#tabs small{display:block;line-height:1.65;font-size:13px}
+#tabs .bottom{border-top:1px solid #bbcfc2;padding:16px 12px 6px;margin-top:12px;font-size:14px;color:var(--muted)}
+#tabs .bottom b{font-size:15px;color:var(--ink);margin-bottom:4px}
+#focus{padding:29px 33px;min-width:0;display:flex;flex-direction:column}
+#focus h2{font-size:clamp(23px,2.3vw,32px);letter-spacing:-.025em;margin:9px 0}
+.ind{font-size:13px;letter-spacing:.06em;color:var(--jade);font-weight:700}
+#intro{color:var(--muted);line-height:1.7}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:22px 0}
+.compare article{padding:16px 19px 17px;border-radius:11px;background:#f1f2ec}
+.compare article:last-child{background:var(--pale)}
+.compare label,.compare small{display:block;font-weight:600;font-size:14px;color:#436053}
+.compare strong{font-size:clamp(22px,2.2vw,32px);line-height:1.3;margin:8px 0;display:block;letter-spacing:-.025em}
+.compare article:last-child strong{color:#006948}
+.compare p{font-size:15px;color:#43584e}
+#reason{line-height:1.78;margin-bottom:16px}
+#basis,#guard{font-size:15px;display:grid;grid-template-columns:79px 1fr;gap:10px;padding-block:11px;border-top:1px solid var(--line)}
+#basis b,#guard b{color:#436958}
+#links{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px 26px;padding-top:15px;font-size:15px}
+#links a:first-child{padding:9px 15px;background:#07664f;color:#fff;border-radius:7px;font-weight:bold;text-decoration:none;min-height:44px}
+#links a:first-child:hover{background:#174d3f}
+#steps{margin-top:30px}
+#steps h2,#lab h2{margin-bottom:7px}
+#steps>p,#lab>p{font-size:15px;color:var(--muted)}
+.labels{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));margin:13px 0 16px;gap:5px}
+.labels a{color:var(--ink);text-decoration:none;text-align:center;background:#e4e9df;border-radius:7px;border-bottom:3px solid #b2c7b8;display:flex;flex-direction:column;padding:9px 2px;align-items:center;gap:2px}
+.labels a:hover{box-shadow:inset 0 0 0 2px var(--jade)}
+.labels a.learn{background:#d7efdb;border-color:#228759}
+.labels a.warn{background:#f6e4c5;border-color:#cb813b}
+.labels a.final{background:#dce8ec;border-color:#637c91}
+.labels small{color:#355a4d;font-size:13px}
+.labels b{font-size:18px}
+.labels span{font-size:12px;color:#405953}
+#lab{margin:32px 0 21px}
+#lab .top{margin:18px 0 16px}
+#lab fieldset{border:0;padding:0;margin:0;min-width:0}
+#lab legend{font-size:14px;font-weight:bold;margin:0;padding:0 0 7px}
+.calc{padding:20px 25px}
+.results{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.results div{border-top:2px solid #acc9b6;padding:12px 0 2px}
+.results small,.results b{display:block}
+.results b{font-size:25px;margin:4px 0;letter-spacing:-.02em}
+.results strong{font-size:15px}
+.calc p{font-size:14px;color:var(--muted);margin-top:12px}
+#archive{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:12px}
+#archive a{display:block;text-decoration:none;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 17px}
+#archive a:hover{border-color:var(--jade)}
+#archive span{font-size:13px;display:block;margin-top:5px;color:var(--muted)}
+#archive strong{font-size:17px}
+#archive strong::after{content:' ↗';color:var(--jade)}
+#proof{margin:28px 0}
+footer{border-top:1px solid #c2d0c4}
+@media(max-width:1000px){#sheets{grid-template-columns:218px 1fr;gap:13px}#tabs button{padding-inline:10px;gap:10px}#focus{padding:22px}
+.compare article{padding:13px}.compare strong{font-size:23px}#archive{grid-template-columns:1fr 1fr}.seg button{min-width:61px;padding-inline:10px}.labels{grid-template-columns:repeat(7,1fr)}}
+@media(max-width:840px){#sheets{display:block;margin-top:16px}#tabs{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:12px}#tabs button{min-height:48px;padding:8px}#tabs b{font-size:15px}#tabs .bottom,#tabs small{display:none}
+#tabs .seq{font-size:12px;width:24px;height:24px}#lab .top{justify-content:flex-start}.labels{gap:5px}.results b{font-size:21px}}
+@media(max-width:680px){header .width{padding:16px 0 21px}header h1{font-size:27px;letter-spacing:-.05em}header .sub{font-size:14px;margin-top:7px}header .intro{display:block}.stamp{display:none}
+#sheets{margin-top:12px}#tabs{gap:5px;margin-bottom:11px}#tabs .seq{display:none}#tabs button{justify-content:center;text-align:center;padding:6px 3px;border:1px solid #cddace;min-height:44px;background:#f9faf5}
+#tabs button[aria-pressed=true]{border-color:var(--deep)}#tabs b{font-size:14px}
+#focus{padding:17px 15px 18px}#focus h2{font-size:22px;margin:7px 0}#intro{font-size:14px}#reason{font-size:15px;margin-bottom:11px}.ind{font-size:12px}
+.compare{gap:8px;margin:15px 0}.compare article{padding:11px 10px}.compare strong{font-size:clamp(17px,4.5vw,22px);margin:7px 0}.compare p{font-size:13px}.compare small{font-size:12px}
+#basis,#guard{display:block;padding:10px 0;font-size:14px}#basis b,#guard b{display:block;font-size:13px;margin-bottom:4px}#links{gap:8px 16px;padding-top:10px;font-size:14px}
+.labels{grid-template-columns:repeat(4,1fr)}.labels small{font-size:12px}#lab .top{display:block;margin:10px 0}.calc{padding:12px 14px}#lab fieldset{margin-bottom:13px}#lab legend{padding-bottom:4px}#lab .seg button{min-width:0}
+.results{grid-template-columns:1fr;gap:7px}.results div{position:relative;padding:8px 0}.results b{display:inline;margin-left:13px;font-size:21px}.results small{font-size:13px}.calc p{margin-top:6px}
+#archive{gap:8px}#archive a{padding:12px 10px}#archive strong{font-size:15px}#archive span{font-size:12px}#steps>p,#lab>p{font-size:14px}}
+@media(max-width:355px){#tabs b{font-size:13px}#focus{padding:14px 12px}.compare strong{font-size:16px}.compare p{font-size:12px}#links a:first-child{padding:10px}.seg button{font-size:13px}.results b{font-size:18px}#archive{grid-template-columns:1fr}}
+</style></head>
+<body>
+<a href="#focus" class="skip">跳至选中的方案</a>
+<header><div class="width">
+<div class="meta">绿宝石肉鸽 Web　/　平衡设计 <i>本地评审 · 未实装</i></div>
+<div class="intro"><h1>十四关的成长与难度</h1><div class="stamp">1,000 个种子　·　14,000 张地图</div></div>
+<p class="sub">先解决买水壶反而吃亏，再把关键进化提前一场。馆主逐关调整，保留三档难度的区别。</p>
+</div></header>
+<main>
+<section id="sheets" aria-label="六项调整建议">
+<nav id="tabs" aria-label="按优先级查看计划"></nav>
+<article class="panel" id="focus" tabindex="-1" aria-live="polite">
+<div class="ind" id="flag"></div><h2 id="title"></h2><p id="intro"></p>
+<div class="compare" id="compare"></div><p id="reason"></p>
+<div id="basis"><b>测到什么</b><span></span></div>
+<div id="guard"><b>验收重点</b><span></span></div>
+<div id="links"></div>
+</article></section>
+<section id="steps">
+<div class="top"><h2>从第一馆到最终劲敌</h2><a href="evidence/atlas.html">查看三档完整表格 ↗</a></div>
+<p>数字是未建学院时我方的等级上限。点关卡查看对应建议，首馆建学院后为 16 级。</p>
+<div class="labels" id="ribbon"></div>
+</section>
+<section id="lab">
+<h2>同样的冒险，回城能成长多少？</h2>
+<p>试算正式出发搭档的局外成长。只列基础收益，关闭连战、角色和敌方机制加成，不计首次成就。下一局仍从 10 级或学院的 11 级出发。</p>
+<div class="panel calc"><div class="top">
+<fieldset><legend>进度</legend><div class="seg" data-s="badges"><button data-v="2">2 徽章</button><button data-v="4">4 徽章</button><button data-v="8">8 徽章</button><button data-v="14">通关</button></div></fieldset>
+<fieldset><legend>难度</legend><div class="seg" data-s="mode"><button data-v="EASY">简单</button><button data-v="AVERAGE">普通</button><button data-v="BRUTAL">残酷</button></div></fieldset>
+<fieldset><legend>正式出发的电脑搭档</legend><div class="seg" data-s="count"><button data-v="1">一只</button><button data-v="2">两只</button></div></fieldset>
+</div>
+<div id="rewards" aria-live="polite"></div>
+</div></section>
+<section id="proof">
+<h2>对照与复验</h2>
+<div id="archive">
+<a href="evidence/atlas.html"><strong>十四关底表</strong><span>三档难度，共 42,000 支首领队伍</span></a>
+<a href="evidence/sustain.html"><strong>水壶与恢复</strong><span>18 种内存结算，含祐树和小银</span></a>
+<a href="evidence/growth.html"><strong>提前进化</strong><span>90 组相连路线，切换五种方案</span></a>
+<a href="evidence/duels.html"><strong>馆主与最终劲敌</strong><span>192 组种子，可逐组对比胜负</span></a>
+</div>
+</section>
+<footer>分析基线 102da0c　·　<a href="README.md">完整分阶段计划</a>　·　<a href="../gameplay-polish/verification/standard/observations.json">上一版自然长局</a><br>
+本页仅展示离线测算和待试方案。固定队伍由脚本操作，不能推算真实玩家胜率。游戏、存档方式、队伍经验显示、血条和结算界面均保持原样。</footer>
+</main>
+<script id="metrics" type="application/json">{"topics":[{"id":"flask","menu":"水壶恢复","sub":"消除购买后的额外损失","tag":"P0　·　先修恢复差异","title":"买了水壶，战后也该回满","intro":"祐树打赢路口劲敌。结算前水跃鱼灼伤，剩 20 / 100 HP，撞击剩 2 / 35 PP。","old":["70 / 100 HP","仍灼伤，只有 2 PP。没买水壶能回满。"],"pro":["100 / 100 HP","解除灼伤，回到 35 PP。不扣水壶。"],"why":"先让路口劲敌和据点首领战后恢复一致。只治存活队员，倒下的仍要找护士或用复活药。暂不增加过关充能。","fact":"18 个内存场景里，空壶与满壶都出现差异。小银的 ₽800 两战都有，额外 25% 只在有壶的据点战后起作用。","check":"统一回满会让小银的额外回血溢出。建议另试在这两类战斗中首次击倒对手时回复一次，先确认时机再动角色。","links":[["查看 18 个场景","evidence/sustain.html"],["结算截图","evidence/sustain.png"],["小银对照","evidence/sustain-mobile.png"]]},{"id":"growth","menu":"第 3 馆成长","sub":"让关键进化提前一场","tag":"P1　·　普通单打单关试验","title":"让泥驴仔能在第二场前进化","intro":"进关时队员 25 级。数字表示连续三场有效战斗各能练到几级。只提高首战我方可练等级。","old":["29 → 33 → 35","第一战后离进化还差 1 级。"],"pro":["30 → 33 → 35","第一战后可选择进化，打馆上限仍为 35。"],"why":"直接提高共用等级，会连路线训练家一起抬高。建议保留原有敌人等级、经验显示和胜利后的进度，只放宽第一个成长节点。","fact":"90 组路线，泥驴仔队两战连胜从 66 增至 73，可可多拉队从 71 增至 75。第二战再加一级没有增加两队的胜场。","check":"满充第二战仍能练到 34 级。捕获和逃跑不额外推进，倒下者不领奖。注意 30 级队员重复参战和超等级设置。","links":[["切换五种方案","evidence/growth.html"],["连战截图","evidence/growth.png"],["正反案例","evidence/growth.md"]]},{"id":"gym","menu":"中期馆主","sub":"拆开人数和配招的突增","tag":"P1　·　普通单打，分开试","title":"第 4 馆增员，先少一套强化配招","intro":"第 3 馆到第 4 馆，对手从 4 只增加到 5 只，个体值从 0 升至 8。建议一次只调一个因素。","old":["4 / 5 只强化","5 只中有 4 只可以使用竞技配招。"],"pro":["3 / 5 只强化","仅第 2 只改用常规配置，保留王牌。"],"why":"同样 192 个种子，少一套配招后我方从 151 胜变为 164 胜。只把四只非王牌降一级则是 160 胜。两种手段不叠加。","fact":"第 5 馆同样少一套，胜场仅从 150 到 155。第 6 馆从 114 到 112，效果反转。第 5、6 馆先保持原规则。","check":"重点看第 5 馆的损员和花费。若只是把淘汰推迟一关，就撤回第 4 馆试案。两种阵容和不同起手条件要分开看。","links":[["逐场看胜负","evidence/duels.html"],["三档关卡表","evidence/atlas.html"],["对照截图","evidence/duels.png"]]},{"id":"elite","menu":"四天王前","sub":"保留险路，单测避战","tag":"P2　·　仅简单难度第 9、10 关","title":"让状态差的队伍有机会绕过巡逻","intro":"第 8 馆的 1,000 张地图里只有 26 张必经险路，四天王第一关有 385 张。先观察是否真因额外巡逻战耗尽补给。","old":["避战 50%","若刚好独立判定两次，都避开的机会为 25%。"],"pro":["避战 60%","同样两次都避开的机会为 36%。失败仍要战斗。"],"why":"只在简单难度前两位天王的险峻路线试。保留训练家数量、敌人等级、掉落、路线与奖励。普通、残酷和强制战不动。","fact":"第 9、10 关分别有 91、87 张地图既必经险路，又没有护士和可买活力碎片的站点。实际交战次数尚未测量。","check":"先确认真实损员来源。若主要败在天王战，或更容易绕行使战斗与物资选择失去意义，就保留 50%。","links":[["看路线数据","evidence/atlas.html"],["路线截图","evidence/atlas.png"],["上轮长局","../gameplay-polish/verification/standard/prepare-10.png"]]},{"id":"final","menu":"最终劲敌","sub":"保留家族和道具特色","tag":"P2　·　只查第 14 关的阵容","title":"让 99 级凯西有机会进化","intro":"冠军和劲敌的王牌都是 100 级。部分图鉴里允许出战的进化形态，被劲敌的筛选条件排除了。","old":["1,660 个席位","在 6,000 个席位里仍有合规进化路径。"],"pro":["637 个席位","保护进化奇石等配置，每队最多补两只。"],"why":"保留 1,007 个携带进化奇石的席位。只沿原家族进化，遇分支停止，不加传说、不加等级、不换人。","fact":"192 组里 92 队实际改变。我方胜场从 64 到 60，有 14 组由胜转负，也有 10 组由负转胜。只看种族值会高估补强效果。","check":"检查每一只的招式、特性、道具、等级与图鉴合法性，确认侦察和实战相符。前 13 关不变，补丁模式隔离。","links":[["查看终战对照","evidence/duels.html#rival"],["终战截图","evidence/rival.png"],["查看筛选规则","evidence/README.md"]]},{"id":"hub","menu":"回城成长","sub":"奖励从开局一路同行","tag":"P3　·　独立试算，不动现有权益","title":"给正式出发的搭档一点领先","intro":"普通难度拿到 4 枚徽章回城。若只有一只电脑搭档出发，临近结尾才召来的搭档也可能和它获得一样的等级收益。","old":["各 +8 级","正式出发和途中召来均按原公式结算。"],"pro":["出发 +9 级","召来仍 +8。正式出发者在 4、8、14 枚各多 1 级。"],"why":"按现有出发名单发放，单只和双只分别比较。保留召来和寄放原收益，不追踪同行时长。下局仍按 10 级或学院 11 级出发。","fact":"无加成的普通通关，单搭档从 +28 到 +31，双搭档每只从 +14 到 +17。封顶仍为 100 级。这里只是公式试算。","check":"观察关键进化需要的局数和双搭档收益。残酷建材是另一组假设，不能与搭档加级在同一轮混测。","links":[["试算回城成长","#lab"],["旧版回城记录","../gameplay-polish/verification/standard/pc-10.png"],["公式与边界","evidence/README.md"]]}],"caps":[15,25,35,45,55,65,75,85,88,91,94,97,100,100],"awards":{"EASY":[{"badges":0,"steps":2,"coins":400,"materials":1,"solo":0,"pairEach":0,"soloTrial":0,"pairEachTrial":0,"materialsTrial":1},{"badges":1,"steps":4,"coins":1100,"materials":1,"solo":2,"pairEach":1,"soloTrial":2,"pairEachTrial":1,"materialsTrial":1},{"badges":2,"steps":8,"coins":2200,"materials":2,"solo":3,"pairEach":2,"soloTrial":3,"pairEachTrial":2,"materialsTrial":2},{"badges":4,"steps":16,"coins":4400,"materials":4,"solo":6,"pairEach":3,"soloTrial":7,"pairEachTrial":4,"materialsTrial":4},{"badges":8,"steps":32,"coins":8800,"materials":8,"solo":12,"pairEach":6,"soloTrial":14,"pairEachTrial":8,"materialsTrial":8},{"badges":13,"steps":52,"coins":14300,"materials":13,"solo":20,"pairEach":10,"soloTrial":22,"pairEachTrial":12,"materialsTrial":13},{"badges":14,"steps":56,"coins":17200,"materials":15,"solo":21,"pairEach":11,"soloTrial":24,"pairEachTrial":14,"materialsTrial":15}],"AVERAGE":[{"badges":0,"steps":2,"coins":500,"materials":1,"solo":0,"pairEach":0,"soloTrial":0,"pairEachTrial":0,"materialsTrial":1},{"badges":1,"steps":4,"coins":1300,"materials":1,"solo":2,"pairEach":1,"soloTrial":2,"pairEachTrial":1,"materialsTrial":1},{"badges":2,"steps":8,"coins":2600,"materials":2,"solo":4,"pairEach":2,"soloTrial":4,"pairEachTrial":2,"materialsTrial":2},{"badges":4,"steps":16,"coins":5200,"materials":4,"solo":8,"pairEach":4,"soloTrial":9,"pairEachTrial":5,"materialsTrial":4},{"badges":8,"steps":32,"coins":10400,"materials":8,"solo":16,"pairEach":8,"soloTrial":18,"pairEachTrial":10,"materialsTrial":8},{"badges":13,"steps":52,"coins":16900,"materials":13,"solo":26,"pairEach":13,"soloTrial":28,"pairEachTrial":15,"materialsTrial":13},{"badges":14,"steps":56,"coins":20000,"materials":15,"solo":28,"pairEach":14,"soloTrial":31,"pairEachTrial":17,"materialsTrial":15}],"BRUTAL":[{"badges":0,"steps":2,"coins":700,"materials":1,"solo":0,"pairEach":0,"soloTrial":0,"pairEachTrial":0,"materialsTrial":1},{"badges":1,"steps":4,"coins":1700,"materials":1,"solo":3,"pairEach":1,"soloTrial":3,"pairEachTrial":1,"materialsTrial":1},{"badges":2,"steps":8,"coins":3400,"materials":2,"solo":5,"pairEach":3,"soloTrial":5,"pairEachTrial":3,"materialsTrial":2},{"badges":4,"steps":16,"coins":6800,"materials":4,"solo":10,"pairEach":5,"soloTrial":11,"pairEachTrial":6,"materialsTrial":5},{"badges":8,"steps":32,"coins":13600,"materials":8,"solo":20,"pairEach":10,"soloTrial":22,"pairEachTrial":12,"materialsTrial":10},{"badges":13,"steps":52,"coins":22100,"materials":13,"solo":33,"pairEach":16,"soloTrial":35,"pairEachTrial":18,"materialsTrial":15},{"badges":14,"steps":56,"coins":25600,"materials":15,"solo":35,"pairEach":18,"soloTrial":38,"pairEachTrial":21,"materialsTrial":18}]}}</script>
+<script>
+'use strict';
+const db=JSON.parse(document.getElementById('metrics').textContent),ui=id=>document.getElementById(id);
+const nav=ui('tabs'),parts=db.topics;
+nav.innerHTML=parts.map((p,i)=>'<button type="button" data-choice="'+p.id+'" aria-controls="focus"><span class="seq">0'+(i+1)+'</span><span><b>'+p.menu+'</b><small>'+p.sub+'</small></span></button>').join('')+
+ '<div class="bottom"><b>保持原样</b>存档方式、局内经验显示、血条粗细和结算流程。<br>本页只作设计评审。</div>';
+function draw(id){
+ const item=parts.find(p=>p.id===id)||parts[0];
+ nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.choice===item.id)));
+ ui('flag').textContent=item.tag;
+ ui('title').textContent=item.title;
+ ui('intro').textContent=item.intro;
+ ui('compare').innerHTML=[item.old,item.pro].map(([num,text],i)=>'<article><small>'+(i?'候选方案':'当前版本')+'</small><strong>'+num+'</strong><p>'+text+'</p></article>').join('');
+ ui('reason').textContent=item.why;
+ document.querySelector('#basis span').textContent=item.fact;
+ document.querySelector('#guard span').textContent=item.check;
+ ui('links').innerHTML=item.links.map(([label,href],i)=>'<a href="'+href+'">'+label+(i?'':' ↗')+'</a>').join('');
+}
+const hash=id=>location.hash==='#'+id;
+function activate(id){
+ draw(id);
+ if(!hash(id)) location.hash=id;
+}
+nav.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>activate(b.dataset.choice)));
+function onHash(){
+ const part=parts.find(p=>hash(p.id));
+ if(part){draw(part.id);if(nav.getBoundingClientRect().top<0)nav.scrollIntoView({block:'start'})}
+}
+ui('ribbon').innerHTML=db.caps.map((lv,j)=>{
+ const no=j+1, k=no<=2?'flask':no===3?'growth':no<=8?'gym':no<=12?'elite':'final';
+ const untouched=[1,2,7,8,11,12,13].includes(no);
+ const cls=no===3?'learn':[4,5,6,9,10].includes(no)?'warn':no===14?'final':'';
+ const label=no<9?'第 '+no+' 馆':no<13?'天王 '+(no-8):no===13?'冠军':'劲敌';
+ const info=['起步','选队','进化','配招','开场环境','六只','成型','收官','险路','补给','消耗','消耗','决战','进化'][j];
+ return '<a href="'+(untouched?'evidence/atlas.html':'#'+k)+'" class="'+cls+'" aria-label="'+label+' 等级上限 '+lv+'，查看'+(untouched?'完整关卡表':parts.find(p=>p.id===k).menu)+'"><small>'+label+'</small><b>'+lv+'</b><span>'+info+'</span></a>';
+}).join('');
+ui('ribbon').querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',evt=>{
+ evt.preventDefault();
+ activate(a.hash.slice(1));
+ nav.scrollIntoView({block:'start'});
+}));
+window.addEventListener('hashchange',onHash);
+draw(parts.find(p=>hash(p.id))?.id||'flask');
+const pick={mode:'AVERAGE',badges:'4',count:'1'};
+function calc(){
+ document.querySelectorAll('.calc [data-v]').forEach(b=>b.setAttribute('aria-pressed',String(pick[b.parentNode.dataset.s]===b.dataset.v)));
+ const row=db.awards[pick.mode].find(r=>r.badges===Number(pick.badges));
+ const paired=pick.count==='2';
+ const from=paired?row.pairEach:row.solo,to=paired?row.pairEachTrial:row.soloTrial;
+ const cell=(a,v,e)=>'<div><strong>'+a+'</strong><b>'+v+'</b><small>'+e+'</small></div>';
+ const level='+'+from+' → +'+to+' 级';
+ const step=row.badges===14?'通关':'自然战败';
+ const supply=pick.mode==='BRUTAL'?row.materials+' → '+row.materialsTrial:row.materials;
+ ui('rewards').innerHTML='<div class="results">'+
+ cell(paired?'每只出发搭档':'出发搭档',level,'当前 → 试算，满级前的原始增量')+
+ cell('城镇金币','₽'+row.coins.toLocaleString('en-US'),'维持现行基础收益')+
+ cell('建材',supply,pick.mode==='BRUTAL'?'当前 → 另一项独立试验':'维持现行基础收益')+'</div>'+
+ '<p>'+step+'，按 '+row.steps+' 个有效步计算。每个 4、8、14 徽章节点仅给正式出发的每只搭档多 1 级，途中召来仍为 +'+from+' 级，寄放不变。'+
+ (paired?'双搭档按双打配置，不能与单打直接比较难度。':'')+
+ (pick.mode==='BRUTAL'?'建材只在同进度、每小时收益持续落后时考虑加成。':'')+'</p>';
+}
+document.querySelectorAll('.calc [data-v]').forEach(b=>b.addEventListener('click',()=>{pick[b.parentNode.dataset.s]=b.dataset.v;calc()}));
+calc();
+</script>
+</body></html>
