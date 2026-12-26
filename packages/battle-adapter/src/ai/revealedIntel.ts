@@ -161,7 +161,9 @@ export class RevealedIntelTracker {
       if (tag.startsWith('[from] ability:')) {
         const ab = tag.slice('[from] ability:'.length).trim();
         const ofTag = parts.slice(3).find((p) => p.trim().startsWith('[of] '))?.trim().slice(5).trim();
-        const ownerIdent = ofTag || parts[2] || '';
+        // On absorption heals, [of] names the attacker whose move caused the heal.
+        const absorbed = cmd === '-heal' && ['waterabsorb', 'voltabsorb', 'dryskin', 'eartheater'].includes(normalizeId(ab));
+        const ownerIdent = (absorbed ? parts[2] : ofTag || parts[2]) || '';
         if (ownerIdent.startsWith(prefix)) {
           const info = resolveIdent(ownerIdent);
           if (info) this.recordAbility(info.uid, info.speciesId, ab);

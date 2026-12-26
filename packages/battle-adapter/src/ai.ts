@@ -22,6 +22,8 @@ export interface EnemyAiContext {
   ultraBurstBonusZSim?: SimPokemon | null;
   aceSim?: SimPokemon | null;
   failedMoveIdsBySlot?: Array<Set<string> | string[]>;
+  /** Stable key for voluntary-switch cooldowns when each decision has a fresh public copy. */
+  switchHistory?: object;
   disableSimProbe?: boolean;
   rng?: () => number;
   /** Side that this AI controls (defaults to 'p2'; 'p1' is supported for mirrored Arena benchmarks & opponent modeling). */
@@ -1556,7 +1558,7 @@ export function scoreStatusMove(
 }
 
 const OFFENSIVE_PIVOT_MOVES = new Set(['uturn', 'voltswitch', 'flipturn']);
-const lastVoluntarySwitchTurnBySide = new WeakMap<Battle['p1'], number>();
+const lastVoluntarySwitchTurnBySide = new WeakMap<object, number>();
 
 /**
  * Estimates entry hazard HP loss fraction (and Toxic Spikes pressure) for switching a bench mon into its own side.
@@ -1763,7 +1765,8 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   let usedTeraThisTurn = false;
   const aceSim = aiCtx?.aceSim ?? mySide.pokemon[mySide.pokemon.length - 1];
   const livingEnemiesCount = mySide.pokemon.filter((p) => !p.fainted).length;
-  const lastSwitchTurn = lastVoluntarySwitchTurnBySide.get(mySide) ?? -99;
+  const switchHistory = aiCtx?.switchHistory ?? mySide;
+  const lastSwitchTurn = lastVoluntarySwitchTurnBySide.get(switchHistory) ?? -99;
 
   let battleSnapStr: string | null = null;
   let totalSimProbesUsed = 0;
@@ -1972,7 +1975,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           ) {
             usedVoluntarySwitchSlots.add(bestBench.slot);
             switchedThisTurn = true;
-            lastVoluntarySwitchTurnBySide.set(mySide, battle.turn);
+            lastVoluntarySwitchTurnBySide.set(switchHistory, battle.turn);
             choices.push(`switch ${bestBench.slot}`);
             continue;
           }
@@ -2296,7 +2299,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       kind !== 'WILD' &&
       (STATUS_PIVOT_MOVES.has(pickedMoveData.id) || OFFENSIVE_PIVOT_MOVES.has(pickedMoveData.id))
     ) {
-      lastVoluntarySwitchTurnBySide.set(mySide, battle.turn);
+      lastVoluntarySwitchTurnBySide.set(switchHistory, battle.turn);
     }
     const spDmaxCheck = enemyActive.species as unknown as { cannotDynamax?: boolean };
     const cannotDmaxSpecies =

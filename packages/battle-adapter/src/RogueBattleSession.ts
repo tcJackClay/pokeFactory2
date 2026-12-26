@@ -55,7 +55,7 @@ import { BattleHabitObserver } from './ai/opponentModel.js';
 import { RevealedIntelTracker } from './ai/revealedIntel.js';
 import { buildScrubbedHypotheses } from './ai/scrub.js';
 import { pickBestForceSwitch } from './ai/turnSearch.js';
-import { attachRogueBattleHooks, serializeFrostbiteSet, serializeTeraMap } from './battleHooks.js';
+import { attachRogueBattleHooks, cloneBattleWithHooks, serializeFrostbiteSet, serializeTeraMap } from './battleHooks.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
 import { applyPostTrainerNatureEvGain, calcMaxHp, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
@@ -462,6 +462,7 @@ export class RogueBattleSession {
   private aiFallbackCount = 0;
   private playerUsedHealInBattle = false;
   private enemyLastVoluntarySwitchTurn = -99;
+  private readonly legacySwitchHistory = {};
   private habitObserver = new BattleHabitObserver();
   private playerIntelTracker: RevealedIntelTracker;
 
@@ -753,44 +754,80 @@ export class RogueBattleSession {
     this.enemyDecider.dispose();
   }
 
+  /** Never dispatch a real team snapshot as a fallback for failed inference. */
+  private publicEnemyHypotheses(count: number) {
+    try {
+      const revealedByFoeIdx = this.playerIntelTracker.buildByPokemonIndex(
+        this.battle,
+        this.config.stage ?? 0,
+        (mon, idx) => this.p1SimToMon.get(mon)?.uid ?? `p1:${idx}`
+      );
+      return buildScrubbedHypotheses({
+        battle: this.battle,
+        aiSideId: 'p2',
+        revealedByFoeIdx,
+        difficulty: this.config.difficulty ?? 'AVERAGE',
+        setInference: this.resolvedAiTier.config.setInference,
+        hypothesisCount: count,
+      }).hypotheses;
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * T0, item turns, replacements and worker timeouts obey the same information boundary
+   * as search. Use the live RNG only for the original choice logic, never to make a copy.
+   */
+  private chooseLocalEnemyAction(mode: 'turn' | 'free' | 'replacement' = 'turn', publicSnapshot?: string): string {
+    const hookConfig = this.getSerializableHookConfig();
+    let view = this.battle;
+    if (this.config.kind !== 'WILD') {
+      const snap = publicSnapshot ?? this.publicEnemyHypotheses(1)[0]?.battleSnapStr;
+      if (!snap) return 'default';
+      try {
+        view = cloneBattleWithHooks(snap, hookConfig);
+      } catch {
+        return 'default';
+      }
+    }
+    if (mode === 'replacement' && this.needsAsyncAi()) return pickBestForceSwitch(view, 'p2');
+
+    // Preserve ownership and identity checks on the copied enemy side (Ace, Mega, Ultra Z).
+    const byIndex = (mon: SimPokemon | null | undefined) =>
+      mon ? view.p2.pokemon[this.battle.p2.pokemon.indexOf(mon)] ?? null : null;
+    // Free turns invoke useMove directly, so they cannot spend an enemy gimmick.
+    const enabled = mode === 'turn' ? this.getEnemyAllowedGimmicks() : [];
+    return chooseEnemyAction(view, this.config.kind, {
+      difficulty: this.config.difficulty,
+      stage: this.config.stage,
+      isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+      enabledGimmicks: enabled,
+      dynamaxAvailable: !this.enemyDynamaxUsed && enabled.includes('dynamax'),
+      zMoveChargeAvailable: enabled.includes('zmove') && !this.enemyUsedZMove,
+      usedGimmickMons: new Set(this.getEnemyUsedGimmickMonIndices().map(idx => view.p2.pokemon[idx])),
+      ultraBurstBonusZSim: byIndex(this.enemyUltraBurstBonusZSim),
+      aceSim: byIndex(this.enemyAceSim),
+      failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
+      switchHistory: this.legacySwitchHistory,
+      rng: this.battleRng,
+      hookConfig,
+    });
+  }
+
   protected buildEnemyDecisionRequest(): EnemyDecisionRequest | null {
     if (this.outcome !== 'ONGOING' || this.battle.ended) return null;
     const req2 = this.battle.p2.activeRequest as
       | { wait?: boolean; forceSwitch?: boolean[]; active?: unknown[] }
       | undefined;
     if (!req2 || req2.wait || req2.forceSwitch || !req2.active) return null;
-    let battleSnapStr = '';
-    try {
-      battleSnapStr = JSON.stringify(this.battle.toJSON());
-    } catch {
-      return null;
-    }
+    const count = this.resolvedAiTier.tierId === 'T3' || this.resolvedAiTier.tierId === 'T2' ? 2 : 1;
+    const hypotheses = this.publicEnemyHypotheses(count);
+    const battleSnapStr = hypotheses[0]?.battleSnapStr;
+    if (!battleSnapStr) return null;
     const aceIndex = this.enemyAceSim
       ? Math.max(0, this.battle.p2.pokemon.indexOf(this.enemyAceSim))
       : this.battle.p2.pokemon.length - 1;
-    const revealedByFoeIdx = this.playerIntelTracker.buildByPokemonIndex(
-      this.battle,
-      this.config.stage ?? 0,
-      (mon, idx) => this.p1SimToMon.get(mon)?.uid ?? `p1:${idx}`
-    );
-    const hypCount = this.resolvedAiTier.tierId === 'T3' ? 2 : this.resolvedAiTier.tierId === 'T2' ? 2 : 1;
-    let hypotheses: EnemyDecisionRequest['hypotheses'];
-    try {
-      const built = buildScrubbedHypotheses({
-        battle: this.battle,
-        aiSideId: 'p2',
-        revealedByFoeIdx,
-        difficulty: this.config.difficulty ?? 'AVERAGE',
-        setInference: this.resolvedAiTier.config.setInference,
-        hypothesisCount: hypCount,
-      });
-      hypotheses = built.hypotheses;
-      if (hypotheses.length > 0) {
-        battleSnapStr = hypotheses[0].battleSnapStr;
-      }
-    } catch {
-      hypotheses = undefined;
-    }
     return {
       turn: this.battle.turn,
       battleSnapStr,
@@ -2727,8 +2764,10 @@ export class RogueBattleSession {
           (this.battle.p1 as unknown as { slotConditions?: Array<Record<string, unknown>> }).slotConditions?.[idx]?.futuremove
         );
         const tera = String((p as unknown as { terastallized?: string }).terastallized || '');
-        const ab = String(p.ability || '');
-        return `${p.species.id}:${p.status || ''}:${p.item || ''}:${tera}:${ab}:${hasFm ? 1 : 0}`;
+        const uid = this.p1SimToMon.get(p)?.uid ?? `p1:${this.battle.p1.pokemon.indexOf(p)}`;
+        const seen = this.playerIntelTracker.getRecord(uid);
+        const species = p.illusion?.species.id ?? p.species.id;
+        return `${species}:${p.status || ''}:${seen?.item ?? ''}:${tera}:${seen?.ability ?? ''}:${hasFm ? 1 : 0}`;
       })
       .join('|');
     const w = String(this.battle.field?.weather || '');
@@ -2771,18 +2810,7 @@ export class RogueBattleSession {
     const livingEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
     if (livingEnemies.length === 0) return;
 
-    const enemyChoiceStr = chooseEnemyAction(this.battle, this.config.kind, {
-      difficulty: this.config.difficulty,
-      stage: this.config.stage,
-      isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-      // Free-turn execution uses direct actions.useMove without Showdown gimmick resolution,
-      // so disable gimmick scoring here to avoid picking weak base moves expecting Z/Tera boost.
-      enabledGimmicks: [],
-      aceSim: this.enemyAceSim,
-      failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
-      rng: this.battleRng,
-      hookConfig: this.getSerializableHookConfig(),
-    });
+    const enemyChoiceStr = this.chooseLocalEnemyAction('free');
     const enemyTokens = enemyChoiceStr.split(',').map((s) => s.trim());
     const p2ActiveReq = (
       this.battle.p2.activeRequest as
@@ -2952,13 +2980,7 @@ export class RogueBattleSession {
         const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
         const r2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[] } | undefined;
         if (r1?.wait && r2?.forceSwitch) {
-          const p2Switch = chooseEnemyAction(this.battle, this.config.kind, {
-            difficulty: this.config.difficulty,
-            stage: this.config.stage,
-            isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-            aceSim: this.enemyAceSim,
-            rng: this.battleRng,
-          });
+          const p2Switch = this.chooseLocalEnemyAction('free');
           try {
             this.battle.makeChoices('', p2Switch);
           } catch {
@@ -3035,27 +3057,6 @@ export class RogueBattleSession {
         }
       }
     } else {
-      // Plan A: enemies only use Battle Gimmicks in eligible key battles when enabled (or Victory Lap)
-      const enemyAllowedGimmicks = this.getEnemyAllowedGimmicks();
-      const computeLegacyP2 = () =>
-        chooseEnemyAction(this.battle, this.config.kind, {
-          difficulty: this.config.difficulty,
-          stage: this.config.stage,
-          isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-          enabledGimmicks: enemyAllowedGimmicks,
-          dynamaxAvailable: !this.enemyDynamaxUsed && enemyAllowedGimmicks.includes('dynamax'),
-          zMoveChargeAvailable:
-            this.isEnemyGimmickEligible() &&
-            this.enemyEnabledBattleGimmicks.includes('zmove') &&
-            !this.enemyUsedZMove,
-          usedGimmickMons: this.enemyUsedGimmickSims,
-          ultraBurstBonusZSim: this.enemyUltraBurstBonusZSim,
-          aceSim: this.enemyAceSim,
-          failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
-          rng: this.battleRng,
-          hookConfig: this.getSerializableHookConfig(),
-        });
-
       let p2Choice: string;
       if (this.precomputedChoice && this.precomputedChoice.turn === this.battle.turn) {
         p2Choice = this.precomputedChoice.choice;
@@ -3063,16 +3064,18 @@ export class RogueBattleSession {
       } else if (this.needsAsyncAi()) {
         const decReq = this.buildEnemyDecisionRequest();
         if (decReq) {
-          const decRes = this.enemyDecider.resolveDecisionSync(decReq, computeLegacyP2);
+          const decRes = this.enemyDecider.resolveDecisionSync(decReq, () =>
+            this.chooseLocalEnemyAction('turn', decReq.battleSnapStr)
+          );
           this.aiDecisionMsSamples.push(decRes.ms);
           if (decRes.timedOut) this.aiTimeoutCount += 1;
           if (decRes.fallback) this.aiFallbackCount += 1;
           p2Choice = decRes.choice;
         } else {
-          p2Choice = computeLegacyP2();
+          p2Choice = this.chooseLocalEnemyAction();
         }
       } else {
-        p2Choice = computeLegacyP2();
+        p2Choice = this.chooseLocalEnemyAction();
       }
       // Track voluntary enemy switch turns for search anti-oscillation tempo
       if (/\bswitch\s+\d+/i.test(p2Choice)) {
@@ -3105,15 +3108,7 @@ export class RogueBattleSession {
       const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
       const r2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[] } | undefined;
       if (r1?.wait && r2?.forceSwitch) {
-        const p2Switch = this.needsAsyncAi()
-          ? pickBestForceSwitch(this.battle, 'p2')
-          : chooseEnemyAction(this.battle, this.config.kind, {
-              difficulty: this.config.difficulty,
-              stage: this.config.stage,
-              isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-              aceSim: this.enemyAceSim,
-              rng: this.battleRng,
-            });
+        const p2Switch = this.chooseLocalEnemyAction('replacement');
         try {
           this.battle.makeChoices('', p2Switch);
         } catch {
@@ -3162,26 +3157,9 @@ export class RogueBattleSession {
     if (willFinalizeTurn && this.needsAsyncAi()) {
       const decReq = this.buildEnemyDecisionRequest();
       if (decReq) {
-        const enemyAllowedGimmicks = this.getEnemyAllowedGimmicks();
-        const fallbackFn = () =>
-          chooseEnemyAction(this.battle, this.config.kind, {
-            difficulty: this.config.difficulty,
-            stage: this.config.stage,
-            isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-            enabledGimmicks: enemyAllowedGimmicks,
-            dynamaxAvailable: !this.enemyDynamaxUsed && enemyAllowedGimmicks.includes('dynamax'),
-            zMoveChargeAvailable:
-              this.isEnemyGimmickEligible() &&
-              this.enemyEnabledBattleGimmicks.includes('zmove') &&
-              !this.enemyUsedZMove,
-            usedGimmickMons: this.enemyUsedGimmickSims,
-            ultraBurstBonusZSim: this.enemyUltraBurstBonusZSim,
-            aceSim: this.enemyAceSim,
-            failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
-            rng: this.battleRng,
-            hookConfig: this.getSerializableHookConfig(),
-          });
-        const decRes = await this.enemyDecider.resolveDecision(decReq, fallbackFn);
+        const decRes = await this.enemyDecider.resolveDecision(decReq, () =>
+          this.chooseLocalEnemyAction('turn', decReq.battleSnapStr)
+        );
         this.aiDecisionMsSamples.push(decRes.ms);
         if (decRes.timedOut) this.aiTimeoutCount += 1;
         if (decRes.fallback) this.aiFallbackCount += 1;

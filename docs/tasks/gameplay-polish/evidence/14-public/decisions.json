@@ -1,0 +1,1258 @@
+{
+  "order": [
+    "储水 + 守住",
+    "纯朴 + 守住",
+    "储水 + 地震",
+    "纯朴 + 地震"
+  ],
+  "values": [
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-0",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-1",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-2",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-3",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-4",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-5",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-6",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-7",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-8",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-9",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-10",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "训练家",
+      "tier": "T0",
+      "seed": "pair-11",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-0",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-1",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-2",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-3",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-4",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-5",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-6",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-7",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-8",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-9",
+      "before": [
+        "Protect",
+        "Protect",
+        "Protect",
+        "Protect"
+      ],
+      "after": [
+        "Protect",
+        "Protect",
+        "Protect",
+        "Protect"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-10",
+      "before": [
+        "Bite",
+        "Bite",
+        "Bite",
+        "Bite"
+      ],
+      "after": [
+        "Bite",
+        "Bite",
+        "Bite",
+        "Bite"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆",
+      "tier": "T2",
+      "seed": "pair-11",
+      "before": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-0",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-1",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-2",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-3",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-4",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-5",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-6",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-7",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-8",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-9",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-10",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "道馆降级",
+      "tier": "T0",
+      "seed": "pair-11",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T0",
+      "forcedTimeouts": [
+        0,
+        0
+      ],
+      "fallbacks": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-0",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-1",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-2",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-3",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-4",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-5",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-6",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-7",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-8",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-9",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-10",
+      "before": [
+        "Bite",
+        "Surf",
+        "Bite",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "模拟Worker超时",
+      "tier": "T2",
+      "seed": "pair-11",
+      "before": [
+        "Protect",
+        "Surf",
+        "Protect",
+        "Surf"
+      ],
+      "after": [
+        "Surf",
+        "Surf",
+        "Surf",
+        "Surf"
+      ],
+      "afterTier": "T2",
+      "forcedTimeouts": [
+        4,
+        4
+      ],
+      "fallbacks": [
+        4,
+        4
+      ]
+    }
+  ]
+}
