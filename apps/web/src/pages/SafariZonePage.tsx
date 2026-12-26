@@ -51,6 +51,7 @@ interface SafariZonePageProps {
   ensureProfile: () => Promise<PlayerProfile | null>;
   onProfileUpdated: (profile: PlayerProfile) => void;
   onGoPcBox: () => void;
+  adventureLabel: string;
   onGoAdventure: () => void;
   onGoTown: () => void;
 }
@@ -124,6 +125,7 @@ export function SafariZonePage({
   ensureProfile,
   onProfileUpdated,
   onGoPcBox,
+  adventureLabel,
   onGoAdventure,
   onGoTown,
 }: SafariZonePageProps) {
@@ -1331,7 +1333,7 @@ export function SafariZonePage({
                 }}
                 className="wf-btn wf-btn-gold h-9 px-4 text-xs"
               >
-                去冒险捕捉
+                {adventureLabel}
               </button>
             ) : (
               <button

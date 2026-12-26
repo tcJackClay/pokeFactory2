@@ -7,7 +7,7 @@ import { button, nextFrame } from './run-recovery-state.mjs';
 export const lawn = s => s.page.locator('main .cursor-crosshair');
 export const actor = s => lawn(s).locator(':scope > div.will-change-transform');
 export const fieldButtons = s => ({
-  adventure: button(lawn(s), '去冒险捕捉'),
+  adventure: button(lawn(s), /^(?:备战|继续|结算|冒险|领养搭档|去冒险捕捉)$/),
   refresh: button(lawn(s), /花费 ₽300 刷新草坪/),
   pc: button(lawn(s), /电脑/),
   close: button(lawn(s), '关闭提示'),

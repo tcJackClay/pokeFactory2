@@ -90,6 +90,7 @@ import { AdventureDepartureGate } from '../components/AdventureDepartureGate';
 import { AdventurePathMap } from '../components/AdventurePathMap';
 import { getShortWeatherZh, useLiveBattleField } from '../utils/battleField';
 import { uiPrefs } from '../utils/uiPrefs';
+import { getAdventureEntry, isPreparingFromReceipt, type AdventureEntry } from '../utils/adventureEntry';
 import { EmbarkRevealOverlay } from '../components/EmbarkRevealOverlay';
 import { AdventureRecovery, AdventureRecoveryPanel, lazyAdventure as lazy } from '../components/AdventureRecovery';
 import type { BattleFinishPayload } from '../components/BattleArena';
@@ -182,6 +183,8 @@ function formatSubTypeZh(subType?: string): string {
 
 interface AdventureMapPageProps {
   profile: PlayerProfile | null;
+  onAdventureEntryChange?: (entry: AdventureEntry) => void;
+  prepareFromRunId?: string;
   profileHydrated?: boolean;
   saveSyncNonce?: number;
   restoredCheckpoint?: RecoveredCheckpoint;
@@ -218,6 +221,8 @@ function AdventureScreen({
   onProfileUpdated,
   onAchievementsUnlocked,
   onTopBarStatusChange,
+  onAdventureEntryChange,
+  prepareFromRunId,
   launchConfig,
   onLaunchConfigChange,
   onTogglePatchMode,
@@ -560,6 +565,18 @@ function AdventureScreen({
   const [hofNameSaving, setHofNameSaving] = useState(false);
   const [hofNameSaved, setHofNameSaved] = useState(false);
   const [hofNameError, setHofNameError] = useState<string | null>(null);
+
+  const summaryRun = run && run.status !== 'ACTIVE' ? run : !run ? settledPreviewRun : null;
+  const editingSignature = summaryRun?.status === 'VICTORY' && summaryRun.difficulty !== 'EASY' &&
+    !summaryRun.seasonalEventId && (hofNameSaving || !!hofNameError || hofNicknameInput !== profile?.nickname);
+  const { label, settledRunId } = runHydrating || reviewNeeded || runLoadError
+    ? { label: '冒险' as const, settledRunId: undefined }
+    : getAdventureEntry(run ?? settledPreviewRun, !!activeNodeData || editingSignature);
+  // Show the gate for this receipt only. Do not discard the checkpoint or perform an action on navigation.
+  const preparing = isPreparingFromReceipt(settledRunId, prepareFromRunId);
+  useEffect(() => {
+    onAdventureEntryChange?.({ label, settledRunId });
+  }, [onAdventureEntryChange, label, settledRunId]);
 
   useEffect(() => {
     if (profile?.nickname) {
@@ -3792,8 +3809,7 @@ function AdventureScreen({
   }
 
   // 4. Victory / Defeat Summary View (Extracted to RunSettlementView.tsx)
-  const summaryRun = run && run.status !== 'ACTIVE' ? run : !run ? settledPreviewRun : null;
-  if (summaryRun) {
+  if (summaryRun && !preparing) {
     const isPreviewOnly = !run && Boolean(settledPreviewRun);
     return (
       <RunSettlementView
@@ -3823,7 +3839,7 @@ function AdventureScreen({
   }
 
   // 5. No Active Run -> Clean Game-First Adventure Departure Gate (Extracted to AdventureDepartureGate.tsx)
-  if (!run) {
+  if (!run || preparing) {
     return (
       <AdventureDepartureGate
         profile={profile}

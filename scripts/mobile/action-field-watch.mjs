@@ -20,7 +20,7 @@ export async function startFieldTrace(s) {
       const btn = el?.closest('button'), label = btn?.textContent ?? '';
       if (!el) return 'none';
       if (field?.contains(btn)) {
-        if (label.includes('去冒险捕捉')) return 'adventure';
+        if (/^(?:备战|继续|结算|冒险|领养搭档|去冒险捕捉)$/.test(label.trim())) return 'adventure';
         if (label.includes('刷新草坪')) return 'refresh';
         if (label.includes('电脑')) return 'pc';
         if (btn.getAttribute('aria-label') === '关闭提示') return 'close';
