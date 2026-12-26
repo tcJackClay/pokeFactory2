@@ -76,6 +76,7 @@ import {
   triggerHaptic,
 } from './battleStageThemes';
 import { resolveMoveVfx } from './moveVfxCatalog';
+import { attackTargets, hitLabel, resultLabel } from './battleVfx/targets';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -229,6 +230,7 @@ interface FloatingDelta {
   text: string;
   positive: boolean;
   callout?: string;
+  neutral?: boolean;
 }
 
 export interface BattleFinishPayload {
@@ -431,21 +433,34 @@ export function BattleArena({
   const lastMoveZOrMaxRef = useRef<boolean>(false);
   const fxSeqRef = useRef(1);
   const seenShinyUidsRef = useRef<Set<string>>(new Set());
-  const feedbackTimersRef = useRef<number[]>([]);
+  const feedbackTimersRef = useRef(new Set<(speed: 1 | 2 | null) => void>());
   const pendingSnapRef = useRef<BattleSnapshot | null>(null);
 
   const clearFeedbackTimers = () => {
-    feedbackTimersRef.current.forEach((t) => window.clearTimeout(t));
-    feedbackTimersRef.current = [];
+    for (const adjust of feedbackTimersRef.current) adjust(null);
+    feedbackTimersRef.current.clear();
   };
 
   const scheduleFeedback = (fn: () => void, ms: number) => {
-    const id = window.setTimeout(() => {
-      feedbackTimersRef.current = feedbackTimersRef.current.filter((t) => t !== id);
-      fn();
-    }, ms);
-    feedbackTimersRef.current.push(id);
-    return id;
+    let rate = battleAudio.speedMult;
+    let remaining = ms * rate;
+    let started = performance.now();
+    let timer: number;
+    // Rescale the unplayed portion only, including an in-flight hit.
+    const adjust = (speed: 1 | 2 | null) => {
+      window.clearTimeout(timer);
+      if (speed == null) return;
+      const now = performance.now();
+      remaining -= Math.max(0, now - started) * rate;
+      started = now;
+      rate = speed;
+      timer = window.setTimeout(() => {
+        feedbackTimersRef.current.delete(adjust);
+        fn();
+      }, Math.max(0, remaining / rate));
+    };
+    feedbackTimersRef.current.add(adjust);
+    adjust(rate);
   };
 
   const flushActiveAnimation = () => {
@@ -478,6 +493,8 @@ export function BattleArena({
         setShowBossCinematic(false);
         setShowVsBanner(false);
         flushActiveAnimation();
+      } else {
+        for (const adjust of feedbackTimersRef.current) adjust(next);
       }
     });
     const unsubMute = battleAudio.subscribeMuted((nextMuted) => {
@@ -640,7 +657,8 @@ export function BattleArena({
         queue.push({ side: 'player', slot: idx, uid: m.uid });
       }
     });
-    if (queue.length === 0) return;
+    // Do not replace an attack trajectory with the shiny entrance glint.
+    if (queue.length === 0 || pendingSnapRef.current) return;
     if (battleAudio.speedMode === 'skip') return;
     const timers: number[] = [];
     queue.forEach((item, qIdx) => {
@@ -959,19 +977,22 @@ export function BattleArena({
         isZOrMax: move.isZOrMax,
       });
       const moveLabel = move.moveNameZh || getMoveZh(move.moveId, move.moveId);
+      const rawHits = move.hits ?? [];
+      const targets = attackTargets(move, workingSnap);
       const actStyle: 'dash' | 'charge' =
-        move.category === 'Physical' && !vfx.isSpread ? 'dash' : 'charge';
+        move.category === 'Physical' && !vfx.isSpread && !move.preparing && !move.failed ? 'dash' : 'charge';
+      const hasImpact = targets.some(t => t.result === 'hit');
 
       // Beat 1 (0ms): Move callout + attacker preparation + optional backdrop dim
       setMoveBanner({
         key: nextFxId(),
-        label: moveLabel,
+        label: move.preparing ? moveLabel + ' · 蓄力' : moveLabel,
         type: move.type,
         side: move.attackerSide,
         intensity: vfx.intensity,
       });
       setActiveActor({ side: move.attackerSide, slot: move.attackerSlot, style: actStyle });
-      if (vfx.intensity === 'heavy' || vfx.intensity === 'signature') {
+      if (hasImpact && (vfx.intensity === 'heavy' || vfx.intensity === 'signature')) {
         setStageDim({
           key: nextFxId(),
           color: vfx.color,
@@ -981,157 +1002,119 @@ export function BattleArena({
         setStageDim(null);
       }
 
-      const rawHits = move.hits ?? [];
-      const fallbackOpposingSide: 'enemy' | 'player' =
-        move.attackerSide === 'player' ? 'enemy' : 'player';
-
-      // Beat 2 (80ms): Fire HD Canvas VFX across stage
+      // Wind-up, travel and impact share one time origin. The sound starts as
+      // the move leaves the attacker. Only confirmed damage gets a hit sound.
+      setCanvasVfx({
+        id: nextFxId(),
+        kind: move.preparing ? 'buff' : vfx.kind,
+        moveId: move.moveId,
+        side: targets[0]?.side ?? move.attackerSide,
+        attackerSide: move.attackerSide,
+        attackerSlot: move.attackerSlot,
+        targets,
+        doubles: workingSnap.doubles,
+        color: vfx.color,
+        secondaryColor: vfx.secondaryColor,
+        intensity: vfx.intensity,
+        startedAt: performance.now(),
+        impactMs: 195,
+        durationMs: 375,
+      });
       scheduleFeedback(() => {
-        let vfxSide: 'enemy' | 'player';
-        let vfxSlots: number[];
-        if (move.category === 'Status') {
-          const isDebuffOrAttackSide = vfx.kind === 'debuff' || Boolean(move.targetSide && move.targetSide !== move.attackerSide);
-          vfxSide = isDebuffOrAttackSide ? (move.targetSide ?? fallbackOpposingSide) : move.attackerSide;
-          const activeList = vfxSide === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
-          if (vfx.isSpread && workingSnap.doubles) {
-            vfxSlots = activeList.map((m, i) => (!m.fainted ? i : -1)).filter((i) => i >= 0);
-          } else {
-            vfxSlots = [vfxSide === move.attackerSide ? move.attackerSlot : (move.targetSlot ?? 0)];
-          }
-        } else if (rawHits.length > 0) {
-          vfxSide = rawHits[0].side;
-          vfxSlots = rawHits.map((h) => h.slot);
-        } else {
-          vfxSide = move.targetSide ?? fallbackOpposingSide;
-          const activeList = vfxSide === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
-          if (vfx.isSpread && workingSnap.doubles) {
-            vfxSlots = activeList.map((m, i) => (!m.fainted ? i : -1)).filter((i) => i >= 0);
-          } else {
-            vfxSlots = [move.targetSlot ?? 0];
-          }
+        const accent = hasImpact && (vfx.intensity === 'signature' || rawHits.some(h => h.superEffective || h.crit));
+        if (!move.failed && (move.preparing || vfx.kind !== 'impact')) {
+          battleAudio.playMoveSfx(move.preparing ? 'buff' : vfx.kind, accent);
         }
+      }, stepMs(80));
 
-        if (vfxSlots.length === 0) vfxSlots = [0];
+      scheduleFeedback(() => {
+        const eHit: number[] = [];
+        const pHit: number[] = [];
+        const newlyFainted: Array<{ side: 'player' | 'enemy'; slot: number }> = [];
+        let anyCrit = false;
+        let anySuper = false;
 
-        if (!move.missed) {
-          const vfxTargets =
-            rawHits.length > 0
-              ? rawHits.map((h) => ({ side: h.side, slot: h.slot }))
-              : vfxSlots.map((s) => ({ side: vfxSide, slot: s }));
-          setCanvasVfx({
-            id: nextFxId(),
-            kind: vfx.kind,
-            side: vfxSide,
-            attackerSide: move.attackerSide,
-            attackerSlot: move.attackerSlot,
-            targetSlots: vfxSlots,
-            targets: vfxTargets,
-            doubles: workingSnap.doubles,
-            color: vfx.color,
-            secondaryColor: vfx.secondaryColor,
-            intensity: vfx.intensity,
-          });
-        }
-        const accentSfx =
-          vfx.intensity === 'signature' ||
-          rawHits.some((h) => Boolean(h.superEffective || h.crit));
-        battleAudio.playMoveSfx(vfx.kind, accentSfx);
+        if (rawHits.length > 0) {
+          rawHits.forEach((h) => {
+            const list = h.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
+            const targetMon = list[h.slot];
+            if (!targetMon || (h.uid && targetMon.uid !== h.uid)) return;
+            if (h.crit) anyCrit = true;
+            if (h.superEffective) anySuper = true;
 
-        // Beat 3 (195ms total): Hit-stop white flash + incremental HP deduction + floating delta
-        scheduleFeedback(() => {
-          setActiveActor(null);
-
-          const eHit: number[] = [];
-          const pHit: number[] = [];
-          const newlyFainted: Array<{ side: 'player' | 'enemy'; slot: number }> = [];
-          let anyCrit = false;
-          let anySuper = false;
-
-          if (rawHits.length > 0) {
-            rawHits.forEach((h) => {
-              const list = h.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
-              const targetMon = list[h.slot];
-              if (!targetMon || (h.uid && targetMon.uid !== h.uid)) return;
-              if (h.crit) anyCrit = true;
-              if (h.superEffective) anySuper = true;
-
-              const callout = h.crit ? '击中要害!' : h.superEffective ? '效果绝佳!' : undefined;
-              let diff = 0;
-              if (typeof h.hpAfter === 'number') {
-                diff = showHp(targetMon, { uid: h.uid, hp: h.hpAfter, maxHp: h.maxHp });
-                if (targetMon.fainted) {
-                  newlyFainted.push({ side: h.side, slot: h.slot });
-                }
+            const callout = hitLabel(h);
+            let diff = 0;
+            if (typeof h.hpAfter === 'number') {
+              diff = showHp(targetMon, { uid: h.uid, hp: h.hpAfter, maxHp: h.maxHp });
+              if (targetMon.fainted) {
+                newlyFainted.push({ side: h.side, slot: h.slot });
               }
+            }
 
-              if (diff < 0 || h.fainted) {
-                if (h.side === 'enemy') eHit.push(h.slot);
-                else pHit.push(h.slot);
-              }
+            if (diff < 0 || h.fainted) {
+              if (h.side === 'enemy') eHit.push(h.slot);
+              else pHit.push(h.slot);
+            }
 
-              if (diff < 0) {
-                setAutoClearingDelta(h.side, h.slot, {
-                  key: nextFxId(),
-                  uid: targetMon.uid,
-                  text: `${diff}`,
-                  positive: false,
-                  callout,
-                });
-              } else if (h.immune) {
-                setAutoClearingDelta(h.side, h.slot, {
-                  key: nextFxId(),
-                  uid: targetMon.uid,
-                  text: '无效',
-                  positive: false,
-                });
-              }
-            });
-            setSnapshot(structuredClone(workingSnap));
-          } else if (move.missed) {
-            const missSide = move.targetSide ?? fallbackOpposingSide;
-            const missSlot = move.targetSlot ?? 0;
-            const missMon = (missSide === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives)[missSlot];
-            setAutoClearingDelta(missSide, missSlot, {
-              key: nextFxId(),
-              uid: missMon?.uid,
-              text: '未命中',
-              positive: false,
-            });
-          }
-
-          setEnemyHitSlots(eHit);
-          setPlayerHitSlots(pHit);
-          setFaintingSlots(newlyFainted);
-
-          if (eHit.length > 0 || pHit.length > 0) {
-            if (anyCrit || anySuper || vfx.intensity !== 'normal') {
-              setImpactFlash({
+            if (diff < 0) {
+              setAutoClearingDelta(h.side, h.slot, {
                 key: nextFxId(),
-                color: anyCrit
-                  ? 'rgba(254,240,138,0.48)'
-                  : vfx.intensity === 'signature'
-                    ? `${vfx.color}55`
-                    : 'rgba(255,255,255,0.28)',
+                uid: targetMon.uid,
+                text: `${diff}`,
+                positive: false,
+                callout,
               });
             }
-            const heavyShake = anyCrit || anySuper || vfx.intensity !== 'normal';
-            setStageShake(heavyShake ? 'heavy' : 'sm');
-            triggerHaptic(heavyShake ? [26, 32, 58] : 18);
-          }
+          });
+          setSnapshot(structuredClone(workingSnap));
+        }
 
-          // Clear step transient flags & launch next move (total ~375ms/move at x1)
-          scheduleFeedback(() => {
-            setEnemyHitSlots([]);
-            setPlayerHitSlots([]);
-            setFaintingSlots([]);
-            setStageShake('none');
-            setImpactFlash(null);
-            setMoveBanner(null);
-            setStageDim(null);
-            playMoveStep(idx + 1);
-          }, stepMs(newlyFainted.length || cues[cursor]?.beforeMove === idx + 1 ? HP_TRAVEL_MS + 40 : 180));
-        }, stepMs(115));
-      }, stepMs(80));
+        for (const target of targets) {
+          const label = target.result && resultLabel(target.result);
+          if (!label) continue;
+          const list = target.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
+          const mon = list[target.slot];
+          if (!mon) continue;
+          setAutoClearingDelta(target.side, target.slot, {
+            key: nextFxId(), uid: mon.uid, text: label, positive: false, neutral: true,
+          });
+        }
+
+        setEnemyHitSlots(eHit);
+        setPlayerHitSlots(pHit);
+        setFaintingSlots(newlyFainted);
+
+        if (eHit.length > 0 || pHit.length > 0) {
+          if (anyCrit || anySuper || vfx.intensity !== 'normal') {
+            setImpactFlash({
+              key: nextFxId(),
+              color: anyCrit
+                ? 'rgba(254,240,138,0.48)'
+                : vfx.intensity === 'signature'
+                  ? `${vfx.color}55`
+                  : 'rgba(255,255,255,0.28)',
+            });
+          }
+          const heavyShake = anyCrit || anySuper || vfx.intensity !== 'normal';
+          battleAudio.playHit(heavyShake);
+          setStageShake(heavyShake ? 'heavy' : 'sm');
+          triggerHaptic(heavyShake ? [26, 32, 58] : 18);
+        }
+
+        // Clear step transient flags & launch next move (total ~375ms/move at x1)
+        scheduleFeedback(() => {
+          setEnemyHitSlots([]);
+          setPlayerHitSlots([]);
+          setFaintingSlots([]);
+          setStageShake('none');
+          setImpactFlash(null);
+          setMoveBanner(null);
+          setStageDim(null);
+          setActiveActor(null);
+          setCanvasVfx(null);
+          playMoveStep(idx + 1);
+        }, stepMs(newlyFainted.length || cues[cursor]?.beforeMove === idx + 1 ? HP_TRAVEL_MS + 40 : 180));
+      }, stepMs(195));
     };
 
     if (recoveryDelay) scheduleFeedback(() => playMoveStep(0), recoveryDelay);
@@ -1469,6 +1452,9 @@ export function BattleArena({
     });
   }, [snapshot.doubles, snapshot.activeControlSlot, snapshot.turn]);
 
+  const deltaColor = (delta: FloatingDelta) =>
+    delta.neutral ? 'bg-slate-700/95' : delta.positive ? 'bg-emerald-600/95' : 'bg-rose-600/95';
+
   const getSpriteMotionClass = (side: 'player' | 'enemy', slot: number, isHit: boolean) => {
     if (faintingSlots.some((f) => f.side === side && f.slot === slot)) {
       return 'animate-faint-drop';
@@ -1496,13 +1482,13 @@ export function BattleArena({
           weather={snapshot.weather}
           terrain={snapshot.terrain}
           pseudoWeathers={snapshot.pseudoWeathers}
-          stageClassName={`${snapshot.doubles ? '!h-[clamp(188px,27.5dvh,222px)] ' : ''}${
+          stageClassName={`battle-stage-motion ${snapshot.doubles ? '!h-[clamp(188px,27.5dvh,222px)] ' : ''}${
             speedMode === 2 ? 'battle-speed-2x ' : speedMode === 'skip' ? 'battle-speed-skip ' : ''
           }${
             stageShake === 'heavy'
-              ? 'animate-screen-shake-heavy'
+              ? 'battle-kick-heavy'
               : stageShake === 'sm'
-                ? 'animate-screen-shake-sm'
+                ? 'battle-kick-sm'
                 : ''
           }`}
         >
@@ -1531,7 +1517,7 @@ export function BattleArena({
         {impactFlash && (
           <div
             key={`flash-${impactFlash.key}`}
-            className="animate-impact-flash pointer-events-none absolute inset-0 z-30"
+            className="animate-impact-flash pointer-events-none absolute inset-0 z-[19]"
             style={{ background: impactFlash.color }}
           />
         )}
@@ -1623,6 +1609,7 @@ export function BattleArena({
                     />
                   </div>
                   <div
+                    data-vfx-anchor="enemy-0"
                     className={`absolute right-[6%] top-[16%] flex h-[96px] w-[140px] shrink-0 items-end justify-center ${
                       isActingDash ? 'z-[24]' : 'z-10'
                     }`}
@@ -1662,7 +1649,7 @@ export function BattleArena({
                             {delta.callout}
                           </span>
                         )}
-                        <span className="rounded-full bg-rose-600/95 px-2 py-0.5 text-xs font-black text-white shadow-lg ring-1 ring-white/30">
+                        <span className={`rounded-full ${deltaColor(delta)} px-2 py-0.5 text-xs font-black text-white shadow-lg ring-1 ring-white/30`}>
                           {delta.text}
                         </span>
                       </div>
@@ -1760,6 +1747,7 @@ export function BattleArena({
                         disabled={enemy.fainted}
                         aria-label={`选择敌方${slotNum}号位 ${getSpeciesZh(enemy.speciesId, enemy.name)}`}
                         onClick={() => !enemy.fainted && setSelectedTargetSlot(slotNum)}
+                        data-vfx-anchor={`enemy-${idx}`}
                         className={`absolute flex cursor-pointer items-end justify-center bg-transparent p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${posCls} ${
                           enemy.fainted && !faintingSlots.some((f) => f.side === 'enemy' && f.slot === idx)
                             ? 'pointer-events-none opacity-35 grayscale'
@@ -1804,7 +1792,7 @@ export function BattleArena({
                                 {delta.callout}
                               </span>
                             )}
-                            <span className="rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[10px] font-black text-white shadow">
+                            <span className={`rounded-full ${deltaColor(delta)} px-1.5 py-0.5 text-[10px] font-black text-white shadow`}>
                               {delta.text}
                             </span>
                           </div>
@@ -1842,6 +1830,7 @@ export function BattleArena({
               return (
                 <>
                   <div
+                    data-vfx-anchor="player-0"
                     className={`absolute bottom-[5%] left-[5%] flex h-[108px] w-[148px] shrink-0 items-end justify-center ${
                       isActingDash ? 'z-[24]' : 'z-10'
                     }`}
@@ -1872,7 +1861,7 @@ export function BattleArena({
                         )}
                         <span
                           className={`rounded-full px-2 py-0.5 text-xs font-black text-white shadow-lg ring-1 ring-white/30 ${
-                            delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
+                            deltaColor(delta)
                           }`}
                         >
                           {delta.text}
@@ -2004,7 +1993,7 @@ export function BattleArena({
                             )}
                             <span
                               className={`rounded-full px-1.5 py-0.5 text-[10px] font-black text-white shadow ${
-                                delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
+                                deltaColor(delta)
                               }`}
                             >
                               {delta.text}
@@ -2037,6 +2026,7 @@ export function BattleArena({
                     return isAllyTapAllowed ? (
                       <button
                         key={`player-sprite-${mon.uid}-${idx}`}
+                        data-vfx-anchor={`player-${idx}`}
                         type="button"
                         aria-label={`指向队友 ${getSpeciesZh(mon.speciesId, mon.name)}`}
                         onClick={() => setSelectedTargetSlot(-(idx + 1))}
@@ -2047,6 +2037,7 @@ export function BattleArena({
                     ) : (
                       <div
                         key={`player-sprite-${mon.uid}-${idx}`}
+                        data-vfx-anchor={`player-${idx}`}
                         className={`absolute flex items-end justify-center ${posCls}`}
                       >
                         {inner}

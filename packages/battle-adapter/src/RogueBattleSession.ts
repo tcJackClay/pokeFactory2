@@ -1291,6 +1291,26 @@ export class RogueBattleSession {
         }
       }
 
+      if (activeMoveEvent && !isInitialEntry) {
+        // A spread move may miss one slot while hitting another. Keep the
+        // protocol's outcome per target instead of guessing from translated text.
+        const target = parseIdentTarget(cmd === '-miss' ? parts[3] : parts[2]);
+        const guarded = cmd === '-block' || (cmd === '-activate' && (
+          ['protect', 'detect', 'spikyshield', 'kingsshield', 'banefulbunker', 'obstruct',
+            'silktrap', 'burningbulwark', 'maxguard', 'quickguard', 'wideguard', 'craftyshield',
+            'matblock', 'psychicterrain'].includes(normalizeLogKey(parts[3])) ||
+          (normalizeLogKey(parts[3]) === 'substitute' && extraTags.includes('[damage]'))
+        ));
+        if (target && (guarded || cmd === '-miss')) {
+          (activeMoveEvent.targetResults ??= []).push({ ...target, result: guarded ? 'blocked' : 'miss' });
+        }
+        if (target && cmd === '-hitcount' && Number(parts[3]) > 1) {
+          getOrCreateHit(activeMoveEvent, target.side, target.slot).hitCount = Number(parts[3]);
+        }
+        if (cmd === '-fail' || cmd === '-notarget' || cmd === '-nothing') activeMoveEvent.failed = true;
+        if (cmd === '-prepare') activeMoveEvent.preparing = true;
+      }
+
       if (cmd === 'turn') {
         const parsedTurn = Number(parts[2]);
         if (Number.isFinite(parsedTurn) && parsedTurn > 0) {
@@ -1358,6 +1378,13 @@ export class RogueBattleSession {
               target: dexMove.exists ? dexMove.target : undefined,
               isZOrMax: isZOrMax || undefined,
             };
+            if (moveEvent.category === 'Status') {
+              const spread = extraTags.find(tag => tag.startsWith('[spread] '));
+              for (const ident of spread?.slice(9).split(/[,\s]+/) ?? []) {
+                const t = parseIdentTarget(ident);
+                if (t) (moveEvent.targetResults ??= []).push({ ...t, result: 'support' });
+              }
+            }
             this.lastTurnMoves.push(moveEvent);
             activeMoveEvent = moveEvent;
           }

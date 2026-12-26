@@ -283,6 +283,7 @@ export interface BattleTurnMoveHit {
   superEffective?: boolean;
   resisted?: boolean;
   immune?: boolean;
+  hitCount?: number;
   fainted?: boolean;
 }
 
@@ -299,7 +300,11 @@ export interface BattleTurnMoveEvent {
   target?: string;
   isZOrMax?: boolean;
   hits?: BattleTurnMoveHit[];
+  /** Non-damage recipients, including the missed slots of a mixed spread move. */
+  targetResults?: Array<{ side: 'player' | 'enemy'; slot: number; result: 'miss' | 'blocked' | 'support' }>;
   missed?: boolean;
+  failed?: boolean;
+  preparing?: boolean;
 }
 
 export interface BattleSnapshot {
