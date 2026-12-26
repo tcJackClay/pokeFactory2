@@ -166,6 +166,7 @@ export interface BattleConfig {
   initialPlayerIntel?: Record<string, RevealedMonIntelSnapshot>;
   playerHabitPrior?: AiPlayerModelSnapshot;
   wildCaptureBonusMult?: number; // Marts Catch Master + Character Card wild capture boost
+  firstKoPartyHealRatio?: number; // Battle-local character bonus for gatekeeper and hideout finale fights
   cardExpMult?: number; // Character Card EXP multiplier (e.g. Wally 1.15x)
   trainerBountyMult?: number; // Character Card trainer/boss bounty multiplier (e.g. Nemona 1.20x)
   battleSeed?: string; // Deterministic seed for Dynamax vs Tera coin-flip when both held

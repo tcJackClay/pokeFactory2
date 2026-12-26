@@ -29,6 +29,7 @@ export interface RogueBattleHookConfig {
   frostbiteBySideIndex?: string[];
   rng?: () => number;
   onLog?: (text: string, kind: 'status') => void;
+  firstKoPartyHealRatio?: number;
 }
 
 const NATURE_STAT_MODS: Record<string, { plus?: string; minus?: string }> = {
@@ -122,6 +123,8 @@ export function serializeTeraMap(
 export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfig): void {
   ensureBalancePatchesApplied();
   const origRunEvent = battle.runEvent.bind(battle);
+  // Cloned battles already carry the opponent's faint count. Never re-arm a spent bonus.
+  let firstKoHeal = battle.p2.totalFainted ? 0 : cfg.firstKoPartyHealRatio;
   const teraEnabled = Boolean(cfg.teraEnabled);
   const patchMode = Boolean(cfg.patchMode);
   const charms = cfg.activeCharms ?? [];
@@ -390,6 +393,19 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
       onEffect as never,
       fastExit as never
     );
+
+    if (eventid === 'Faint' && firstKoHeal && (target as SimPokemon | undefined)?.side === battle.p2) {
+      // Apply before the next action, even in doubles. A full party still spends its one trigger.
+      const ratio = firstKoHeal;
+      firstKoHeal = 0;
+      let restored = false;
+      for (const mon of battle.p1.pokemon) {
+        if (mon.fainted || mon.hp <= 0 || !mon.heal(Math.ceil(mon.maxhp * ratio))) continue;
+        restored = true;
+        if (mon.isActive) battle.add('-heal', mon, mon.getHealth, '[silent]');
+      }
+      if (restored) battle.add('-firstkoheal');
+    }
 
     // Patch Mode: re-apply revised types/stats on AfterMega, clear Frostbite on Faint/Natural Cure/Cure moves,
     // handle Frostbite SpA halving, end-of-turn 1/16 chip, and Revised Move priority/hit hooks

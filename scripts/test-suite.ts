@@ -17,6 +17,7 @@ import './contest-checkpoint.test.js';
 import './battle-revive.test.js';
 import './battle-entry.test.js';
 import './battle-faints.test.js';
+import './silver-first-ko.test.js';
 import './victory-recovery.test.js';
 import './recovery-feedback.test.js';
 import {

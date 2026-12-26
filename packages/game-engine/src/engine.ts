@@ -9878,18 +9878,9 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     if (roomSpecificAchieved) {
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MAP_SPECIFIC_EVENT', run, questCtx));
       const runCard = getCharacterCardById(run.equippedCardId || profile.equippedCardId || 'brendan');
-      // Silver Option A passive: +₽800 & +25% HP heal when defeating Evil Team Hideout Boss
-      if (node.roomType === 'TEAM_HIDEOUT') {
-        if (runCard.rivalOrHideoutBountyMoney) {
-          run.money += runCard.rivalOrHideoutBountyMoney;
-        }
-        if (runCard.rivalOrHideoutHealRatio && run.healingFlaskEnabled) {
-          run.party = run.party.map((m) =>
-            m.currentHp > 0
-              ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.ceil(m.maxHp * runCard.rivalOrHideoutHealRatio!)) }
-              : m
-          );
-        }
+      // Silver's healing happens on the first KO in battle. Only the bounty waits for victory.
+      if (node.roomType === 'TEAM_HIDEOUT' && runCard.rivalOrHideoutBountyMoney) {
+        run.money += runCard.rivalOrHideoutBountyMoney;
       }
       // Iono Option A passive: +₽600 livestream tip on completing special encounter rooms
       if (
