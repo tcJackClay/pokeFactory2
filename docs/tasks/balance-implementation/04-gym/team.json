@@ -1,0 +1,308 @@
+{
+  "seed": "review-5",
+  "gym": "第4道馆 · 亚莎（火系）",
+  "before": [
+    {
+      "species": "marowakalola",
+      "name": "阿罗拉嘎啦嘎啦",
+      "level": 44,
+      "hp": 110,
+      "uid": "mon_marowakalola_r4uv40_93lpe",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "咒术之躯",
+      "nature": "Timid",
+      "item": "无",
+      "moves": [
+        "暗影之骨",
+        "跺脚",
+        "蛮干",
+        "磷火"
+      ],
+      "ids": [
+        "shadowbone",
+        "stompingtantrum",
+        "endeavor",
+        "willowisp"
+      ]
+    },
+    {
+      "species": "simisear",
+      "name": "爆香猿",
+      "level": 44,
+      "hp": 123,
+      "uid": "mon_simisear_vt2vy3_3lud9",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "猛火",
+      "nature": "Quiet",
+      "item": "生命宝珠",
+      "moves": [
+        "诡计",
+        "大字爆炎",
+        "打草结",
+        "真气弹"
+      ],
+      "ids": [
+        "nastyplot",
+        "fireblast",
+        "grassknot",
+        "focusblast"
+      ]
+    },
+    {
+      "species": "rapidash",
+      "name": "烈焰马",
+      "level": 44,
+      "hp": 114,
+      "uid": "mon_rapidash_fwmefb_w5je",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "引火",
+      "nature": "Adamant",
+      "item": "厚底靴",
+      "moves": [
+        "剑舞",
+        "闪焰冲锋",
+        "日光刃",
+        "十万马力"
+      ],
+      "ids": [
+        "swordsdance",
+        "flareblitz",
+        "solarblade",
+        "highhorsepower"
+      ]
+    },
+    {
+      "species": "houndoom",
+      "name": "黑鲁加",
+      "level": 44,
+      "hp": 123,
+      "uid": "mon_houndoom_xgik11_44eza",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "引火",
+      "nature": "Relaxed",
+      "item": "气势披带",
+      "moves": [
+        "喷射火焰",
+        "恶之波动",
+        "日光束",
+        "诡计"
+      ],
+      "ids": [
+        "flamethrower",
+        "darkpulse",
+        "solarbeam",
+        "nastyplot"
+      ]
+    },
+    {
+      "species": "torkoal",
+      "name": "煤炭龟",
+      "level": 45,
+      "hp": 121,
+      "uid": "mon_torkoal_40gp43_73mjl",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "日照",
+      "nature": "Hardy",
+      "item": "炽热岩石",
+      "moves": [
+        "喷烟",
+        "扑击",
+        "隐形岩",
+        "高速旋转"
+      ],
+      "ids": [
+        "lavaplume",
+        "bodypress",
+        "stealthrock",
+        "rapidspin"
+      ]
+    }
+  ],
+  "after": [
+    {
+      "species": "marowakalola",
+      "name": "阿罗拉嘎啦嘎啦",
+      "level": 44,
+      "hp": 110,
+      "uid": "mon_marowakalola_r4uv40_93lpe",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "咒术之躯",
+      "nature": "Timid",
+      "item": "无",
+      "moves": [
+        "暗影之骨",
+        "跺脚",
+        "蛮干",
+        "磷火"
+      ],
+      "ids": [
+        "shadowbone",
+        "stompingtantrum",
+        "endeavor",
+        "willowisp"
+      ]
+    },
+    {
+      "species": "simisear",
+      "name": "爆香猿",
+      "level": 44,
+      "hp": 123,
+      "uid": "mon_simisear_vt2vy3_3lud9",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "猛火",
+      "nature": "Bashful",
+      "item": "无",
+      "moves": [
+        "大字爆炎",
+        "咬碎",
+        "烈焰溅射",
+        "咬住"
+      ],
+      "ids": [
+        "fireblast",
+        "crunch",
+        "flameburst",
+        "bite"
+      ]
+    },
+    {
+      "species": "rapidash",
+      "name": "烈焰马",
+      "level": 44,
+      "hp": 114,
+      "uid": "mon_rapidash_fwmefb_w5je",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "引火",
+      "nature": "Adamant",
+      "item": "厚底靴",
+      "moves": [
+        "剑舞",
+        "闪焰冲锋",
+        "日光刃",
+        "十万马力"
+      ],
+      "ids": [
+        "swordsdance",
+        "flareblitz",
+        "solarblade",
+        "highhorsepower"
+      ]
+    },
+    {
+      "species": "houndoom",
+      "name": "黑鲁加",
+      "level": 44,
+      "hp": 123,
+      "uid": "mon_houndoom_xgik11_44eza",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "引火",
+      "nature": "Relaxed",
+      "item": "气势披带",
+      "moves": [
+        "喷射火焰",
+        "恶之波动",
+        "日光束",
+        "诡计"
+      ],
+      "ids": [
+        "flamethrower",
+        "darkpulse",
+        "solarbeam",
+        "nastyplot"
+      ]
+    },
+    {
+      "species": "torkoal",
+      "name": "煤炭龟",
+      "level": 45,
+      "hp": 121,
+      "uid": "mon_torkoal_40gp43_73mjl",
+      "ivs": {
+        "hp": 8,
+        "atk": 8,
+        "def": 8,
+        "spa": 8,
+        "spd": 8,
+        "spe": 8
+      },
+      "ability": "日照",
+      "nature": "Hardy",
+      "item": "炽热岩石",
+      "moves": [
+        "喷烟",
+        "扑击",
+        "隐形岩",
+        "高速旋转"
+      ],
+      "ids": [
+        "lavaplume",
+        "bodypress",
+        "stealthrock",
+        "rapidspin"
+      ]
+    }
+  ]
+}

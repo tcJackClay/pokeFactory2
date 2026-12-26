@@ -29,7 +29,7 @@ import {
   isLegendaryOrMythicalSpecies,
 } from './encounters.js';
 import { getEffectiveSpeciesTypes } from './balancePatch.js';
-import { createRogueMon, isSimBattleSpecies } from './monFactory.js';
+import { createRogueMon, getMonRelearnableMoves, isSimBattleSpecies } from './monFactory.js';
 
 const BOSS_TACTICAL_ITEMS = [
   'Leftovers',
@@ -190,6 +190,11 @@ const DOUBLES_ONLY_MOVES = new Set([
   'wideguard',
 ]);
 
+// A regular singles set starts without a held item, a consumed berry or a partner.
+const UNSUPPORTED_EMPTY_HANDED_MOVES = new Set([
+  ...DOUBLES_ONLY_MOVES, 'fling', 'naturalgift', 'recycle', 'belch',
+]);
+
 const CHOICE_ALLOWED_STATUS = new Set(['trick', 'switcheroo', 'sleeptalk']);
 const FLAME_ORB_SAFE_ABILITIES = new Set(['guts', 'flareboost', 'magicguard', 'quickfeet', 'marvelscale']);
 const TOXIC_ORB_SAFE_ABILITIES = new Set(['poisonheal', 'toxicboost', 'magicguard', 'quickfeet', 'marvelscale', 'guts']);
@@ -299,11 +304,7 @@ function finalizeTrainerHeldItem(
   return item;
 }
 
-/**
- * Selects a Showdown/Smogon competitive build (moves, held item, ability, nature, teraType)
- * for an enemy or rental Pokémon, obeying GBA difficulty/stage rules & per-team item dedup.
- */
-export function buildTrainerMonWithCompetitiveSet(opts: {
+interface TrainerMonOptions {
   sp: Species;
   level: number;
   difficulty: DifficultyPreset;
@@ -320,18 +321,18 @@ export function buildTrainerMonWithCompetitiveSet(opts: {
   scratch: TrainerHeldItemScratch;
   patchMode?: boolean;
   rng: () => number;
-}): RogueMonInstance {
-  const { sp, level, difficulty, stage, isKeyTrainer, monIndex, totalMonCount, doubles, isToughRoute, isBattleSim, fixedIv, shiny, pokeball, scratch, patchMode, rng } = opts;
+}
 
-  const useComp = shouldUseCompetitiveSet({
-    difficulty,
-    stage,
-    isKeyTrainer,
-    monIndex,
-    totalMonCount,
-    isToughRoute,
-    isBattleSim,
-  });
+/**
+ * Selects a Showdown/Smogon competitive build (moves, held item, ability, nature, teraType)
+ * for an enemy or rental Pokémon, obeying GBA difficulty/stage rules & per-team item dedup.
+ */
+export function buildTrainerMonWithCompetitiveSet(opts: TrainerMonOptions): RogueMonInstance {
+  return buildTrainerMon(opts, shouldUseCompetitiveSet(opts));
+}
+
+function buildTrainerMon(opts: TrainerMonOptions, useComp: boolean): RogueMonInstance {
+  const { sp, level, difficulty, stage, isKeyTrainer, doubles, isBattleSim, fixedIv, shiny, pokeball, scratch, patchMode, rng } = opts;
 
   const useValidNature = isBattleSim || shouldUseValidNature(difficulty, stage, isKeyTrainer);
   const useValidTera = isBattleSim || shouldUseValidTeraType(difficulty, stage, isKeyTrainer);
@@ -1439,6 +1440,8 @@ export function calculateAuthenticRivalLevel(softLevelCap: number, diffBonus = 0
 
 export interface TrainerEncounterParams {
   seed: string;
+  /** Independent seed for the standard campaign's Gym 4 second slot. */
+  gymFourSecondSlotSeed?: string;
   pokedexVariant?: string;
   evilTeamId?: string;
   teamBossTrainerId?: string;
@@ -1877,7 +1880,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   const bossScratch = createHeldItemScratch();
   const enemyTeam = speciesList.map((sp, idx) => {
     const isAce = idx === speciesList.length - 1;
-    return buildTrainerMonWithCompetitiveSet({
+    const options: TrainerMonOptions = {
       sp,
       level: Math.min(params.levelCap, isAce ? bossAceLevel : baseBossLevel),
       difficulty,
@@ -1892,7 +1895,27 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       scratch: bossScratch,
       patchMode: Boolean(params.patchMode),
       rng,
-    });
+    };
+    // Consume the original draws and item reservations so every other slot stays identical.
+    const original = buildTrainerMonWithCompetitiveSet(options);
+    if (
+      idx === 1 && params.stage === 3 && speciesList.length === 5 && difficulty === 'AVERAGE' &&
+      !params.doubles && !params.patchMode && params.gymFourSecondSlotSeed !== undefined
+    ) {
+      const regular = buildTrainerMon({
+        ...options,
+        scratch: createHeldItemScratch(),
+        rng: createEncounterRng(params.gymFourSecondSlotSeed),
+      }, false);
+      if (regular.moves.some(m => UNSUPPORTED_EMPTY_HANDED_MOVES.has(m.id))) {
+        const usable = [...regular.moves, ...getMonRelearnableMoves(regular)]
+          .filter(m => !UNSUPPORTED_EMPTY_HANDED_MOVES.has(m.id));
+        if (usable.length) regular.moves = usable.slice(0, 4);
+      }
+      regular.uid = original.uid;
+      return regular;
+    }
+    return original;
   });
 
   const env = resolveBossInitialEnvironment(resolvedSpecialty, difficulty, params.stage);
