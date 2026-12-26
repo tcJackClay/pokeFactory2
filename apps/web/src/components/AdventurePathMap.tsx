@@ -18,6 +18,7 @@ import { NoticeBar } from './WfUi';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted, hasReachableNurse, hasRevive } from '../utils/battleEntry';
 import { resumeHint } from '../utils/runRecovery';
+import { getPathPreview, routePreviewText } from './adventurePathPreview';
 
 export interface AdventureMapRoomMeta {
   label: string;
@@ -261,22 +262,10 @@ export function AdventurePathMap({
     return { layers: ordered, nodeMap: map };
   }, [run.nodes]);
 
-  // Compute future reachable set (BFS forward from selectableNodeIds) to distinguish reachable vs sealed/missed nodes
-  const reachableFutureIds = useMemo(() => {
-    const set = new Set<string>();
-    const queue = [...selectableNodeIds];
-    while (queue.length > 0) {
-      const id = queue.shift()!;
-      if (set.has(id)) continue;
-      set.add(id);
-      const node = nodeMap.get(id);
-      if (!node) continue;
-      for (const nextId of node.nextIds) {
-        if (!set.has(nextId)) queue.push(nextId);
-      }
-    }
-    return set;
-  }, [selectableNodeIds, nodeMap]);
+  const { hasFork, reachableFutureIds, previewIds, entersOnTap } = useMemo(
+    () => getPathPreview(nodeMap, selectableNodeIds, selectedNode?.id),
+    [nodeMap, selectableNodeIds, selectedNode?.id]
+  );
 
   // Layout geometry tuned for 360px–390px mobile portrait (zero horizontal overflow)
   const MAP_W = 332;
@@ -368,14 +357,8 @@ export function AdventurePathMap({
   }, [selectedNode?.id]);
 
   const handleNodeTap = (node: AdventureNode) => {
-    const isSelectable = selectableNodeIds.includes(node.id);
-    // Instant traversal for safe PASS shortcut tiles when selectable
-    if (node.roomType === 'PASS' && isSelectable && !loading) {
-      onEnterNode(node);
-      return;
-    }
-    // Re-tapping an already selected selectable node enters immediately
-    if (selectedNode?.id === node.id && isSelectable && !loading) {
+    if (loading || busyNodeAction) return;
+    if (entersOnTap(node)) {
       onEnterNode(node);
       return;
     }
@@ -457,6 +440,7 @@ export function AdventurePathMap({
           />
           {/* SVG Terrain Decor + Sand-Trail & Path Connections */}
           <svg
+            aria-hidden="true"
             width={MAP_W}
             height={MAP_H}
             className="pointer-events-none absolute inset-0 overflow-visible"
@@ -485,12 +469,15 @@ export function AdventurePathMap({
                   !isActiveEdge &&
                   reachableFutureIds.has(from.id) &&
                   reachableFutureIds.has(toId);
+                const onPreview =
+                  previewIds?.has(toId) && (fromIsCurrent ? toId === selectedNode?.id : previewIds.has(from.id));
+                const faded = previewIds && !onPreview && (isActiveEdge || isFutureEdge);
 
                 const midY = (p1.y + p2.y) / 2;
                 const d = `M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}`;
 
                 return (
-                  <g key={`${from.id}-${toId}`}>
+                  <g key={`${from.id}-${toId}`} opacity={faded ? 0.35 : 1}>
                     {/* Warm Sand-Road Base Trail (dark-mode aware) */}
                     <path
                       d={d}
@@ -524,7 +511,15 @@ export function AdventurePathMap({
                           strokeLinecap="round"
                         />
                       </>
-                    ) : isActiveEdge ? (
+                    ) : onPreview ? (
+                      <path
+                        d={d}
+                        fill="none"
+                        className="stroke-[color:var(--skin-accent-strong)] dark:stroke-[color:var(--skin-accent-light)]"
+                        strokeWidth={3.5}
+                        strokeLinecap="round"
+                      />
+                    ) : isActiveEdge && !faded ? (
                       <path
                         d={d}
                         fill="none"
@@ -570,6 +565,12 @@ export function AdventurePathMap({
             const isCurrent = run.currentNodeId === node.id;
             const isSelected = selectedNode?.id === node.id;
             const isFuture = !isVisited && !isSelectable && reachableFutureIds.has(node.id);
+            const wouldMiss = previewIds && !isVisited && !isCurrent && reachableFutureIds.has(node.id) && !previewIds.has(node.id);
+            const previewClass = wouldMiss
+              ? 'opacity-60 grayscale-[65%]'
+              : previewIds && isSelected ? 'scale-105' : '';
+            const previewHint = wouldMiss ? '，按当前预览会错过' : '';
+            const pressed = hasFork && isSelectable ? isSelected : undefined;
             const isBlocked =
               !isVisited && !isSelectable && !isFuture && (run.currentNodeId !== null || node.depth <= currentDepth);
 
@@ -589,13 +590,14 @@ export function AdventurePathMap({
                 <button
                   key={node.id}
                   type="button"
-                  aria-label={`${bossTitle}${isSelectable ? '，可进入备战' : isVisited ? '，已通过' : '，守关'}`}
+                  aria-label={`${bossTitle}${isSelectable ? '，可进入备战' : isVisited ? '，已通过' : '，守关'}${previewHint}`}
+                  aria-pressed={pressed}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleNodeTap(node);
                   }}
                   style={{ left: pos.x, top: pos.y }}
-                  className={`absolute flex w-[220px] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-b-2xl rounded-t-[56px] border-2 px-3.5 pb-2.5 pt-2 transition active:scale-[0.98] ${
+                  className={`absolute flex ${previewClass} w-[220px] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-b-2xl rounded-t-[56px] border-2 px-3.5 pb-2.5 pt-2 transition active:scale-[0.98] ${
                     isSelectable
                       ? 'z-20 border-[#f59e0b] bg-gradient-to-b from-[#fffbeb] to-[var(--wf-bg-panel)] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35 dark:from-[#3a2a0c]'
                       : isSelected
@@ -626,13 +628,14 @@ export function AdventurePathMap({
                   key={node.id}
                   type="button"
                   title="安全捷径"
-                  aria-label={`安全捷径${isSelectable ? '，可通过' : isVisited ? '，已通过' : isBlocked ? '，已封路' : ''}`}
+                  aria-label={`安全捷径${isSelectable ? '，可通过' : isVisited ? '，已通过' : isBlocked ? '，已封路' : ''}${previewHint}`}
+                  aria-pressed={pressed}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleNodeTap(node);
                   }}
                   style={{ left: pos.x, top: pos.y }}
-                  className={`absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 transition active:scale-95 ${
+                  className={`absolute flex ${previewClass} h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 transition active:scale-95 ${
                     isSelectable
                       ? 'z-20 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] shadow-[0_4px_12px_rgba(31,195,179,0.28)] ring-4 ring-[color:var(--skin-accent)]/25'
                       : isCurrent
@@ -690,7 +693,8 @@ export function AdventurePathMap({
                 key={node.id}
                 type="button"
                 title={subLabel ? `${primaryLabel} · ${subLabel}` : primaryLabel}
-                aria-label={nodeAriaLabel}
+                aria-label={nodeAriaLabel + previewHint}
+                aria-pressed={pressed}
                 onClick={(e) => {
                   e.stopPropagation();
                   handleNodeTap(node);
@@ -710,7 +714,7 @@ export function AdventurePathMap({
                             ? 'var(--wf-border-panel)'
                             : effectiveBorderHex,
                 }}
-                className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center border-2 bg-[var(--wf-bg-panel)] transition active:scale-95 ${
+                className={`absolute flex ${previewClass} -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center border-2 bg-[var(--wf-bg-panel)] transition active:scale-95 ${
                   isMajor
                     ? 'h-[58px] w-[58px] rounded-[20px_7px_20px_7px]'
                     : isRoute
@@ -731,7 +735,7 @@ export function AdventurePathMap({
                 }`}
               >
                 {/* Major encounter halo (tier 2) */}
-                {isMajor && !isVisited && !isBlocked && (
+                {isMajor && !isVisited && !isBlocked && !wouldMiss && (
                   <span
                     aria-hidden="true"
                     className="map-major-glow pointer-events-none absolute -inset-1.5 -z-10 rounded-[24px_10px_24px_10px]"
@@ -867,16 +871,11 @@ export function AdventurePathMap({
                   DAYCARE: '护士满血+补壶 · 树果 / 薄荷 / 快递与电话',
                   FULL: '护士满血+补壶 · 全货架 / 招式教学 / 快递',
                 };
-                const routeSubDesc: Record<string, string> = {
-                  CALM: '4 处野生点 + 1 名训练家',
-                  AVERAGE: '5 处野生点 + 2 名训练家',
-                  TOUGH: '6 处高阶野生点 + 2 名强力训练家',
-                };
                 let previewDesc = ROOM_VISUAL_META[selectedNode.roomType].desc;
                 if (selectedNode.roomType === 'RESTSTOP' && selectedNode.subType && restSubDesc[selectedNode.subType]) {
                   previewDesc = restSubDesc[selectedNode.subType];
-                } else if (selectedNode.roomType === 'ROUTE' && selectedNode.subType && routeSubDesc[selectedNode.subType]) {
-                  previewDesc = routeSubDesc[selectedNode.subType];
+                } else if (selectedNode.roomType === 'ROUTE') {
+                  previewDesc = routePreviewText(run, selectedNode.subType);
                 }
                 if (selectedNode.roomType === 'BOSS') {
                   const scouted = run.signIntelBought?.[`s${run.stage}`];
@@ -900,7 +899,7 @@ export function AdventurePathMap({
                     ? '先完成当前节点'
                     : null;
                 return (
-                  <span className="block truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  <span className="line-clamp-2 text-[10px] font-bold leading-snug text-[var(--wf-ink-muted)]">
                     {lockHint ? `${lockHint} · ${previewDesc}` : previewDesc}
                   </span>
                 );

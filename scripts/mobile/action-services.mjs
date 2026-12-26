@@ -224,17 +224,28 @@ export async function service(s, kind) {
       ...(kind === 'phone' ? ['daycare phone unlocked in DAYCARE reststop'] : kind === 'heal' ? ['lead at 1 HP'] : [])];
   });
   const next = () => safariBuy(s);
-  if (kind === 'passage') return { action: 'runs/enter-node',
-    control: s.page.locator('main button[style*="left:"][style*="top:"]').nth(opening.run.nodes.findIndex(n => n.id === s.nodeId)),
-    expect: body => assert.equal(body.nodeId, s.nodeId),
-    verify: (_b, a, response, d) => {
-      assert.equal(a.run.current, s.nodeId);
-      assert.equal(a.run.active, null);
-      assert.equal(d.run.rooms, 1);
-      assert.deepEqual(d.run.completed.added, [s.nodeId]);
-      assert(response.selectable?.length);
-    },
-    done: () => map(s).waitFor(), next };
+  if (kind === 'passage') {
+    const tile = s.page.locator('main button[style*="left:"][style*="top:"]').nth(opening.run.nodes.findIndex(n => n.id === s.nodeId));
+    const branch = opening.selectableNodeIds.length > 1;
+    const control = branch ? button(s.page, '通过') : tile;
+    if (branch) {
+      const offset = s.result.apiRequests.length;
+      await s.tap(tile, 'preview-passage');
+      await control.waitFor();
+      assert(!s.result.apiRequests.slice(offset).some(r => r.action === 'runs/enter-node'));
+      await s.shot('preview-passage');
+    }
+    return { action: 'runs/enter-node', control,
+      expect: body => assert.equal(body.nodeId, s.nodeId),
+      verify: (_b, a, response, d) => {
+        assert.equal(a.run.current, s.nodeId);
+        assert.equal(a.run.active, null);
+        assert.equal(d.run.rooms, 1);
+        assert.deepEqual(d.run.completed.added, [s.nodeId]);
+        assert(response.selectable?.length);
+      },
+      done: () => map(s).waitFor(), next };
+  }
   const data = await enter(s, opening, 'service');
   if (station.includes(kind)) return rest(s, kind);
   if (kind === 'quiz') {
