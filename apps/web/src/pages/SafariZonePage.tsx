@@ -29,7 +29,7 @@ import { WfEmptyState, WfModal } from '../components/WfUi';
 import { withBase, apiFetch } from '../utils/basePath';
 import { actions } from '../utils/actionClient';
 import { battleAudio } from '../utils/battleAudio';
-import { SafariInteraction, safariFieldView, safariRatingPosition, type SafariNotice } from '../utils/safariInteraction';
+import { masterBallDecision, SafariInteraction, safariFieldView, safariRatingPosition, type SafariNotice } from '../utils/safariInteraction';
 import { countBestIvs, getIvTotal } from '../utils/pokemonStats';
 import { uiPrefs } from '../utils/uiPrefs';
 import {
@@ -305,6 +305,18 @@ export function SafariZonePage({
     }
   }
 
+  // A fast pull can start the browser's fling gesture, which then consumes the
+  // first tap on the confirmation dialog. Only the active sling owns this drag.
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!field || selectedItem !== 'master' || uiPrefs.safariTapThrow) return;
+    const ownDrag = (e: TouchEvent) => {
+      if (swipeSamplesRef.current && e.touches.length === 1 && e.cancelable) e.preventDefault();
+    };
+    field.addEventListener('touchmove', ownDrag, { passive: false });
+    return () => field.removeEventListener('touchmove', ownDrag);
+  }, [selectedItem]);
+
   // Track field dimensions via ResizeObserver so RAF never triggers layout reflow
   useEffect(() => {
     const el = fieldRef.current;
@@ -344,6 +356,15 @@ export function SafariZonePage({
     if (view.invalidAim) setNotice(null);
   }, [view.invalidAim]);
 
+  const heldSling = view.notice?.kind === 'aim' ? view.notice.sling : undefined;
+  const heldTarget = heldSling && roamingEntries.find(m => m.uid === view.aimedUid);
+  useEffect(() => {
+    if (!view.aimedUid) return;
+    const cancelAim = () => setNotice(current => current?.kind === 'aim' ? null : current);
+    document.addEventListener('visibilitychange', cancelAim);
+    return () => document.removeEventListener('visibilitychange', cancelAim);
+  }, [view.aimedUid]);
+
   // Only the field and refresh control participate. Tabs and settings remain usable.
   const fieldPress = {
     onPointerDownCapture(e: React.PointerEvent<HTMLElement>) {
@@ -379,7 +400,7 @@ export function SafariZonePage({
 
   // Pure GPU compositor RAF loop: pauses automatically when field is empty or roster modal is open
   useEffect(() => {
-    if (roamingEntries.length === 0 || rosterOpen) return;
+    if (roamingEntries.length === 0 || rosterOpen || heldSling) return;
     let rafId = 0;
     let lastTs = performance.now();
     const step = (ts: number) => {
@@ -551,7 +572,7 @@ export function SafariZonePage({
     };
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [roamingEntries.length, rosterOpen]);
+  }, [roamingEntries.length, rosterOpen, heldSling]);
 
   const handleRefreshArea = async (area: SafariZoneArea, paid: boolean) => {
     const p = profile ?? (await ensureProfile());
@@ -643,7 +664,7 @@ export function SafariZonePage({
     setFocusedUid((prev) => (nearest && prev === nearest ? null : nearest));
   };
 
-  const performThrow = async (tapX: number, tapY: number, swipe?: SwipeResult) => {
+  const performThrow = async (tapX: number, tapY: number, swipe?: SwipeResult, confirmingUid?: string) => {
     const p = profile ?? (await ensureProfile());
     if (!p || view.blocked || actions.hasReview() || roamingEntries.length === 0) return;
 
@@ -684,6 +705,11 @@ export function SafariZonePage({
 
     const now = performance.now();
     const itemDef = SAFARI_SHOP_CATALOG.find((s) => s.id === selectedItem)!;
+
+    if (confirmingUid !== undefined && (selectedItem !== 'master' || !closestEntry || closestDistPx > 48)) {
+      setNotice({ kind: 'message', text: '目标已离开，请重新瞄准' });
+      return;
+    }
 
     // Razz Berry attracts nearest mon within generous pixel radius (125px)
     if (selectedItem === 'razz') {
@@ -742,15 +768,20 @@ export function SafariZonePage({
       return;
     }
 
-    // Master Ball 2-tap confirmation (tap mode only; a deliberate swipe is its own confirmation)
-    if (!swipe && selectedItem === 'master' && view.aimedUid !== closestEntry.uid) {
-      setNotice({
-        kind: 'aim',
-        area: activeArea,
-        uid: closestEntry.uid,
-        text: `再点一次「${getSpeciesZh(closestEntry.speciesId, closestEntry.name)}」确认投掷大师球！`,
-      });
-      return;
+    if (selectedItem === 'master') {
+      const decision = masterBallDecision(closestEntry.uid, view.aimedUid, !!swipe, confirmingUid);
+      if (decision === 'stale') {
+        setNotice({ kind: 'message', text: '目标已改变，请重新瞄准' });
+        return;
+      }
+      if (decision === 'aim') {
+        setNotice({
+          kind: 'aim', area: activeArea, uid: closestEntry.uid,
+          text: `再点一次「${getSpeciesZh(closestEntry.speciesId, closestEntry.name)}」确认投掷大师球！`,
+          sling: swipe ? { x: tapX, y: tapY, swipe } : undefined,
+        });
+        return;
+      }
     }
 
     // Ball Throw: determine accuracy from pixel hit distance + shrinking ring tightness + hop dodge
@@ -970,6 +1001,7 @@ export function SafariZonePage({
         onClick={handleFieldClick}
         onPointerDown={(e) => {
           if ((e.target as Element | null)?.closest('button')) return;
+          suppressClickRef.current = false;
           if (uiPrefs.safariTapThrow || view.blocked || roamingEntries.length === 0) return;
           const el = fieldRef.current;
           if (!el) return;
@@ -1067,7 +1099,7 @@ export function SafariZonePage({
         }
       >
         {/* Overlay Status Toast (anchored at top so it never covers the bottom swipe launch zone!) */}
-        {view.notice && (
+        {view.notice && !heldSling && (
           <div
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
@@ -1521,6 +1553,38 @@ export function SafariZonePage({
           )}
         </div>
       </div>
+
+      {heldTarget && heldSling && (
+        <WfModal
+          variant="dialog"
+          title={<><ItemSprite itemKey="masterball" className="h-5 w-5" />投掷大师球？</>}
+          onClose={() => setNotice(null)}
+        >
+          <div className="mb-3 flex items-center gap-3">
+            <PokemonSprite speciesId={heldTarget.speciesId} dexNum={heldTarget.dexNum}
+              shiny={heldTarget.shiny} costumeId={heldTarget.uniqueMeta?.exoticTemplateId}
+              variant="gen5" className="h-14 w-14 shrink-0" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 font-black">
+                {heldTarget.shiny && <ShinyIcon className="h-4 w-4" />}
+                {getSpeciesZh(heldTarget.speciesId, heldTarget.name)}
+              </div>
+              <div className="text-xs font-bold text-[var(--wf-ink-muted)]">
+                {getNatureZh(heldTarget.nature)} · {getAbilityZh(heldTarget.ability)} · IV {getIvTotal(heldTarget.ivs)}
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" autoFocus className="wf-btn wf-btn-slate h-11" onClick={() => setNotice(null)}>
+              取消
+            </button>
+            <button type="button" {...fieldPress} className="wf-btn wf-btn-gold h-11"
+              onClick={() => void performThrow(heldSling.x, heldSling.y, heldSling.swipe, heldTarget.uid)}>
+              确认投掷
+            </button>
+          </div>
+        </WfModal>
+      )}
 
       {/* Safari Pool Signboard Modal (Authentic GBA Rogue_Area_SafariZone_TalkSign) */}
       {rosterOpen && (

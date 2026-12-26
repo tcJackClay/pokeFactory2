@@ -1,0 +1,343 @@
+{
+  "counts": {
+    "pending": {
+      "master": 2,
+      "safari": 3,
+      "pool": 1,
+      "roam": 1,
+      "pc": 1
+    },
+    "cancelled": {
+      "master": 2,
+      "safari": 3,
+      "pool": 1,
+      "roam": 1,
+      "pc": 1
+    },
+    "beforeReleased": {
+      "master": 1,
+      "safari": 3,
+      "pool": 0,
+      "roam": 0,
+      "pc": 2
+    },
+    "confirmed": {
+      "master": 1,
+      "safari": 3,
+      "pool": 0,
+      "roam": 0,
+      "pc": 2
+    },
+    "visibility": {
+      "master": 2,
+      "safari": 3,
+      "pool": 1,
+      "roam": 1,
+      "pc": 1
+    },
+    "firstTap": {
+      "master": 2,
+      "safari": 3,
+      "pool": 1,
+      "roam": 1,
+      "pc": 1
+    },
+    "secondTap": {
+      "master": 1,
+      "safari": 3,
+      "pool": 0,
+      "roam": 0,
+      "pc": 2
+    }
+  },
+  "rapidConfirm": [
+    {
+      "released": 90,
+      "events": [
+        [
+          "pointerdown",
+          0,
+          "DIV"
+        ],
+        [
+          "touchstart",
+          0,
+          "DIV"
+        ],
+        [
+          "pointerup",
+          55,
+          "DIV"
+        ],
+        [
+          "touchend",
+          66,
+          "DIV"
+        ],
+        [
+          "pointerdown",
+          199,
+          "确认投掷"
+        ],
+        [
+          "touchstart",
+          200,
+          "确认投掷"
+        ],
+        [
+          "pointerup",
+          277,
+          "确认投掷"
+        ],
+        [
+          "touchend",
+          277,
+          "确认投掷"
+        ],
+        [
+          "mousedown",
+          280,
+          "确认投掷"
+        ],
+        [
+          "mouseup",
+          281,
+          "确认投掷"
+        ],
+        [
+          "click",
+          281,
+          "确认投掷"
+        ]
+      ],
+      "after": {
+        "master": 1,
+        "safari": 3,
+        "pool": 0,
+        "roam": 0,
+        "pc": 2
+      },
+      "label": [
+        "大师球 · 必定收服"
+      ],
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "released": 160,
+      "events": [
+        [
+          "pointerdown",
+          0,
+          "DIV"
+        ],
+        [
+          "touchstart",
+          0,
+          "DIV"
+        ],
+        [
+          "pointerup",
+          55,
+          "DIV"
+        ],
+        [
+          "touchend",
+          67,
+          "DIV"
+        ],
+        [
+          "pointerdown",
+          278,
+          "确认投掷"
+        ],
+        [
+          "touchstart",
+          278,
+          "确认投掷"
+        ],
+        [
+          "pointerup",
+          356,
+          "确认投掷"
+        ],
+        [
+          "touchend",
+          356,
+          "确认投掷"
+        ],
+        [
+          "mousedown",
+          359,
+          "确认投掷"
+        ],
+        [
+          "mouseup",
+          360,
+          "确认投掷"
+        ],
+        [
+          "click",
+          360,
+          "确认投掷"
+        ]
+      ],
+      "after": {
+        "master": 1,
+        "safari": 3,
+        "pool": 0,
+        "roam": 0,
+        "pc": 2
+      },
+      "label": [
+        "大师球 · 必定收服"
+      ],
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "released": 230,
+      "events": [
+        [
+          "pointerdown",
+          0,
+          "DIV"
+        ],
+        [
+          "touchstart",
+          0,
+          "DIV"
+        ],
+        [
+          "pointerup",
+          55,
+          "DIV"
+        ],
+        [
+          "touchend",
+          66,
+          "DIV"
+        ],
+        [
+          "pointerdown",
+          344,
+          "确认投掷"
+        ],
+        [
+          "touchstart",
+          345,
+          "确认投掷"
+        ],
+        [
+          "pointerup",
+          422,
+          "确认投掷"
+        ],
+        [
+          "touchend",
+          423,
+          "确认投掷"
+        ],
+        [
+          "mousedown",
+          425,
+          "确认投掷"
+        ],
+        [
+          "mouseup",
+          426,
+          "确认投掷"
+        ],
+        [
+          "click",
+          426,
+          "确认投掷"
+        ]
+      ],
+      "after": {
+        "master": 1,
+        "safari": 3,
+        "pool": 0,
+        "roam": 0,
+        "pc": 2
+      },
+      "label": [
+        "大师球 · 必定收服"
+      ],
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "released": 420,
+      "events": [
+        [
+          "pointerdown",
+          0,
+          "DIV"
+        ],
+        [
+          "touchstart",
+          1,
+          "DIV"
+        ],
+        [
+          "pointerup",
+          56,
+          "DIV"
+        ],
+        [
+          "touchend",
+          67,
+          "DIV"
+        ],
+        [
+          "pointerdown",
+          534,
+          "确认投掷"
+        ],
+        [
+          "touchstart",
+          534,
+          "确认投掷"
+        ],
+        [
+          "pointerup",
+          612,
+          "确认投掷"
+        ],
+        [
+          "touchend",
+          612,
+          "确认投掷"
+        ],
+        [
+          "mousedown",
+          614,
+          "确认投掷"
+        ],
+        [
+          "mouseup",
+          615,
+          "确认投掷"
+        ],
+        [
+          "click",
+          615,
+          "确认投掷"
+        ]
+      ],
+      "after": {
+        "master": 1,
+        "safari": 3,
+        "pool": 0,
+        "roam": 0,
+        "pc": 2
+      },
+      "label": [
+        "大师球 · 必定收服"
+      ],
+      "errors": [],
+      "missing": 0
+    }
+  ]
+}
