@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import { countHoneyTreeMatchingSpecies } from '@rogue/battle-adapter/encounters';
-import { getHeldItemZh, getMaxPartySize, getPlayerBattleExpCap } from '@rogue/core';
+import { getHeldItemZh, getMaxPartySize } from '@rogue/core';
 import { count, type HoneyTreeData, type RogueMonInstance, type RunState } from '@rogue/shared';
 import { validHoneyTree } from '../utils/roomValidation';
 import { Sparkles, Swords } from 'lucide-react';
@@ -199,7 +199,7 @@ export function HoneyTreeView({
           kind: 'WILD',
           enemyName: `野生 ${getSpeciesZh(currentMon.speciesId, currentMon.name)}`,
           levelCap: run.levelCap,
-          softLevelCap: getPlayerBattleExpCap(run),
+          softLevelCap: run.softLevelCap ?? run.levelCap,
           stage: run.stage,
           difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,

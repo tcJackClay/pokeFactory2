@@ -6,7 +6,7 @@ import {
   createEncounterRng,
   rollWildHeldItemForSpecies,
 } from '@rogue/battle-adapter/encounters';
-import { getCharacterCardById, getMaxPartySize, getPlayerBattleExpCap, getWildChainShinyOdds, getWildIvCharmDelta } from '@rogue/core';
+import { getCharacterCardById, getMaxPartySize, getWildChainShinyOdds, getWildIvCharmDelta } from '@rogue/core';
 import type {
   FallenMonRecord,
   RouteBerryTree,
@@ -721,7 +721,7 @@ export function RouteExploreView({
           kind: activeBattle.kind,
           enemyName: activeBattle.enemyName,
           levelCap: run.levelCap,
-          softLevelCap: getPlayerBattleExpCap(run, activeBattle.doubles),
+          softLevelCap: run.softLevelCap ?? run.levelCap,
           stage: run.stage,
           difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
