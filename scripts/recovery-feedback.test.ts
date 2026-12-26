@@ -5,7 +5,7 @@ import { flaskAction, livingPartyRestored, nurseMessage, rivalWinMessage } from 
 test('rival victories only promise recovery for conscious teammates', () => {
   assert.equal(rivalWinMessage('劲敌', {}), '击败 劲敌 · 出口解封 · 未倒下的队员已完全恢复');
   assert.equal(rivalWinMessage('劲敌', { healingFlaskEnabled: true, enabledGimmicks: [] }),
-    '击败 劲敌 · 出口解封 · 未倒下的队员回复一半 HP');
+    '击败 劲敌 · 出口解封 · 未倒下的队员已完全恢复');
   assert.match(flaskAction, /未倒下/);
   assert.match(livingPartyRestored, /未倒下/);
 });

@@ -315,10 +315,10 @@ export function HideoutRaidView({
       infoPanel={
         <TacticalInfoCard
           header={
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2 py-1.5 text-[11px] font-bold">
               <span className="shrink-0 text-[var(--ui-text)]">据点情报</span>
-              <span className="truncate text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
-                {raidData.clearRewardZh ?? '精选携带物'} · 战后回50%
+              <span className="text-right text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
+                {raidData.clearRewardZh ?? '精选携带物'} · {raidData.healNoteZh ?? '存活队员全恢复'}
               </span>
             </div>
           }
