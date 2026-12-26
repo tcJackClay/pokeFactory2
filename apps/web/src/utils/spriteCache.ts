@@ -1,3 +1,4 @@
+import { createSpriteWarmup } from './spriteWarmup';
 import { getPokemonSpriteUrls, type SpriteRequest } from '@rogue/assets/client';
 import { APP_BASE, withBase } from './basePath';
 
@@ -6,12 +7,10 @@ const FAILED_URL_TTL_MS = 60_000;
 
 const RESOLVED_SPRITE_CACHE = new Map<string, string>();
 const FAILED_URL_MAP = new Map<string, number>();
-const PRELOADED_KEYS = new Set<string>();
 
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('online', () => {
     FAILED_URL_MAP.clear();
-    PRELOADED_KEYS.clear();
   });
 }
 
@@ -68,8 +67,24 @@ export function toCdnProxyUrl(url: string, forceProxy?: boolean): string {
   return url;
 }
 
-export function getSpriteCacheKey(req: SpriteRequest): string {
-  return `${req.speciesId}|${req.dexNum ?? ''}|${req.shiny ? '1' : '0'}|${req.variant ?? 'sky-gen9'}`;
+export type DisplaySprite = SpriteRequest & { costumeId?: string | null };
+
+const SEASONAL_SPECIES: Record<string, string> = {
+  xmas_snorlax: 'snorlax',
+  xmas_stantler: 'stantler',
+  xmas_pikachu: 'pikachu',
+};
+
+function costumeFor(req: DisplaySprite) {
+  if (!req.costumeId) return null;
+  const species = req.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return SEASONAL_SPECIES[req.costumeId] === species ? req.costumeId : null;
+}
+
+export function getSpriteCacheKey(req: DisplaySprite): string {
+  const base = `${req.speciesId}|${req.dexNum ?? ''}|${req.shiny ? '1' : '0'}|${req.variant ?? 'sky-gen9'}`;
+  const costume = costumeFor(req);
+  return costume ? `${base}|${costume}` : base;
 }
 
 export function isSpriteUrlFailed(url: string): boolean {
@@ -110,62 +125,34 @@ export function markSpriteUrlFailed(url: string): void {
  * Returns the ordered candidate URLs for a Pokémon sprite, rewritten to same-origin CDN proxy,
  * placing any previously resolved winning URL first and skipping recently failed URLs (60s TTL).
  */
-export function getCachedSpriteUrls(req: SpriteRequest): { cacheKey: string; urls: string[] } {
+export function getCachedSpriteUrls(req: DisplaySprite) {
   const cacheKey = getSpriteCacheKey(req);
+  const costume = costumeFor(req);
+  const seasonalUrl = costume
+    ? withBase(`/events/sprites/${costume}${req.shiny ? '_shiny' : ''}.png`)
+    : null;
   const rawUrls = getPokemonSpriteUrls(req).map((u) => toCdnProxyUrl(u));
-  const filtered = rawUrls.filter((u) => !isSpriteUrlFailed(u));
   const winner = RESOLVED_SPRITE_CACHE.get(cacheKey);
-  if (winner && !isSpriteUrlFailed(winner)) {
-    return {
-      cacheKey,
-      urls: [winner, ...filtered.filter((u) => u !== winner)],
-    };
-  }
-  return { cacheKey, urls: filtered.length > 0 ? filtered : rawUrls };
+  const ordered = new Set<string>();
+  if (seasonalUrl) ordered.add(seasonalUrl);
+  if (winner) ordered.add(winner);
+  rawUrls.forEach((url) => ordered.add(url));
+  const urls = [...ordered].filter((url) => !isSpriteUrlFailed(url));
+  return { cacheKey, seasonalUrl, urls: urls.length ? urls : [...ordered] };
 }
 
-/**
- * Deduplicated background sprite preloader.
- * Resolves fallback chains ahead of time so battle switch-ins and blind-box reveals render in 0ms.
- */
-export function preloadPokemonSprites(items: SpriteRequest[]): void {
-  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+const warmup = createSpriteWarmup(markSpriteResolved, markSpriteUrlFailed, isSpriteUrlFailed);
 
-  for (const item of items) {
-    if (!item?.speciesId) continue;
-    const { cacheKey, urls } = getCachedSpriteUrls(item);
-    if (urls.length === 0 || PRELOADED_KEYS.has(cacheKey) || RESOLVED_SPRITE_CACHE.has(cacheKey)) {
-      continue;
-    }
-
-    if (PRELOADED_KEYS.size >= MAX_CACHE_ENTRIES) {
-      const oldestKey = PRELOADED_KEYS.values().next().value;
-      if (oldestKey !== undefined) PRELOADED_KEYS.delete(oldestKey);
-    }
-    PRELOADED_KEYS.add(cacheKey);
-
-    const tryLoad = (idx: number) => {
-      const url = urls[idx];
-      if (!url) {
-        PRELOADED_KEYS.delete(cacheKey);
-        return;
-      }
-      if (isSpriteUrlFailed(url)) {
-        tryLoad(idx + 1);
-        return;
-      }
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => {
-        markSpriteResolved(cacheKey, url);
-      };
-      img.onerror = () => {
-        markSpriteUrlFailed(url);
-        tryLoad(idx + 1);
-      };
-      img.src = url;
-    };
-
-    tryLoad(0);
-  }
+export function preloadPokemonSprites(items: DisplaySprite[], retain = false) {
+  if (typeof Image === 'undefined') return () => {};
+  const candidates = items
+    .filter((req) => req?.speciesId && (retain || !RESOLVED_SPRITE_CACHE.has(getSpriteCacheKey(req))))
+    .map(getCachedSpriteUrls);
+  return warmup.warm(candidates, retain);
 }
+
+export function prioritizeSprite(req: DisplaySprite) {
+  warmup.prioritize(getSpriteCacheKey(req));
+}
+
+export const isSpriteReady = warmup.ready;

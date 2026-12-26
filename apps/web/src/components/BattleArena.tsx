@@ -81,7 +81,7 @@ import { ShinyIcon } from './ShinyIcon';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
 import { withBase } from '../utils/basePath';
-import { preloadPokemonSprites } from '../utils/spriteCache';
+import { preloadPokemonSprites, prioritizeSprite } from '../utils/spriteCache';
 
 const TYPE_COLORS: Record<string, string> = {
   Normal: 'bg-stone-500',
@@ -611,29 +611,17 @@ export function BattleArena({
 
   useEffect(() => () => reportBattleField({ active: false }), []);
 
-  // Preload full player party (back + front bench icons) and enemy team sprites ahead of switch-ins
+  // Hold the exact images used by the battlefield and switch menu until this battle ends.
   useEffect(() => {
-    preloadPokemonSprites([
-      ...initialParty.map((m) => ({
-        speciesId: m.speciesId,
-        dexNum: m.dexNum,
-        shiny: m.shiny,
-        variant: 'sky-gen9-back' as const,
-      })),
-      ...initialParty.map((m) => ({
-        speciesId: m.speciesId,
-        dexNum: m.dexNum,
-        shiny: m.shiny,
-        variant: 'sky-gen9' as const,
-      })),
-      ...enemyTeam.map((m) => ({
-        speciesId: m.speciesId,
-        dexNum: m.dexNum,
-        shiny: m.shiny,
-        variant: 'sky-gen9' as const,
-      })),
-    ]);
-  }, [initialParty, enemyTeam]);
+    const sprite = (m: RogueMonInstance, variant: 'sky-gen9' | 'sky-gen9-back') => ({
+      speciesId: m.speciesId, dexNum: m.dexNum, shiny: m.shiny, costumeId: costumeByUid.get(m.uid), variant,
+    });
+    return preloadPokemonSprites([
+      ...initialParty.map((m) => sprite(m, 'sky-gen9-back')),
+      ...enemyTeam.map((m) => sprite(m, 'sky-gen9')),
+      ...initialParty.map((m) => sprite(m, 'sky-gen9')),
+    ], true);
+  }, [initialParty, enemyTeam, costumeByUid]);
 
   // Trigger golden 4-point starburst VFX + chime whenever an unseen shiny Pokemon is active on stage
   useEffect(() => {
@@ -1701,6 +1689,7 @@ export function BattleArena({
                         dexNum={enemy.dexNum}
                         shiny={enemy.shiny}
                         costumeId={costumeByUid.get(enemy.uid)}
+                        onBattlefield
                         variant="sky-gen9"
                         priority="eager"
                         className="h-[88px] w-[88px] object-contain object-bottom drop-shadow-[0_3px_4px_rgba(0,0,0,0.3)]"
@@ -1842,6 +1831,7 @@ export function BattleArena({
                             dexNum={enemy.dexNum}
                             shiny={enemy.shiny}
                             costumeId={costumeByUid.get(enemy.uid)}
+                            onBattlefield
                             variant="sky-gen9"
                             priority="eager"
                             className={`${spriteSizeCls} object-contain object-bottom drop-shadow-[0_3px_4px_rgba(0,0,0,0.28)]`}
@@ -1911,6 +1901,7 @@ export function BattleArena({
                         dexNum={mon.dexNum}
                         shiny={mon.shiny}
                         costumeId={costumeByUid.get(mon.uid)}
+                        onBattlefield
                         variant="sky-gen9-back"
                         priority="eager"
                         className="h-[104px] w-[104px] object-contain object-bottom drop-shadow-[0_4px_5px_rgba(0,0,0,0.34)]"
@@ -2050,6 +2041,7 @@ export function BattleArena({
                             dexNum={mon.dexNum}
                             shiny={mon.shiny}
                             costumeId={costumeByUid.get(mon.uid)}
+                            onBattlefield
                             variant="sky-gen9-back"
                             priority="eager"
                             className={`${spriteSizeCls} object-contain object-bottom drop-shadow-[0_4px_5px_rgba(0,0,0,0.32)]`}
@@ -4165,6 +4157,10 @@ export function BattleArena({
                         fainted={m.fainted && !isRevivingMode}
                         disabled={switchBlocked}
                         onClick={() => {
+                          prioritizeSprite({
+                            speciesId: m.speciesId, dexNum: m.dexNum, shiny: m.shiny,
+                            costumeId: costumeByUid.get(m.uid), variant: 'sky-gen9-back',
+                          });
                           dispatchAction({ type: 'switch', partySlot: m.slotIndex });
                           setActionTab('moves');
                         }}

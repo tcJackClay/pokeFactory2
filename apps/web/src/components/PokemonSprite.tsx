@@ -1,17 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { SpriteVariant } from '@rogue/assets/client';
-import { withBase } from '../utils/basePath';
 import {
   getCachedSpriteUrls,
+  isSpriteReady,
   markSpriteResolved,
   markSpriteUrlFailed,
 } from '../utils/spriteCache';
-
-const SEASONAL_COSTUME_SPRITE_SPECIES: Record<string, string> = {
-  xmas_snorlax: 'snorlax',
-  xmas_stantler: 'stantler',
-  xmas_pikachu: 'pikachu',
-};
 
 interface PokemonSpriteProps {
   speciesId: string;
@@ -23,6 +17,7 @@ interface PokemonSpriteProps {
   alt?: string;
   draggable?: boolean;
   hideFallbackDex?: boolean;
+  onBattlefield?: boolean;
   className?: string;
 }
 
@@ -36,26 +31,17 @@ export function PokemonSprite({
   alt,
   draggable,
   hideFallbackDex = false,
+  onBattlefield = false,
   className = 'h-20 w-20 object-contain',
 }: PokemonSpriteProps) {
-  const normSpecies = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const expectedSpecies = costumeId ? SEASONAL_COSTUME_SPRITE_SPECIES[costumeId] : undefined;
-  const seasonalKey =
-    costumeId && expectedSpecies && normSpecies === expectedSpecies ? costumeId : null;
-  const seasonalUrl = seasonalKey
-    ? withBase(`/events/sprites/${seasonalKey}${shiny ? '_shiny' : ''}.png`)
-    : null;
   const isBackVariant =
     variant === 'sky-gen9-back' || variant === 'gen5-back' || variant === 'ani-back';
 
-  const { cacheKey, urls } = useMemo(() => {
-    const base = getCachedSpriteUrls({ speciesId, dexNum, shiny, variant });
-    if (!seasonalUrl) return base;
-    return {
-      cacheKey: `${seasonalKey}:${shiny ? 's' : 'n'}:${variant}`,
-      urls: [seasonalUrl, ...base.urls],
-    };
-  }, [speciesId, dexNum, shiny, variant, seasonalUrl, seasonalKey]);
+  const { cacheKey, urls, seasonalUrl } = useMemo(
+    () => getCachedSpriteUrls({ speciesId, dexNum, shiny, variant, costumeId }),
+    [speciesId, dexNum, shiny, variant, costumeId]
+  );
+  const [visibleUrl, setVisibleUrl] = useState<string | null>(null);
 
   // Pair attempt index with cacheKey synchronously to eliminate 1-frame stale-index flicker
   const [attempt, setAttempt] = useState<{ key: string; idx: number }>(() => ({
@@ -78,14 +64,20 @@ export function PokemonSprite({
   const usingSeasonalSprite = Boolean(seasonalUrl && currentUrl === seasonalUrl);
   const isPixel = usingSeasonalSprite || (variant !== 'official' && !currentUrl.includes('official-artwork'));
 
-  return (
+  const pending = onBattlefield && visibleUrl !== currentUrl && !isSpriteReady(cacheKey, currentUrl);
+  const image = (
     <img
+      key={currentUrl}
       src={currentUrl}
       alt={alt ?? speciesId}
       draggable={draggable}
       loading={priority}
       decoding="async"
-      onLoad={() => markSpriteResolved(cacheKey, currentUrl)}
+      onLoad={() => {
+        markSpriteResolved(cacheKey, currentUrl);
+        if (onBattlefield) setVisibleUrl(currentUrl);
+      }}
+      style={pending ? { visibility: 'hidden' } : undefined}
       onError={() => {
         markSpriteUrlFailed(currentUrl);
         setAttempt({ key: cacheKey, idx: urlIndex + 1 });
@@ -94,5 +86,16 @@ export function PokemonSprite({
         usingSeasonalSprite && isBackVariant ? '-scale-x-100' : ''
       }`}
     />
+  );
+  if (!onBattlefield) return image;
+  return (
+    <span className="relative block">
+      {image}
+      {pending && (
+        <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-xs font-black text-slate-200">
+          {hideFallbackDex ? '?' : `#${dexNum ?? '?'}`}
+        </span>
+      )}
+    </span>
   );
 }
