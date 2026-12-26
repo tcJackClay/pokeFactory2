@@ -1123,6 +1123,44 @@ body,
 }
 
 
+/* The command strip has its own row. Keep long logs inside their scroller.
+   Budget for the targeting row on doubles and reserve a fallback for browser chrome. */
+.battle-stage-motion.battle-pair { height: clamp(188px, 27.5dvh, 222px); }
+.battle-info-open {
+  height: clamp(50px, 100dvh - 570px, 120px) !important;
+  overscroll-behavior: contain;
+}
+.battle-info-folded { overscroll-behavior: contain; }
+.battle-pair + .wf-panel .battle-info-open {
+  height: clamp(46px, 100dvh - 616px, 120px) !important;
+}
+@media (max-height: 700px) {
+  .battle-stage-motion.battle-log-open { height: 166px !important; }
+  .battle-stage-motion.battle-pair { height: clamp(157px, 100dvh - 472px, 188px) !important; }
+  .battle-info-folded { height: 28px !important; }
+  .battle-console .wf-segment { margin-bottom: 2px; }
+}
+
+@media (max-height: 625px) {
+  .battle-info-heading { display: flex; }
+  .battle-info-heading > :first-child { padding: 2px 4px; }
+  .battle-info-heading > :first-child > :first-child { display: none; }
+  .battle-info-heading [role="tablist"] { flex: 1; }
+  .battle-stage-motion.battle-pair { height: 153px !important; }
+  .battle-pair + .wf-panel .battle-info-open { height: 37px !important; }
+}
+
+@media (max-width: 390px), (max-height: 625px) {
+  .battle-move-preview { padding-inline: 6px 4px; gap: 4px; }
+  .battle-move-stats { gap: 2px; }
+  .battle-move-stats > .rounded { padding-inline: 3px; }
+}
+@media (max-height: 625px) {
+  .battle-console > section > .wf-segment { padding-block: 0; }
+  .battle-move-preview { padding-block: 0; }
+  .battle-move-preview .battle-command-details { gap: 2px; }
+}
+
 /* Only the landscape takes the shock. The two HP panels stay readable. */
 .battle-stage-motion.battle-kick-sm > img:first-child,
 .battle-stage-motion.battle-kick-heavy > img:first-child {

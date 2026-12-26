@@ -1405,9 +1405,10 @@ export function BattleArena({
   const lastLogId = snapshot.logs[snapshot.logs.length - 1]?.id ?? 0;
   useEffect(() => {
     if (infoTab === 'log') {
-      logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      const panel = logEndRef.current?.parentElement;
+      if (panel) panel.scrollTop = panel.scrollHeight;
     }
-  }, [lastLogId, infoTab]);
+  }, [lastLogId, infoTab, infoExpanded]);
 
   // Reset transient selection / gimmick arming whenever active turn, control slot, or active mon changes
   useEffect(() => {
@@ -1482,7 +1483,7 @@ export function BattleArena({
           weather={snapshot.weather}
           terrain={snapshot.terrain}
           pseudoWeathers={snapshot.pseudoWeathers}
-          stageClassName={`battle-stage-motion ${snapshot.doubles ? '!h-[clamp(188px,27.5dvh,222px)] ' : ''}${
+          stageClassName={`battle-stage-motion ${infoExpanded ? 'battle-log-open ' : ''}${snapshot.doubles ? 'battle-pair ' : ''}${
             speedMode === 2 ? 'battle-speed-2x ' : speedMode === 'skip' ? 'battle-speed-skip ' : ''
           }${
             stageShake === 'heavy'
@@ -1610,7 +1611,7 @@ export function BattleArena({
                   </div>
                   <div
                     data-vfx-anchor="enemy-0"
-                    className={`absolute right-[6%] top-[16%] flex h-[96px] w-[140px] shrink-0 items-end justify-center ${
+                    className={`absolute right-[6%] top-[16%] flex h-[96px] [@media(max-height:700px)]:top-[10%] w-[140px] shrink-0 items-end justify-center ${
                       isActingDash ? 'z-[24]' : 'z-10'
                     }`}
                   >
@@ -1737,9 +1738,9 @@ export function BattleArena({
                       activeActor?.side === 'enemy' && activeActor.slot === idx && activeActor.style === 'dash';
                     const posCls =
                       idx === 0
-                        ? `right-[24%] top-[25%] ${isActingDash ? 'z-[24]' : 'z-10'} h-[66px] w-[94px]`
+                        ? `right-[24%] top-[max(45px,25%)] ${isActingDash ? 'z-[24]' : 'z-10'} h-[66px] w-[94px]`
                         : `right-[2%] top-[34%] ${isActingDash ? 'z-[24]' : 'z-[12]'} h-[66px] w-[94px]`;
-                    const spriteSizeCls = 'h-[62px] w-[62px]';
+                    const spriteSizeCls = 'h-[62px] w-[62px] [@media(max-height:700px)]:h-[52px] [@media(max-height:700px)]:w-[52px]';
                     return (
                       <button
                         key={`enemy-sprite-${enemy.uid}-${idx}`}
@@ -1949,9 +1950,9 @@ export function BattleArena({
                       activeActor?.side === 'player' && activeActor.slot === idx && activeActor.style === 'dash';
                     const posCls =
                       idx === 0
-                        ? `left-[2%] bottom-[26%] ${isActingDash ? 'z-[24]' : 'z-[13]'} h-[66px] w-[94px]`
-                        : `left-[24%] bottom-[11%] ${isActingDash ? 'z-[24]' : 'z-[15]'} h-[66px] w-[94px]`;
-                    const spriteSizeCls = 'h-[62px] w-[62px]';
+                        ? `left-[2%] bottom-[max(54px,27%)] ${isActingDash ? 'z-[24]' : 'z-[13]'} h-[66px] w-[94px]`
+                        : `left-[24%] bottom-[max(46px,22%)] ${isActingDash ? 'z-[24]' : 'z-[15]'} h-[66px] w-[94px]`;
+                    const spriteSizeCls = 'h-[62px] w-[62px] [@media(max-height:700px)]:h-[52px] [@media(max-height:700px)]:w-[52px]';
                     const inner = (
                       <>
                         <img
@@ -2432,7 +2433,7 @@ export function BattleArena({
         return (
           <TacticalInfoCard
             header={
-              <div>
+              <div className="battle-info-heading">
                 <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-1">
                   <div className="flex min-w-0 flex-1 items-center gap-1.5">
                     <span className="truncate text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
@@ -2573,7 +2574,7 @@ export function BattleArena({
               <div
                 role="tabpanel"
                 aria-label="战报"
-                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} px-2.5 py-1 text-[11px] font-medium leading-[18px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? 'battle-info-open' : 'battle-info-folded'} px-2.5 py-1 text-[11px] font-medium leading-[18px]`}
               >
                 {snapshot.logs.map((log) => (
                   <div
@@ -2603,7 +2604,7 @@ export function BattleArena({
               <div
                 role="tabpanel"
                 aria-label="天气场地"
-                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} grid grid-cols-2 content-start gap-1.5 p-2 text-[10.5px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? 'battle-info-open' : 'battle-info-folded'} grid grid-cols-2 content-start gap-1.5 p-2 text-[10.5px]`}
               >
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">天气</span>
@@ -2719,7 +2720,7 @@ export function BattleArena({
               <div
                 role="tabpanel"
                 aria-label="强化状态"
-                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} flex flex-col gap-1.5 p-2 text-[10.5px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? 'battle-info-open' : 'battle-info-folded'} flex flex-col gap-1.5 p-2 text-[10.5px]`}
               >
                 {snapshot.playerActives.map((mon) => {
                   const list = formatBoosts(mon.boosts);
@@ -2813,7 +2814,7 @@ export function BattleArena({
         );
       })()}
       console={
-        <div className="relative">
+        <div className="battle-console relative flex min-h-0 flex-1 flex-col">
           {aiThinking && (
             <div className="pointer-events-none absolute inset-x-0 -top-7 z-30 flex justify-center">
               <span className="rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 shadow">
@@ -3290,7 +3291,8 @@ export function BattleArena({
               };
 
               return (
-                <div className="flex min-h-full flex-1 flex-col gap-1">
+                <div className="flex min-h-0 flex-1 flex-col gap-1">
+                  <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
                   {/* Unified Compact Strip: Doubles Slot Indicator (Left) + Battle Gimmick Emblems (Right) */}
                   {(snapshot.doubles || (hasAnyGimmickBtn && gm)) && (() => {
                     const p0 = snapshot.playerActives[0];
@@ -3638,6 +3640,7 @@ export function BattleArena({
                     })}
                   </div>
 
+                  </div>
                   {/* Dual-Theme Tactical Move Preview & Primary Confirm Bar (with Doubles Thumb-Friendly Target Selector) */}
                   {activeSelectedMove ? (() => {
                     const activeScope = snapshot.doubles ? classifyMoveTarget(activeSelectedMove.target) : null;
@@ -3657,14 +3660,14 @@ export function BattleArena({
 
                     return (
                     <div
-                      className="wf-panel relative flex min-h-[46px] shrink-0 items-center justify-between gap-2 overflow-hidden !rounded-xl py-1.5 pl-3 pr-2"
+                      className="battle-move-preview wf-panel relative flex min-h-[46px] shrink-0 items-center justify-between gap-2 overflow-hidden !rounded-xl py-1.5 pl-3 pr-2 [@media(max-height:700px)]:py-0.5"
                     >
                       <span
                         aria-hidden="true"
                         className="absolute inset-y-0 left-0 w-1"
                         style={{ backgroundColor: TYPE_ACCENT_HEX[activeSelectedMove.type] ?? '#94a3b8' }}
                       />
-                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="battle-command-details flex min-w-0 flex-1 flex-col gap-1">
                         {snapshot.doubles && activeScope && (
                           <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto">
                             <span className="shrink-0 text-[10px] font-black text-[var(--wf-ink-muted)]">目标</span>
@@ -3746,7 +3749,7 @@ export function BattleArena({
                             )}
                           </div>
                         )}
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="battle-move-stats flex flex-wrap items-center gap-1.5">
                           <TypeBadge type={activeSelectedMove.type} size="xs" />
                           <SkyCategoryBadge category={activeSelectedMove.category} />
                           <span
