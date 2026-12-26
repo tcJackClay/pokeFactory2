@@ -1,0 +1,186 @@
+{
+  "before": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "theme": "light",
+      "slotPx": 16,
+      "placeholder": "#955",
+      "placeholderPx": 29.89,
+      "gapToNamePx": -2.95,
+      "name": "飘飘雏",
+      "level": "Lv.10→15",
+      "namePx": 31.5,
+      "levelPx": 48.4375,
+      "gapToLevelPx": 4,
+      "overflow": 0,
+      "actionCenters": [
+        [
+          "再来一局",
+          false
+        ],
+        [
+          "返回城镇",
+          false
+        ]
+      ],
+      "town": true,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "theme": "light",
+      "slotPx": 16,
+      "placeholder": "#955",
+      "placeholderPx": 29.89,
+      "gapToNamePx": -2.95,
+      "name": "飘飘雏",
+      "level": "Lv.10→15",
+      "namePx": 31.5,
+      "levelPx": 48.4375,
+      "gapToLevelPx": 4,
+      "overflow": 0,
+      "actionCenters": [
+        [
+          "再来一局",
+          true
+        ],
+        [
+          "返回城镇",
+          true
+        ]
+      ],
+      "town": true,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": [
+        430,
+        932
+      ],
+      "theme": "dark",
+      "slotPx": 16,
+      "placeholder": "#955",
+      "placeholderPx": 29.89,
+      "gapToNamePx": -2.95,
+      "name": "飘飘雏",
+      "level": "Lv.10→15",
+      "namePx": 31.5,
+      "levelPx": 48.4375,
+      "gapToLevelPx": 4,
+      "overflow": 0,
+      "actionCenters": [
+        [
+          "再来一局",
+          true
+        ],
+        [
+          "返回城镇",
+          true
+        ]
+      ],
+      "town": true,
+      "errors": [],
+      "missing": 0
+    }
+  ],
+  "after": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "theme": "light",
+      "slotPx": 16,
+      "placeholder": "?",
+      "placeholderPx": 5.7,
+      "gapToNamePx": 9.16,
+      "name": "飘飘雏",
+      "level": "Lv.10→15",
+      "namePx": 31.5,
+      "levelPx": 48.4375,
+      "gapToLevelPx": 4,
+      "overflow": 0,
+      "actionCenters": [
+        [
+          "再来一局",
+          false
+        ],
+        [
+          "返回城镇",
+          false
+        ]
+      ],
+      "town": true,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "theme": "light",
+      "slotPx": 16,
+      "placeholder": "?",
+      "placeholderPx": 5.7,
+      "gapToNamePx": 9.16,
+      "name": "飘飘雏",
+      "level": "Lv.10→15",
+      "namePx": 31.5,
+      "levelPx": 48.4375,
+      "gapToLevelPx": 4,
+      "overflow": 0,
+      "actionCenters": [
+        [
+          "再来一局",
+          true
+        ],
+        [
+          "返回城镇",
+          true
+        ]
+      ],
+      "town": true,
+      "errors": [],
+      "missing": 0
+    },
+    {
+      "viewport": [
+        430,
+        932
+      ],
+      "theme": "dark",
+      "slotPx": 16,
+      "placeholder": "?",
+      "placeholderPx": 5.7,
+      "gapToNamePx": 9.16,
+      "name": "飘飘雏",
+      "level": "Lv.10→15",
+      "namePx": 31.5,
+      "levelPx": 48.4375,
+      "gapToLevelPx": 4,
+      "overflow": 0,
+      "actionCenters": [
+        [
+          "再来一局",
+          true
+        ],
+        [
+          "返回城镇",
+          true
+        ]
+      ],
+      "town": true,
+      "errors": [],
+      "missing": 0
+    }
+  ]
+}

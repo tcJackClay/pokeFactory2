@@ -5,25 +5,36 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
-// Only the receipt is under test. Avoid browser-only sprite imports and profile requests.
+// Render both components with all image sources exhausted. No browser storage or network is needed.
 const web = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 const { renderToStaticMarkup } = web('react-dom/server');
-const file = new URL('../../apps/web/src/components/RunSettlementView.tsx', import.meta.url);
-const code = ts.transpileModule(readFileSync(file, 'utf8'), {
-  fileName: file.pathname,
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-const modules = {
-  'react/jsx-runtime': web('react/jsx-runtime'),
+
+function loadComponent(name, modules) {
+  const file = new URL(`../../apps/web/src/components/${name}.tsx`, import.meta.url);
+  const code = ts.transpileModule(readFileSync(file, 'utf8'), {
+    fileName: file.pathname,
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  runInNewContext(code, { exports, require: id => modules[id] });
+  return exports;
+}
+
+const jsx = web('react/jsx-runtime');
+const sprite = loadComponent('PokemonSprite', {
+  react: web('react'),
+  'react/jsx-runtime': jsx,
+  '../utils/spriteCache': { getCachedSpriteUrls: () => ({ cacheKey: 'offline', urls: [] }) },
+});
+const { RunSettlementView } = loadComponent('RunSettlementView', {
+  'react/jsx-runtime': jsx,
   'lucide-react': web('lucide-react'),
   '@rogue/assets/client': { getSpeciesZh: id => id },
-  '@rogue/battle-adapter/dex': { getDexSpeciesById: () => undefined },
+  '@rogue/battle-adapter/dex': { getDexSpeciesById: id => id === 'flittle' ? { num: 955 } : undefined },
   './RunCharmsCursesTrigger': { RunCharmsCursesTrigger: () => '护符' },
-  './PokemonSprite': { PokemonSprite: () => null },
+  './PokemonSprite': sprite,
   './WfUi': { NoticeBar: ({ children }) => children },
-};
-const exports = {};
-runInNewContext(code, { exports, require: id => modules[id] });
+});
 
 const settlement = {
   score: 425, hubMoneyAwarded: 1550, buildingSuppliesAwarded: 1, difficultyRate: 0.85,
@@ -36,7 +47,7 @@ const run = {
 };
 
 function view(changes = {}, props = {}) {
-  const tree = exports.RunSettlementView({
+  const tree = RunSettlementView({
     profile: { nickname: 'A', daycareGrowthCharges: 5 }, hofNicknameInput: 'B',
     ...props, run: { ...run, ...changes },
   });
@@ -68,6 +79,26 @@ test('Only earned extras appear, and capped training charges are not reported as
   });
   assert.match(text, /树果待收\+3颗.*原野球\+2.*免费特训可用5次/);
   assert.match(text, /starterLv\.6→7寄放可进化.*护符/);
+});
+
+test('Small growth icons leave the name and levels clear when images fail in either settlement', () => {
+  const hubLevelsGained = [
+    { monUid: 'a', speciesId: 'flittle', nameZh: '飘飘雏', source: 'starter', fromLevel: 10, toLevel: 15 },
+  ];
+  const ordinary = view({ settlement: { ...settlement, hubLevelsGained } });
+  const lap = view({
+    status: 'VICTORY',
+    victoryLap: { settlement: {
+      totalWins: 1, difficulty: 'BRUTAL', hubMoneyAwarded: 0, buildingSuppliesAwarded: 0,
+      milestoneSuppliesAwarded: 0, newlyClaimedMilestones: [], hubLevelsGained,
+    } },
+  });
+  for (const { text } of [ordinary, lap]) {
+    assert.match(text, /局外成长.*飘飘雏Lv\.10→15/);
+    assert.doesNotMatch(text, /#955/);
+  }
+  const team = view({ status: 'VICTORY', party: [{ uid: 'a', speciesId: 'flittle', dexNum: 955, level: 35 }] });
+  assert.match(team.text, /#955flittleLv\.35/, 'full-size fallback is unchanged');
 });
 
 test('Ranked victories keep the signature and next challenge. Easy and seasonal clears remain ineligible', () => {

@@ -201,6 +201,8 @@ export function RunSettlementView({
                           speciesId={g.speciesId}
                           dexNum={getDexSpeciesById(g.speciesId)?.num || undefined}
                           variant="gen5"
+                          alt=""
+                          hideFallbackDex
                           className="h-4 w-4 shrink-0"
                         />
                         <span>{g.nameZh || getSpeciesZh(g.speciesId, g.speciesId)}</span>
@@ -289,6 +291,8 @@ export function RunSettlementView({
                           speciesId={g.speciesId}
                           dexNum={getDexSpeciesById(g.speciesId)?.num || undefined}
                           variant="gen5"
+                          alt=""
+                          hideFallbackDex
                           className="h-4 w-4 shrink-0"
                         />
                         <span>{g.nameZh || getSpeciesZh(g.speciesId, g.speciesId)}</span>
