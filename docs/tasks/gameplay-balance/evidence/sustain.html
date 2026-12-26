@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>水壶与战后恢复 · 绿宝石肉鸽 Web</title>
+<style>
+:root{--ink:#153e38;--muted:#4d695f;--paper:#f5f6ef;--line:#d5e1d8;--white:#fffefa;--deep:#113e37;--jade:#007759;--mint:#c9efdc;--pale:#e6f5ed;--amber:#99510b;--gold:#e4a047;--red:#a03d2c;--slate:#527671}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#006450;text-underline-offset:4px}a:hover{color:#943800}button,select,input{font:inherit;color:inherit}
+button,select{cursor:pointer;touch-action:manipulation}
+button{border:0;background:transparent}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #d36c24;outline-offset:2px}
+main,.width{max-width:1260px;width:calc(100% - 88px);margin-inline:auto}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1,h2,h3{font-weight:800;line-height:1.3;text-wrap:balance}h1{font-size:clamp(28px,3vw,44px);letter-spacing:-.035em}h2{font-size:24px}h3{font-size:18px}
+small,.small{font-size:13px;color:var(--muted)}strong,b,th{font-weight:700}
+header{background:var(--deep);color:var(--white);border-top:5px solid #84dab2}
+header .width{padding-block:23px 27px}
+.meta,.row,.top,.seg,.key{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.meta{gap:9px;letter-spacing:.08em;font-size:13px;font-weight:bold;color:#b4e5ce;margin-bottom:11px}
+.meta::before{content:"";display:inline-block;width:13px;height:13px;background:#8ae6b7;clip-path:polygon(50% 0,100% 34%,82% 83%,50% 100%,18% 83%,0 34%)}
+.meta i{font-style:normal;margin-left:auto;color:#d7ebdf;font-weight:400;letter-spacing:0}
+.top{justify-content:space-between;gap:14px}
+header p{color:#d5eade;margin-top:7px;font-size:15px}
+.seg{gap:2px;border-radius:9px;padding:4px;background:#e4eee7;flex-wrap:nowrap}
+.seg button{flex:1;min-height:40px;min-width:76px;font-size:15px;padding:6px 15px;line-height:1.4;border-radius:6px;font-weight:700;white-space:nowrap;color:#34544a}
+.seg button:hover{background:#d3e6dc}
+.seg button[aria-pressed=true]{background:#09674f;color:white;box-shadow:0 1px 2px #173e341c}
+.seg button:focus-visible{outline-offset:0}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.callout{padding:20px 23px;background:var(--pale);border-left:4px solid var(--jade);border-radius:0 10px 10px 0}
+.key{gap:18px;padding-block:16px;font-size:14px;color:var(--muted)}
+.key i,.dot{display:inline-block;width:11px;height:11px;background:var(--jade);border-radius:3px;margin-right:6px}
+table{width:100%;text-align:left;border-collapse:collapse;font-size:15px;line-height:1.55}
+th,td{padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+thead{background:#e9efe7;font-size:14px}
+tbody tr:last-child :is(th,td){border-bottom:none}
+code,.num{font-family:Consolas,ui-monospace,monospace}
+footer{font-size:14px;color:var(--muted);padding:20px 0 36px}
+button:disabled{cursor:default;opacity:.6}
+[hidden]{display:none!important}
+@media(max-width:950px){main,.width{width:calc(100% - 44px)}td,th{padding:8px}h2{font-size:22px}.meta{font-size:12px}}
+@media(max-width:680px){main,.width{width:calc(100% - 28px)}h1{font-size:27px}h2{font-size:20px}h3{font-size:17px}
+body{font-size:15px}header .width{padding-block:18px 20px}header p{font-size:14px;line-height:1.6}
+.seg{width:100%}.seg button{min-width:0;padding:7px 6px;min-height:44px}
+.meta{letter-spacing:0;gap:6px}.meta i{font-size:11px}.panel{border-radius:10px}.key{gap:6px 14px;font-size:12px;padding:12px 0}
+td,th{padding:8px 5px}table{font-size:14px}thead{font-size:12px}.callout{padding:14px}.small,small{font-size:13px}footer{font-size:13px}}
+@media print{*{print-color-adjust:exact}body{background:white;font-size:12px}main,.width{width:100%}header .width{padding-block:14px}h1{font-size:24px}section,.panel{break-inside:avoid}a{color:inherit}}
+#intro{margin-block:22px 16px}
+#intro h2{font-size:19px}
+#states{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+#states article{padding:20px 23px}
+#states .on{background:#fff6e8;border-color:#eacfa5}
+#states .ok{background:var(--pale);border-color:#afddc8}
+#states strong{font-size:38px;font-weight:800;line-height:1.5}
+#states p{font-size:15px}
+#states .on strong{color:var(--amber)}
+.tag{display:inline-block;margin-left:auto;font-size:12px;background:#ffe9bf;font-weight:bold;color:#78410c;border-radius:5px;padding:3px 8px}
+#all{margin:22px 0 12px}
+#all h2{font-size:21px}
+#grid th,#grid td{padding:12px 18px}
+#grid td:nth-child(4),#grid td:nth-child(5){font-weight:bold}
+#grid .loss{color:#904509}
+#grid tr.chosen{background:#e4f2e9}
+.key{padding:12px 0;font-size:14px}
+.callout {margin-top:7px}
+.callout strong{font-size:17px}
+.callout p{font-size:15px;margin-top:4px}
+@media(max-width:900px){#states article{padding:14px}#grid td,#grid th{padding:8px}#states h3{font-size:16px}#states .tag{display:none}}
+@media(max-width:700px){#states{grid-template-columns:1fr;gap:8px}#states article{padding:10px 15px}#states .tag{display:block}#states h3{font-size:15px}#states strong{font-size:25px}#states p{font-size:14px}#intro{margin-block:15px 11px}#intro h2{font-size:17px}
+#all{margin:16px 0 8px}#all h2{font-size:18px}.extra{display:none}#grid th,#grid td{font-size:13px;padding:9px 6px}.key{font-size:13px}.callout p{font-size:14px}}
+</style></head>
+<body>
+<header><div class="width">
+<div class="meta">关卡实验　 /　恢复 <i>18 个内存结算场景</i></div>
+<div class="top"><h1>买了水壶，战后反而回得更少</h1>
+<div class="seg" role="group" aria-label="选择角色"><button type="button" data-c="brendan">祐树</button><button type="button" data-c="silver">小银</button></div>
+</div>
+<p>统一输入为水跃鱼还剩 20 / 100 HP，灼伤，撞击剩 2 / 35 PP。另一名队员已倒下。</p>
+</div></header>
+<main>
+<div id="intro" class="top"><h2>对比战后自动恢复</h2><div class="seg" role="group" aria-label="选择战斗场景">
+<button type="button" data-r="ROUTE">路口劲敌</button><button type="button" data-r="TEAM_HIDEOUT">据点首领</button><button type="button" data-r="BOSS">第 4 馆</button></div></div>
+<section id="states" aria-live="polite" aria-label="三种水壶状态"></section>
+<div class="top" id="all"><h2>全部结算记录</h2><small>表格显示剩余 HP，满血 100</small></div>
+<div class="panel"><table id="grid"><thead><tr><th>战斗</th><th>角色</th><th>没买</th><th>空壶</th><th>满壶</th><th class="extra">有壶时 PP</th><th class="extra">有壶时状态</th><th class="extra">额外赏金</th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="key">倒下的队员在 18 个场景里都没有复活。空壶打完第 4 馆进入第 5 关后，仍然是 0 次。</div>
+<div class="callout"><strong>优先试验 · 购买前后都给存活队员回满</strong>
+<p>打赢路口劲敌和据点首领后，恢复 HP、招式次数并清除异常，不消耗水壶。保留小银的 ₽800。回满后额外 25% 会溢出，需单独确认该角色的奖励时机。暂不同时增加过关充能。</p></div>
+<footer>本页上方只展示当前版本在内存结算中的真实输出。胜利结果、局面和角色为受控输入，未实装试验数值。<br><a href="sustain.md">查看复验说明</a>　·　<a href="sustain.json">18 条原始记录</a>　·　<a href="sustain.mjs">测算脚本</a></footer>
+</main>
+<script id="metrics" type="application/json">[{"room":"ROUTE","seed":"review-0","nodeId":"s3-d1-y1","card":"brendan","flask":"none","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":0,"chargesLeft":0,"nextStage":4},{"room":"ROUTE","seed":"review-0","nodeId":"s3-d1-y1","card":"brendan","flask":"empty","hp":70,"maxHp":100,"status":"brn","pp":2,"maxPp":35,"down":0,"coins":0,"chargesLeft":0,"nextStage":4},{"room":"ROUTE","seed":"review-0","nodeId":"s3-d1-y1","card":"brendan","flask":"full","hp":70,"maxHp":100,"status":"brn","pp":2,"maxPp":35,"down":0,"coins":0,"chargesLeft":1,"nextStage":4},{"room":"ROUTE","seed":"review-0","nodeId":"s3-d1-y1","card":"silver","flask":"none","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":800,"chargesLeft":0,"nextStage":4},{"room":"ROUTE","seed":"review-0","nodeId":"s3-d1-y1","card":"silver","flask":"empty","hp":70,"maxHp":100,"status":"brn","pp":2,"maxPp":35,"down":0,"coins":800,"chargesLeft":0,"nextStage":4},{"room":"ROUTE","seed":"review-0","nodeId":"s3-d1-y1","card":"silver","flask":"full","hp":70,"maxHp":100,"status":"brn","pp":2,"maxPp":35,"down":0,"coins":800,"chargesLeft":1,"nextStage":4},{"room":"TEAM_HIDEOUT","seed":"review-2","nodeId":"s3-d2-y0","card":"brendan","flask":"none","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":0,"chargesLeft":0,"nextStage":4},{"room":"TEAM_HIDEOUT","seed":"review-2","nodeId":"s3-d2-y0","card":"brendan","flask":"empty","hp":70,"maxHp":100,"status":"brn","pp":2,"maxPp":35,"down":0,"coins":0,"chargesLeft":0,"nextStage":4},{"room":"TEAM_HIDEOUT","seed":"review-2","nodeId":"s3-d2-y0","card":"brendan","flask":"full","hp":70,"maxHp":100,"status":"brn","pp":2,"maxPp":35,"down":0,"coins":0,"chargesLeft":1,"nextStage":4},{"room":"TEAM_HIDEOUT","seed":"review-2","nodeId":"s3-d2-y0","card":"silver","flask":"none","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":800,"chargesLeft":0,"nextStage":4},{"room":"TEAM_HIDEOUT","seed":"review-2","nodeId":"s3-d2-y0","card":"silver","flask":"empty","hp":95,"maxHp":100,"status":"brn","pp":2,"maxPp":35,"down":0,"coins":800,"chargesLeft":0,"nextStage":4},{"room":"TEAM_HIDEOUT","seed":"review-2","nodeId":"s3-d2-y0","card":"silver","flask":"full","hp":95,"maxHp":100,"status":"brn","pp":2,"maxPp":35,"down":0,"coins":800,"chargesLeft":1,"nextStage":4},{"room":"BOSS","seed":"review-0","nodeId":"s3-d4-y1","card":"brendan","flask":"none","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":0,"chargesLeft":0,"nextStage":5},{"room":"BOSS","seed":"review-0","nodeId":"s3-d4-y1","card":"brendan","flask":"empty","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":0,"chargesLeft":0,"nextStage":5},{"room":"BOSS","seed":"review-0","nodeId":"s3-d4-y1","card":"brendan","flask":"full","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":0,"chargesLeft":1,"nextStage":5},{"room":"BOSS","seed":"review-0","nodeId":"s3-d4-y1","card":"silver","flask":"none","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":0,"chargesLeft":0,"nextStage":5},{"room":"BOSS","seed":"review-0","nodeId":"s3-d4-y1","card":"silver","flask":"empty","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":0,"chargesLeft":0,"nextStage":5},{"room":"BOSS","seed":"review-0","nodeId":"s3-d4-y1","card":"silver","flask":"full","hp":100,"maxHp":100,"status":"","pp":35,"maxPp":35,"down":0,"coins":0,"chargesLeft":1,"nextStage":5}]</script>
+<script>
+const rows=JSON.parse(document.getElementById('metrics').textContent);
+const cards={brendan:'祐树',silver:'小银'},rooms={ROUTE:'路口劲敌',TEAM_HIDEOUT:'据点首领',BOSS:'第 4 馆'},flasks={none:'尚未购买',empty:'已购买 · 空壶',full:'已购买 · 满壶'};
+let c='brendan',room='ROUTE';
+const cur=x=>x.room===room&&x.card===c;
+const condition=x=>x.status?'仍灼伤':'无异常';
+function draw(){
+ document.querySelectorAll('[data-c],[data-r]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===c||b.dataset.r===room)));
+ document.getElementById('states').innerHTML=rows.filter(cur).map(x=>'<article class="panel '+(x.hp===100?'ok':'on')+'"><div class="row"><h3>'+flasks[x.flask]+'</h3>'+(x.hp<100?'<span class="tag">少回 '+(100-x.hp)+'</span>':'')+'</div><strong>'+x.hp+'</strong> / 100 HP<p>'+condition(x)+'　·　'+x.pp+' / '+x.maxPp+' PP</p><small>'+(x.flask==='none'?'无水壶':'余 '+x.chargesLeft+' 次充能')+'　·　额外赏金 ₽'+x.coins+'</small></article>').join('');
+ document.getElementById('list').innerHTML=rows.filter(x=>x.flask==='none').map(x=>{
+ const a=rows.filter(y=>y.room===x.room&&y.card===x.card),b=a[1];
+ return '<tr class="'+(cur(x)?'chosen':'')+'"><th scope="row">'+rooms[x.room]+'</th><td>'+cards[x.card]+'</td>'+a.map(y=>'<td class="'+(y.hp<100?'loss':'')+'">'+y.hp+'</td>').join('')+'<td class="extra">'+b.pp+' / '+b.maxPp+'</td><td class="extra">'+condition(b)+'</td><td class="extra">₽'+x.coins+'</td></tr>';
+ }).join('');
+}
+document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',()=>{c=b.dataset.c;draw()}));
+document.querySelectorAll('[data-r]').forEach(b=>b.addEventListener('click',()=>{room=b.dataset.r;draw()}));
+draw();
+</script>
+</body></html>
