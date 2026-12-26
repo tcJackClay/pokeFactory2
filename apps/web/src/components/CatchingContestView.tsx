@@ -28,6 +28,7 @@ import {
 } from './TacticalSceneShell';
 import { TypeBadge } from './TypeBadge';
 import { WfModal } from './WfUi';
+import { contestBreakdown } from '../utils/contestBreakdown';
 import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
 import { SafariCapacityWarning } from './SafariDeparture';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
@@ -800,6 +801,7 @@ export function CatchingContestView({
   // Judge Settlement Screen
   if (scoreSummary) {
     const { pendingBattle: pending, awardApplied } = scoreSummary;
+    const breakdown = contestBreakdown(contestData, scoreSummary, !!run.patchMode);
     const choice = pending?.choice;
     const target = choice?.kind === 'replace' ? run.party.find((mon) => mon.uid === choice.uid) : undefined;
     const destination = target
@@ -929,6 +931,23 @@ export function CatchingContestView({
                 </div>
               </div>
 
+              {breakdown && (
+                <details className="wf-panel px-3 text-xs font-bold text-[var(--wf-ink)]">
+                  <summary className="cursor-pointer py-3 text-[color:var(--skin-accent-strong)]">评分明细</summary>
+                  <dl className="space-y-1.5 pb-2">
+                    {breakdown.rows.map(row => (
+                      <div key={row.label} className="flex items-center justify-between gap-2">
+                        <dt>{row.label}</dt>
+                        <dd className="font-pixel-num">+{row.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {breakdown.rounded && <p className="pb-2">总分按合计四舍五入。</p>}
+                  {breakdown.withoutTheme !== null && (
+                    <p className="pb-2 text-[var(--wf-ink-muted)]">不计主题加分为 {breakdown.withoutTheme} 分。</p>
+                  )}
+                </details>
+              )}
               {!awardApplied && !claimRejected && scoreSummary.caughtMon && (
                 <SafariCapacityWarning profile={profile} legendary={isLegendaryOrMythicalSpecies(scoreSummary.caughtMon.speciesId)} />
               )}
