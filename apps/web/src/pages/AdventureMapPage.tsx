@@ -132,6 +132,7 @@ import { useBattleEntry } from '../components/BattleEntry';
 import { rentalRoster } from '../utils/battleEntry';
 import { validProfile } from '../utils/profileSession';
 import { rentalWagerAmounts } from '../utils/wagerPreview';
+import { nurseMessage, rivalWinMessage } from '../utils/recoveryFeedback';
 import { validScout, validShop } from '../utils/roomValidation';
 import {
   captureReceipt, CheckpointRejected, quickLeadChange, readRunCheckpoint, requestCheckpoint, validEntry, validRun,
@@ -1523,7 +1524,7 @@ function AdventureScreen({
       battleAudio.playHeal();
       if (data.shopItems) setActiveNodeData(prev => prev && { ...prev, shopItems: data.shopItems });
       const text = options?.isHealService
-        ? '已全队恢复并补满水壶'
+        ? nurseMessage(data.run)
         : options?.itemLabel
           ? qty > 1
             ? `已购买「${options.itemLabel}」×${qty}`
@@ -2710,12 +2711,7 @@ function AdventureScreen({
             if (result.outcome === 'WIN') {
               setActiveNodeData((prev) => (prev ? { ...prev, reststopRival: undefined } : prev));
               battleAudio.playHeal();
-              const chargeDrop = (run.enabledGimmicks?.length ?? 0) > 0 ? ' · 获得星愿充能核 ×1' : '';
-              setShopToast(
-                `击败 ${reststopRival.enemyName} · 出口解封 · ${
-                  run.healingFlaskEnabled ? '存活队友 +50% HP' : '全队满恢复'
-                }${chargeDrop}`
-              );
+              setShopToast(rivalWinMessage(reststopRival.enemyName, run));
             }
           }}
           onReviewProgress={reviewProgress}

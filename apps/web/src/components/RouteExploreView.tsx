@@ -42,6 +42,7 @@ import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 import { getCachedAiConfig } from '../utils/aiConfigClient';
 import { withBase, apiFetch } from '../utils/basePath';
+import { flaskAction, livingPartyRestored, rivalWinMessage } from '../utils/recoveryFeedback';
 
 interface ActiveSubBattle {
   spotId: string;
@@ -620,7 +621,7 @@ export function RouteExploreView({
       onRunUpdated(data.run);
       appendLog(
         'ok',
-        `水壶满恢复（${data.run.flaskCharges ?? 0}/${data.run.flaskMaxCharges ?? 3}）`
+        `${livingPartyRestored} · 水壶 ${data.run.flaskCharges ?? 0}/${data.run.flaskMaxCharges ?? 3}`
       );
     } catch {
       appendLog('warn', '网络异常，使用疗伤水壶失败');
@@ -685,11 +686,7 @@ export function RouteExploreView({
 
     if (isGatekeeperWin) {
       battleAudio.playHeal();
-      const chargeDropNote = (run.enabledGimmicks?.length ?? 0) > 0 ? ' · 获得星愿充能核 ×1' : '';
-      appendLog(
-        'ok',
-        `击败 ${activeBattle.enemyName} · 出口解封 · ${run.healingFlaskEnabled ? '存活队友 +50% HP' : '全队满恢复'}${chargeDropNote}`
-      );
+      appendLog('ok', rivalWinMessage(activeBattle.enemyName, run));
     } else if (result.outcome === 'CAUGHT' && result.caughtMon) {
       appendLog(
         'ok',
@@ -993,6 +990,8 @@ export function RouteExploreView({
                   type="button"
                   disabled={busyAction || busySync || Boolean(spottingId) || flaskCharges <= 0 || !partyNeedsHeal}
                   onClick={handleUseFlask}
+                  title={flaskAction}
+                  aria-label={`${flaskAction}，剩余 ${flaskCharges}/${flaskMaxCharges}`}
                   className={`wf-btn h-8 !rounded-lg gap-1 text-xs ${
                     flaskCharges > 0 && partyNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-65'
                   }`}
