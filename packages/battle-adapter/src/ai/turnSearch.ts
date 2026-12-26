@@ -3,6 +3,8 @@ import type { Battle, Pokemon as SimPokemon } from '@pkmn/sim';
 import type { BattleGimmickId } from '@rogue/shared';
 import {
   chooseEnemyAction,
+  computeEffectiveTypeMultiplier,
+  getTypeMultiplier,
   estimateSwitchHazardCost,
   getEffectiveStat,
   scoreStatusMove,
@@ -527,6 +529,51 @@ function generateSlotCandidates(opts: {
     if (!prev || c.score > prev.score) dedup.set(c.token, c);
   }
   return Array.from(dedup.values()).sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Temperature sampling can pick a zero-damage row even in a known endgame.
+ * Keep all probes and the original draw. Only replace a plain, type-immune
+ * attack when the public rules exclude a switch or transformation.
+ */
+function avoidKnownImmunity(
+  battle: Battle,
+  req: EnemyDecisionRequest,
+  sampled: AiCandidateAction,
+  candidates: AiCandidateAction[],
+  ranked: { i: number }[]
+): string {
+  if (req.playerMayTransform !== false || req.sideId !== 'p2' || req.kind === 'WILD' ||
+      sampled.priorScore !== 0 || battle.p2.active.length !== 1 || battle.p1.pokemonLeft !== 1) {
+    return sampled.choice;
+  }
+  const me = battle.p2.active[0];
+  const foe = battle.p1.active[0];
+  if (!me || !foe || me.fainted || foe.fainted || me.volatiles.dynamax || me.volatiles.electrify ||
+      foe.item === 'ringtarget' || foe.volatiles.foresight || foe.volatiles.miracleeye ||
+      battle.field.pseudoWeather.iondeluge) return sampled.choice;
+
+  const request = battle.p2.activeRequest as { active?: Array<{ moves: Array<{ id: string; disabled?: boolean }> }> };
+  const plainAttack = (candidate: AiCandidateAction) => {
+    const match = /^move (\d+)$/.exec(candidate.choice);
+    const slot = match && request?.active?.[0]?.moves[Number(match[1]) - 1];
+    if (!slot || slot.disabled) return;
+    const move = battle.dex.moves.get(slot.id);
+    // Variable types, conditional attacks, pivots and moves with their own tactical benefit are out of scope.
+    if (!move.exists || move.category === 'Status' || move.ignoreImmunity || move.self || move.selfSwitch ||
+        move.selfdestruct || move.flags.charge || move.onModifyType || move.onTry || move.onTryMove ||
+        move.onTryImmunity || move.onTryHit || move.onPrepareHit || move.onEffectiveness) return;
+    return move;
+  };
+  const attack = plainAttack(sampled);
+  if (!attack || getTypeMultiplier(attack.type, foe.getTypes()) !== 0 ||
+      computeEffectiveTypeMultiplier(attack.id, attack.type, me, foe, true, battle) !== 0) return sampled.choice;
+
+  // Reuse the search ranking. A guessed immunity from an ability or item alone never removes an attack.
+  for (const { i } of ranked) {
+    if (candidates[i].priorScore > 0 && plainAttack(candidates[i])) return candidates[i].choice;
+  }
+  return sampled.choice;
 }
 
 function generateAiCandidates(opts: {
@@ -1294,7 +1341,7 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
 
   const chosenOrigIdx = finalAiIndices[solved.chosenIndex] ?? 0;
   return {
-    choice: aiCands[chosenOrigIdx]?.choice ?? aiCands[0].choice,
+    choice: avoidKnownImmunity(primaryClone, req, aiCands[chosenOrigIdx] ?? aiCands[0], aiCands, prelimRows),
     ms: elapsed(),
     fallback: false,
     timedOut: false,

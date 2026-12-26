@@ -842,6 +842,7 @@ export class RogueBattleSession {
       difficulty: this.config.difficulty ?? 'AVERAGE',
       isKeyTrainer: this.config.kind === 'BOSS' || Boolean(this.config.isKeyBattle),
       enabledGimmicks: this.getEnemyAllowedGimmicks(),
+      playerMayTransform: this.enabledBattleGimmicks.length > 0,
       dynamaxAvailable:
         !this.enemyDynamaxUsed && this.getEnemyAllowedGimmicks().includes('dynamax'),
       zMoveChargeAvailable:
