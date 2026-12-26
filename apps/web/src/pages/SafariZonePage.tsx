@@ -26,6 +26,7 @@ import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { ExoticTraitTag, UniqueBadge } from '../components/UniqueBadge';
 import { WfEmptyState, WfModal } from '../components/WfUi';
+import { SafariCapacityWarning } from '../components/SafariDeparture';
 import { withBase, apiFetch } from '../utils/basePath';
 import { actions } from '../utils/actionClient';
 import { battleAudio } from '../utils/battleAudio';
@@ -1604,6 +1605,7 @@ export function SafariZonePage({
           onClose={() => setRosterOpen(false)}
           panelClassName="max-h-[78dvh]"
         >
+            <SafariCapacityWarning profile={profile} legendary={activeArea === 'legends_cave'} />
             <div className="flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
               {areaPool.length === 0 ? (
                 <WfEmptyState className="py-8">暂无放归个体，快去冒险捕捉吧！</WfEmptyState>

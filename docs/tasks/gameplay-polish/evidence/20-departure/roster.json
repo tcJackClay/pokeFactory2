@@ -1,0 +1,12 @@
+{
+  "before": {
+    "total": 30,
+    "oldPresent": true,
+    "newPresent": false
+  },
+  "after": {
+    "total": 30,
+    "oldPresent": false,
+    "newPresent": true
+  }
+}

@@ -8,6 +8,7 @@ import {
   type ContestChoice,
   type ContestScore,
   type EnterNodeResponse,
+  type PlayerProfile,
   type RunBag,
   type RunState,
 } from '@rogue/shared';
@@ -27,6 +28,8 @@ import {
 } from './TacticalSceneShell';
 import { TypeBadge } from './TypeBadge';
 import { WfModal } from './WfUi';
+import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
+import { SafariCapacityWarning } from './SafariDeparture';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 import { withBase } from '../utils/basePath';
@@ -131,6 +134,7 @@ function ContestThrowRating({ anim }: { anim: ActiveThrowAnim }) {
 }
 
 interface CatchingContestViewProps {
+  profile?: PlayerProfile | null;
   saveRoomStep: SaveRoomStep;
   nodeId: string;
   run: RunState;
@@ -164,6 +168,7 @@ interface CatchingContestViewProps {
 }
 
 export function CatchingContestView({
+  profile,
   saveRoomStep,
   nodeId,
   run,
@@ -924,6 +929,9 @@ export function CatchingContestView({
                 </div>
               </div>
 
+              {!awardApplied && !claimRejected && scoreSummary.caughtMon && (
+                <SafariCapacityWarning profile={profile} legendary={isLegendaryOrMythicalSpecies(scoreSummary.caughtMon.speciesId)} />
+              )}
               {!awardApplied && !needsPartyChoice && (
                 <p role="status" className="text-center text-xs font-bold leading-snug text-[var(--wf-ink-muted)]">
                   {pending ? progressUi.prizePending : progressUi.prizeLegacy}

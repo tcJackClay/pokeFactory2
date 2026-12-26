@@ -26,6 +26,8 @@ import { ShinyIcon } from './ShinyIcon';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { UniqueBadge } from './UniqueBadge';
 import { WfEmptyState, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
+import { SafariCapacityWarning } from './SafariDeparture';
+import { returnsToSafari } from '../utils/safariDeparture';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -348,6 +350,9 @@ export function ReststopStallPanel({
               selectedUid={replaceUid}
               onSelect={(uid) => setReplaceUid(replaceUid === uid ? '' : uid)}
             />
+            {selectedReplaceMon && returnsToSafari(run, selectedReplaceMon) && (
+              <SafariCapacityWarning profile={profile} legendary={isLegendaryOrMythicalSpecies(selectedReplaceMon.speciesId)} />
+            )}
           </div>
         )}
 

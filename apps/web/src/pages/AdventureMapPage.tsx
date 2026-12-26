@@ -111,6 +111,7 @@ import { ReststopShopView, type ShopBuyOptions } from '../components/ReststopSho
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
 import { PartyMonCard } from '../components/PartyMonCard';
 import type { PrepTab } from '../components/PartyPrepDrawer';
+import { SafariCapacityWarning } from '../components/SafariDeparture';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { PrepTriggerButton } from '../components/PrepTriggerButton';
 import { getPartyReadyEvoEntries } from '../utils/partyEvolution';
@@ -1642,6 +1643,7 @@ function AdventureScreen({
         <Suspense fallback={null}>
           <PartyPrepDrawer
             profileId={profile.id}
+            profile={profile}
             run={run}
             initialMonUid={prepTarget?.monUid}
             initialTab={prepTarget?.tab}
@@ -1771,6 +1773,7 @@ function AdventureScreen({
         )}
         <div className="min-h-0 flex-1">
           <CatchingContestView
+            profile={profile}
             saveRoomStep={saveRoomStep}
             nodeId={activeNodeData.node.id}
             run={run}
@@ -3687,6 +3690,10 @@ function AdventureScreen({
           {/* LAB: Flat Single-Panel 3-Pick Showcase */}
           {labOffers && labOffers.length > 0 && (
             <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+              {[false, true].map(legendary => labOffers.some(offer =>
+                isLegendaryOrMythicalSpecies(offer.speciesId) === legendary &&
+                (partyFull || !hasSpeciesClauseCurse || !run.party.some(m => m.speciesId === offer.speciesId))
+              ) && <SafariCapacityWarning key={String(legendary)} profile={profile} legendary={legendary} />)}
               {labOffers.map((offer) => {
                 const isFallenReunion = Boolean(run.fallenMons?.some((f) => f.speciesId === offer.speciesId));
                 const isDupBlocked =
@@ -3769,6 +3776,7 @@ function AdventureScreen({
             onClose={() => setPendingLabAdopt(null)}
             panelClassName="max-w-[410px] md:!rounded-2xl"
           >
+              <SafariCapacityWarning profile={profile} legendary={isLegendaryOrMythicalSpecies(pendingLabAdopt.speciesId)} />
               <p className="mb-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">携带物退还背包</p>
               <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m, idx) => {

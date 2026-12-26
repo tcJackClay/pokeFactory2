@@ -25,6 +25,7 @@ import { BattleEntryProvider } from './components/BattleEntry';
 import { apiFetch, baseRequest } from './utils/basePath';
 import { actions } from './utils/actionClient';
 import { ActionNotice } from './components/ActionNotice';
+import { SafariDepartureNotice } from './components/SafariDeparture';
 import { useProfileSession } from './utils/useProfileSession';
 import { isPreparingFromReceipt, type AdventureEntry } from './utils/adventureEntry';
 import { ProfileGate } from './components/ProfileGate';
@@ -456,6 +457,7 @@ export default function App() {
         topBarMeta={!settingsTab && !leaderboardOpen && activeTab === 'adventure' && !preparing ? topBarMeta : undefined}
       profileNotice={(
         <>
+          <SafariDepartureNotice key={session.revision} profile={profile} />
           <ActionNotice probe={probe} onOpenBackup={handleGoBackup} />
           {session.notice && (
             <NoticeBar
