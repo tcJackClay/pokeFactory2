@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAbilityZh, getTypeZh } from '@rogue/assets/client';
+import { getTypeZh } from '@rogue/assets/client';
 import type { StarterBlindBoxOption, StarterTriangleResult } from '@rogue/battle-adapter';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
@@ -276,10 +276,7 @@ export function InitialStarterModal({
                   </span>
                 </div>
                 <div className="shrink-0 whitespace-nowrap text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <strong className="text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                    {getAbilityZh(selectedMon.ability, selectedMon.ability)}
-                  </strong>
-                  {' · '}BST <strong className="font-pixel-num text-[#c2410c] dark:text-[#fdba74]">{selectedMon.bst}</strong>
+                  BST <strong className="font-pixel-num text-[#c2410c] dark:text-[#fdba74]">{selectedMon.bst}</strong>
                 </div>
               </div>
             )}
