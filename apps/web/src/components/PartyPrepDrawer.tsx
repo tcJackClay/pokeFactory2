@@ -63,6 +63,7 @@ import { actionUi, progressUi } from '../data/uiStrings';
 import { checkPartyRelease } from '../utils/releaseResult';
 import { STAT_IV_ROWS } from '../utils/pokemonStats';
 import { getPartyReadyEvoEntries } from '../utils/partyEvolution';
+import { trialEvolutionWarning } from '../utils/trialEvolution';
 
 export type PrepTab = 'moves' | 'items' | 'heals' | 'stats';
 
@@ -840,6 +841,13 @@ export function PartyPrepDrawer({
   const stMeta = selectedMon.currentHp > 0 && selectedMon.status ? STATUS_PILL[selectedMon.status] : undefined;
   const hasLockedUniqueAbility = Boolean(selectedMon.uniqueMeta?.exoticAbility);
   const isPatchRun = Boolean(run.patchMode);
+  const evolutionWarning = (target: string, item?: string) => {
+    if (onResumeContest) return null;
+    const warning = trialEvolutionWarning(run, selectedMon, target, item);
+    return warning && (
+      <span className="basis-full text-[11px] font-black leading-normal">{warning}</span>
+    );
+  };
   const effectiveAbilities = getEffectiveSpeciesAbilities(selectedMon.speciesId, isPatchRun);
   const effectiveBaseStats = getEffectiveSpeciesBaseStats(selectedMon.speciesId, isPatchRun);
   const ability0 = effectiveAbilities['0'];
@@ -1794,10 +1802,11 @@ export function PartyPrepDrawer({
                         type="button"
                         disabled={busy || Boolean(onResumeContest)}
                         onClick={() => handleEvolve(targetId)}
-                        className="wf-btn wf-btn-gold h-8 gap-1 !rounded-lg px-2.5 text-[11px]"
+                        className="wf-btn wf-btn-gold min-h-8 flex-wrap gap-1 !rounded-lg px-2.5 py-1 text-[11px]"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
                         <span>升级进化 → {getSpeciesZh(targetId, targetId)}</span>
+                        {evolutionWarning(targetId)}
                       </button>
                     ))}
                     {evoItemOptions.map((opt) => (
@@ -1806,7 +1815,7 @@ export function PartyPrepDrawer({
                         type="button"
                         disabled={busy || Boolean(onResumeContest) || !opt.usable}
                         onClick={() => handleEvolve(opt.targetSpeciesId, opt.itemId)}
-                        className={`wf-btn h-8 gap-1 !rounded-lg px-2.5 text-[11px] ${
+                        className={`wf-btn min-h-8 flex-wrap gap-1 !rounded-lg px-2.5 py-1 text-[11px] ${
                           opt.usable ? 'wf-btn-emerald' : 'wf-btn-slate'
                         }`}
                       >
@@ -1815,6 +1824,7 @@ export function PartyPrepDrawer({
                           {opt.itemNameZh}
                           {opt.count > 0 ? `×${opt.count}` : ''} → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
                         </span>
+                        {opt.usable && evolutionWarning(opt.targetSpeciesId, opt.itemId)}
                       </button>
                     ))}
                   </div>
