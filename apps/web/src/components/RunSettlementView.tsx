@@ -1,11 +1,9 @@
 import { getSpeciesZh } from '@rogue/assets/client';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
-import { getCharacterCardById } from '@rogue/core';
 import type { PlayerProfile, RunState } from '@rogue/shared';
 import { Check, Crown, Flame, Pencil, Sparkles, Trophy } from 'lucide-react';
 import { PokemonSprite } from './PokemonSprite';
 import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
-import { TrainerAvatar } from './TrainerAvatar';
 import { NoticeBar } from './WfUi';
 
 export interface RunSettlementViewProps {
@@ -58,7 +56,7 @@ export function RunSettlementView({
     ? '冠军连战终局'
     : isChristmasRun
       ? isWin ? '冬夜收集通关！' : '冬夜收集结算'
-      : isWin ? '荣登名人堂！' : '冒险结算';
+      : ranked ? '荣登名人堂！' : isWin ? '冒险通关！' : '冒险结算';
 
   return (
     <div key="view-summary" className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
@@ -186,8 +184,7 @@ export function RunSettlementView({
                 <div className="flex items-center justify-center gap-1 rounded-lg bg-[#f59e0b]/15 px-2.5 py-1.5 text-center text-[10.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
                   <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    首次达成 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑，额外 +
-                    {vlSettlement.milestoneSuppliesAwarded} 建材
+                    已含 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑奖励 {vlSettlement.milestoneSuppliesAwarded} 建材
                   </span>
                 </div>
               )}
@@ -220,60 +217,6 @@ export function RunSettlementView({
                         )}
                       </span>
                     ))}
-                  </div>
-                </div>
-              )}
-              {vlSettlement.defeatedOpponents.length > 0 && (
-                <div className="flex flex-col gap-1.5">
-                  <div className="text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                    本次击败冠军 · {vlSettlement.defeatedOpponents.length} 位
-                  </div>
-                  <div className="max-h-40 space-y-1.5 overflow-y-auto pr-0.5">
-                    {vlSettlement.defeatedOpponents.map((opp) => {
-                      const card = getCharacterCardById(opp.equippedCardId);
-                      return (
-                        <div
-                          key={`${opp.matchNumber}-${opp.championId}`}
-                          className="flex items-center justify-between gap-2 rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="font-pixel-num text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
-                              #{opp.matchNumber}
-                            </span>
-                            <TrainerAvatar
-                              sprite={card.trainerSprite}
-                              alt={opp.nickname}
-                              variant="trainer"
-                              className="h-7 w-7 shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate text-[11px] font-black text-[var(--wf-ink)]">
-                                {opp.nickname}
-                                {opp.isSelfMirror && (
-                                  <span className="ml-1 rounded bg-[#7c3aed]/15 px-1 text-[9px] text-[#7c3aed] dark:text-[#c4b5fd]">
-                                    镜像
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                                {DIFF_ZH_MAP[opp.sourceDifficulty] ?? '普通'}冠军
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            {opp.partySpeciesIds.slice(0, 6).map((spId, sIdx) => (
-                              <PokemonSprite
-                                key={`${opp.matchNumber}-${spId}-${sIdx}`}
-                                speciesId={spId}
-                                dexNum={getDexSpeciesById(spId)?.num || undefined}
-                                variant="gen5"
-                                className="h-5 w-5 object-contain"
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
                   </div>
                 </div>
               )}
@@ -399,33 +342,6 @@ export function RunSettlementView({
                   <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">Lv.{m.level}</span>
                 </div>
               ))}
-            </div>
-          )}
-
-          {isWin && run.partySnapshots && run.partySnapshots.length > 0 && (
-            <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-3 text-left">
-              <div className="text-[11px] font-black text-[var(--wf-ink-muted)]">战史快照</div>
-              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-                {run.partySnapshots.map((snap, snapIdx) => (
-                  <div
-                    key={`${snapIdx}-${snap.stage}-${snap.labelZh}`}
-                    className="flex shrink-0 flex-col gap-1 overflow-hidden rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
-                  >
-                    <span className="text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">{snap.labelZh}</span>
-                    <div className="flex items-center gap-1">
-                      {snap.speciesIds.map((spId, idx) => (
-                        <PokemonSprite
-                          key={`${snapIdx}-${spId}-${idx}`}
-                          speciesId={spId}
-                          dexNum={getDexSpeciesById(spId)?.num || undefined}
-                          variant="gen5"
-                          className="h-6 w-6 shrink-0 object-contain"
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
             </div>
           )}
         </div>

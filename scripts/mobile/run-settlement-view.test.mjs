@@ -18,10 +18,8 @@ const modules = {
   'lucide-react': web('lucide-react'),
   '@rogue/assets/client': { getSpeciesZh: id => id },
   '@rogue/battle-adapter/dex': { getDexSpeciesById: () => undefined },
-  '@rogue/core': { getCharacterCardById: () => ({ trainerSprite: 'test' }) },
   './RunCharmsCursesTrigger': { RunCharmsCursesTrigger: () => '护符' },
   './PokemonSprite': { PokemonSprite: () => null },
-  './TrainerAvatar': { TrainerAvatar: () => null },
   './WfUi': { NoticeBar: ({ children }) => children },
 };
 const exports = {};
@@ -74,17 +72,23 @@ test('Only earned extras appear, and capped training charges are not reported as
 
 test('Ranked victories keep the signature and next challenge. Easy and seasonal clears remain ineligible', () => {
   const win = { status: 'VICTORY' };
-  assert.match(view(win).text, /荣登名人堂！.*确认署名.*战史快照.*开启冠军连战/);
+  const report = view(win).text;
+  assert.match(report, /荣登名人堂！.*确认署名.*starterLv\.15.*开启冠军连战/);
+  assert.doesNotMatch(report, /战史快照|起点/);
   for (const change of [{ difficulty: 'EASY' }, { seasonalEventId: 'christmas' }]) {
-    assert.doesNotMatch(view({ ...win, ...change }).text, /确认署名|开启冠军连战/);
+    const unranked = view({ ...win, ...change }).text;
+    assert.match(unranked, change.difficulty ? /冒险通关！.*不计入榜单与名人堂/ : /冬夜收集通关！/);
+    assert.doesNotMatch(unranked, /荣登名人堂|确认署名|开启冠军连战|战史快照|起点/);
   }
   const lap = { settlement: {
     totalWins: 6, difficulty: 'BRUTAL', hubMoneyAwarded: 700, buildingSuppliesAwarded: 3,
-    milestoneSuppliesAwarded: 2, newlyClaimedMilestones: [5], defeatedOpponents: [],
+    milestoneSuppliesAwarded: 2, newlyClaimedMilestones: [5],
+    defeatedOpponents: [{ nickname: '逐场名单', matchNumber: 1, partySpeciesIds: ['starter'] }],
   } };
   const { text } = view({ ...win, victoryLap: lap });
   assert.match(text, /冠军连战终局.*6胜.*连战金币\+₽700.*连战建材\+5.*5连胜里程碑.*冒险战绩425分.*冒险到账/);
-  assert.doesNotMatch(text, /开启冠军连战/);
+  assert.match(text, /已含5连胜里程碑奖励2建材/);
+  assert.doesNotMatch(text, /开启冠军连战|逐场名单|本次击败冠军|战史快照|起点/);
 });
 
 test('Retry and return still use the existing close action. Failed close keeps the player here', async () => {
