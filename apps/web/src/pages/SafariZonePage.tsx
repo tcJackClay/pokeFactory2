@@ -26,6 +26,7 @@ import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { ExoticTraitTag, UniqueBadge } from '../components/UniqueBadge';
 import { WfEmptyState, WfModal } from '../components/WfUi';
+import { resolvedThrowRating, type ThrowReceipt } from '../utils/throwRating';
 import { SafariCapacityWarning } from '../components/SafariDeparture';
 import { withBase, apiFetch } from '../utils/basePath';
 import { actions } from '../utils/actionClient';
@@ -788,38 +789,23 @@ export function SafariZonePage({
     // Ball Throw: determine accuracy from pixel hit distance + shrinking ring tightness + hop dodge
     let accuracy: 'miss' | 'nice' | 'great' | 'excellent' = 'miss';
     let targetUid: string | undefined;
-    let ratingLabel: string | undefined;
-    let ratingTone: 'gold' | 'mint' | 'slate' = 'slate';
 
     const isHopping = closestActor.hopUntil > now;
     if (isHopping && selectedItem !== 'master') {
       accuracy = 'miss';
-      ratingLabel = '被跳开躲掉了!';
-      ratingTone = 'slate';
     } else {
       targetUid = closestEntry.uid;
       const ringTightness = closestActor.ringPhase;
       if (selectedItem === 'master' || (closestDistPx <= 22 && ringTightness >= 0.58)) {
         accuracy = 'excellent';
-        ratingLabel = 'Excellent! 1.55×';
-        ratingTone = 'gold';
       } else if (closestDistPx <= 34 && ringTightness >= 0.3) {
         accuracy = 'great';
-        ratingLabel = 'Great! 1.25×';
-        ratingTone = 'mint';
       } else {
         accuracy = 'nice';
-        ratingLabel = 'Nice!';
-        ratingTone = 'slate';
       }
       // Tap-throw accessibility mode settles as a fixed "nice" (no timing bonus)
       if (!swipe && selectedItem !== 'master' && (accuracy === 'great' || accuracy === 'excellent')) {
         accuracy = 'nice';
-        ratingLabel = 'Nice!';
-        ratingTone = 'slate';
-      }
-      if (swipe?.curve && (accuracy === 'great' || accuracy === 'excellent')) {
-        ratingLabel = `曲线球 ${ratingLabel}`;
       }
     }
 
@@ -838,8 +824,8 @@ export function SafariZonePage({
       launched: false,
       phase: 'flying',
       shakes: 0,
-      ratingLabel,
-      ratingTone,
+      ratingLabel: accuracy === 'miss' ? '被跳开躲掉了！' : '命中！',
+      ratingTone: 'slate',
     });
 
     try {
@@ -853,7 +839,7 @@ export function SafariZonePage({
           ...(swipe ? { swipe: toSwipeSummary(swipe), curve: swipe.curve } : {}),
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json()) as ThrowReceipt & {
         ok?: boolean;
         result?: 'caught' | 'broke_free' | 'fled' | 'miss';
         shakes: number;
@@ -882,12 +868,16 @@ export function SafariZonePage({
       }
 
       // Fit the returned shake count inside the existing result timing.
+      const rating = resolvedThrowRating(data, selectedItem === 'master');
+      const resultText = data.logZh || (data.result === 'caught' ? '收服成功！' : '挣脱了！');
+      const noticeText = rating ? `${rating.ratingLabel} · ${resultText}` : resultText;
       const shakeStart = 300;
       const shakeEnd = data.result === 'caught' ? 1150 : 880;
       scheduleTimer(animId, () => {
         setThrowAnim((cur) =>
           cur?.id === animId ? {
             ...cur,
+            ...rating,
             phase: 'shaking',
             shakes: data.shakes,
             shakePeriodMs: (shakeEnd - shakeStart) / Math.max(1, data.shakes),
@@ -902,13 +892,13 @@ export function SafariZonePage({
           scheduleTimer(animId, () => {
             finishAction(animId, {
               kind: data.upgradedPc ? 'collected' : 'refund',
-              text: data.logZh || '收服成功！',
+              text: noticeText,
             });
           }, 550);
         } else {
           finishAction(animId, {
             kind: data.result === 'fled' ? 'error' : 'message',
-            text: data.logZh || '挣脱了！',
+            text: noticeText,
           });
         }
       }, shakeEnd);

@@ -29,6 +29,7 @@ import {
 import { TypeBadge } from './TypeBadge';
 import { WfModal } from './WfUi';
 import { contestBreakdown } from '../utils/contestBreakdown';
+import { resolvedThrowRating, type ThrowReceipt } from '../utils/throwRating';
 import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
 import { SafariCapacityWarning } from './SafariDeparture';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
@@ -202,6 +203,7 @@ export function CatchingContestView({
   const [slingshotGuide, setSlingshotGuide] = useState<(SlingshotState & { inRange: boolean }) | null>(null);
   const [notice, setNotice] = useState<FieldNotice | null>(null);
   const [throwAnim, setThrowAnim] = useState<ActiveThrowAnim | null>(null);
+  const [finalRating, setFinalRating] = useState<string>();
   const [berrySpot, setBerrySpot] = useState<{ x: number; y: number; until: number } | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [replaceModalOpen, setReplaceModalOpen] = useState(false);
@@ -608,37 +610,22 @@ export function CatchingContestView({
 
     let accuracy: 'miss' | 'nice' | 'great' | 'excellent' = 'miss';
     let targetId: string | undefined;
-    let ratingLabel: string | undefined;
-    let ratingTone: 'gold' | 'mint' | 'slate' = 'slate';
 
     const isHopping = closestActor.hopUntil > now;
     if (isHopping) {
       accuracy = 'miss';
-      ratingLabel = '被跳开躲掉了!';
-      ratingTone = 'slate';
     } else {
       targetId = closestCand.id;
       const ringTightness = closestActor.ringPhase;
       if (closestDistPx <= 22 && ringTightness >= 0.58) {
         accuracy = 'excellent';
-        ratingLabel = 'Excellent! 1.55×';
-        ratingTone = 'gold';
       } else if (closestDistPx <= 34 && ringTightness >= 0.3) {
         accuracy = 'great';
-        ratingLabel = 'Great! 1.25×';
-        ratingTone = 'mint';
       } else {
         accuracy = 'nice';
-        ratingLabel = 'Nice!';
-        ratingTone = 'slate';
       }
       if (!swipe && (accuracy === 'great' || accuracy === 'excellent')) {
         accuracy = 'nice';
-        ratingLabel = 'Nice!';
-        ratingTone = 'slate';
-      }
-      if (swipe?.curve && (accuracy === 'great' || accuracy === 'excellent')) {
-        ratingLabel = `曲线球 ${ratingLabel}`;
       }
     }
 
@@ -658,12 +645,12 @@ export function CatchingContestView({
       launched: false,
       phase: 'flying',
       shakes: 0,
-      ratingLabel,
-      ratingTone,
+      ratingLabel: accuracy === 'miss' ? '被跳开躲掉了！' : '命中！',
+      ratingTone: 'slate',
     });
 
     try {
-      const data = await saveRoomStep<{
+      const data = await saveRoomStep<ThrowReceipt & {
         run: RunState;
         result: 'caught' | 'broke_free' | 'fled' | 'miss';
         shakes: number;
@@ -713,6 +700,10 @@ export function CatchingContestView({
         return;
       }
 
+      const rating = resolvedThrowRating(data);
+      const resultText = data.logZh || (data.result === 'caught' ? '收服成功！' : '挣脱了！');
+      const noticeText = rating ? `${rating.ratingLabel} · ${resultText}` : resultText;
+      if (data.settledResult) setFinalRating(rating?.ratingLabel);
       const shakeStart = 300;
       const shakeEnd = data.result === 'caught' ? 1150 : 880;
       scheduleTimer(
@@ -723,6 +714,7 @@ export function CatchingContestView({
             cur?.id === animId
               ? {
                   ...cur,
+                  ...rating,
                   phase: 'shaking',
                   shakes: data.shakes,
                   shakePeriodMs: (shakeEnd - shakeStart) / Math.max(1, data.shakes),
@@ -743,7 +735,7 @@ export function CatchingContestView({
             scheduleTimer(
               animId,
               () => {
-                finishAction(animId, { kind: 'caught', text: data.logZh || '收服成功！' });
+                finishAction(animId, { kind: 'caught', text: noticeText });
                 if (data.settledResult) setScoreSummary(data.settledResult);
               },
               550
@@ -751,7 +743,7 @@ export function CatchingContestView({
           } else {
             finishAction(animId, {
               kind: data.result === 'fled' ? 'error' : 'message',
-              text: data.logZh || '挣脱了！',
+              text: noticeText,
             });
             if (data.settledResult) {
               setScoreSummary(data.settledResult);
@@ -892,6 +884,7 @@ export function CatchingContestView({
             header={
               <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
                 <span className="text-[var(--ui-text)]">评委终审</span>
+                {finalRating && <span className="text-[var(--ui-text)]">{finalRating}</span>}
                 {contestData.scoringStatZh && (
                   <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                     {contestData.scoringStatZh}权重
