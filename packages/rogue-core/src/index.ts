@@ -96,6 +96,30 @@ export function getSoftLevelCap(levelCap: number, levelOffset?: number): number 
   return Math.max(5, Math.min(levelCap, levelCap - offset));
 }
 
+type RunRules = Pick<RunState,
+  'campaignId' | 'battleFormat' | 'difficulty' | 'patchMode' | 'configLab' |
+  'seasonalEventId' | 'victoryLap' | 'victoryLapCount'
+>;
+
+export function isStandardAverageSinglesRun(run: RunRules): boolean {
+  return run.campaignId === 'standard' && run.difficulty === 'AVERAGE' && run.battleFormat === 'SINGLES' &&
+    !run.patchMode && !run.configLab?.rainbowMode && !run.seasonalEventId &&
+    !run.victoryLap?.active && !run.victoryLapCount;
+}
+
+// Player battle EXP only. The run's soft cap still drives opponents, catch-up sync and the next step.
+export function getPlayerBattleExpCap(
+  run: RunRules & Pick<RunState, 'stage' | 'levelCap' | 'softLevelCap'>,
+  doubles = false
+): number {
+  const cap = run.softLevelCap ?? run.levelCap;
+  if (run.stage === 2 && run.levelCap === 35 && cap === 29 && !doubles &&
+      !run.configLab?.overLevel && isStandardAverageSinglesRun(run)) {
+    return 30;
+  }
+  return cap;
+}
+
 /**
  * Non-Boss free catch-up level-sync anchor:
  * Strictly caps progress sync at min(softLevelCap, highestAlivePartyLevel), so:

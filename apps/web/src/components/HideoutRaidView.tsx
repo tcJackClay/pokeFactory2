@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getTypeZh } from '@rogue/assets/client';
-import { getCharacterCardById, getMaxPartySize } from '@rogue/core';
+import { getCharacterCardById, getMaxPartySize, getPlayerBattleExpCap } from '@rogue/core';
 import type { FallenMonRecord, HideoutRaidData, RunBag, RunState } from '@rogue/shared';
 import { CheckCircle2, Gift, Lock, Skull } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
@@ -120,7 +120,7 @@ export function HideoutRaidView({
           kind: 'TRAINER',
           enemyName: raidData.grunt.enemyName,
           levelCap: run.levelCap,
-          softLevelCap: run.softLevelCap ?? run.levelCap,
+          softLevelCap: getPlayerBattleExpCap(run, raidData.grunt.doubles),
           stage: run.stage,
           difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
@@ -184,7 +184,7 @@ export function HideoutRaidView({
           kind: 'BOSS',
           enemyName: raidData.boss.enemyName,
           levelCap: run.levelCap,
-          softLevelCap: run.softLevelCap ?? run.levelCap,
+          softLevelCap: getPlayerBattleExpCap(run, raidData.boss.doubles),
           stage: run.stage,
           difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
