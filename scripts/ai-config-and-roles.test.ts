@@ -112,3 +112,35 @@ test('P1: GET /api/ai-config returns ETag and supports 304 Not Modified', async 
     await app.close();
   }
 });
+
+test('Audit #2: aiConfigClient invalidates stale localStorage cache from older compiled builds', async () => {
+  const store = new Map<string, string>();
+  const origLs = (globalThis as { localStorage?: unknown }).localStorage;
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => store.set(k, v),
+    removeItem: (k: string) => store.delete(k),
+  };
+  try {
+    // Seed a legacy cached config from an older build (e.g. 2026.12.20-v2 with no compiledVersion)
+    store.set(
+      'rogue.aiConfig',
+      JSON.stringify({
+        config: { ...DEFAULT_AI_REMOTE_CONFIG, version: '2026.12.20-v2' },
+        etag: 'W/"old-etag"',
+        fetchedAt: Date.now(),
+      })
+    );
+    const mod = await import(`../apps/web/src/utils/aiConfigClient.ts?t=${Date.now()}`);
+    const cfg = mod.getCachedAiConfig();
+    assert.equal(
+      cfg.version,
+      DEFAULT_AI_REMOTE_CONFIG.version,
+      'Stale pre-deploy localStorage cache must be discarded in favor of compiled default version'
+    );
+    assert.equal(store.has('rogue.aiConfig'), false, 'Stale cache entry should be removed from localStorage');
+  } finally {
+    if (origLs === undefined) delete (globalThis as { localStorage?: unknown }).localStorage;
+    else (globalThis as { localStorage?: unknown }).localStorage = origLs;
+  }
+});

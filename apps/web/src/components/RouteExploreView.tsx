@@ -41,6 +41,7 @@ import {
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 import { getCachedAiConfig } from '../utils/aiConfigClient';
+import { pickExtraBushWildSpot, summarizeRouteWildDiscovery } from '../utils/routeDiscovery';
 import { withBase, apiFetch } from '../utils/basePath';
 import { flaskAction, livingPartyRestored, rivalWinMessage } from '../utils/recoveryFeedback';
 
@@ -292,6 +293,11 @@ export function RouteExploreView({
     [routeData.wildSpots, consumedSpotIds, run.roamer?.caughtOrDefeated]
   );
 
+  const { discoveredCount: discoveredVisibleCount, undiscoveredSpots: undiscoveredVisibleSpots } = useMemo(
+    () => summarizeRouteWildDiscovery(visibleWildSpots, discoveredWildIds),
+    [visibleWildSpots, discoveredWildIds]
+  );
+
   const logSeqRef = useRef(2);
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const [logs, setLogs] = useState<RouteLogEntry[]>(() => {
@@ -413,15 +419,14 @@ export function RouteExploreView({
     window.setTimeout(() => setBushRustle(false), 240);
 
     if (remainingBushCount <= 0) {
-      const repeatablePool = visibleWildSpots.filter((s) => !s.isRoamer);
-      if (repeatablePool.length > 0) {
+      const pickRng = createEncounterRng(`${run.seed}-${nodeId}-bush-extra-${repeatSeqRef.current}`);
+      const nextPick = pickExtraBushWildSpot(visibleWildSpots, discoveredWildIds, pickRng);
+      if (nextPick) {
         battleEntry.request(() => {
-          const pickRng = createEncounterRng(`${run.seed}-${nodeId}-bush-extra-${repeatSeqRef.current}`);
-          const picked = repeatablePool[Math.floor(pickRng() * repeatablePool.length)];
-          const spawned = launchWildBattle(picked, true);
+          const spawned = launchWildBattle(nextPick.spot, nextPick.isRepeat);
           appendLog(
             spawned?.shiny ? 'ok' : 'system',
-            `${spawned?.shiny ? '闪光野生 ' : '野生 '}${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
+            `${spawned?.shiny ? '闪光野生 ' : '野生 '}${getSpeciesZh(nextPick.spot.mon.speciesId, nextPick.spot.mon.name)} Lv.${nextPick.spot.mon.level} 出现`
           );
         });
       } else {
@@ -903,7 +908,11 @@ export function RouteExploreView({
                 <span className="font-pixel-num -mt-1.5 flex items-center gap-1.5 rounded-full border border-emerald-300/60 bg-[#0d121d]/85 px-3.5 py-1 text-[11px] font-extrabold text-emerald-200 shadow-lg backdrop-blur-xs">
                   <span className="text-emerald-400">‹</span>
                   <span>
-                    {remainingBushCount > 0 ? `探索草丛 · ${remainingBushCount}` : '继续探索'}
+                    {remainingBushCount > 0
+                      ? `探索草丛 · ${remainingBushCount}`
+                      : undiscoveredVisibleSpots.length > 0
+                        ? `探索草丛 · ${undiscoveredVisibleSpots.length}`
+                        : '继续探索'}
                   </span>
                   <span className="text-emerald-400">›</span>
                 </span>
@@ -928,7 +937,7 @@ export function RouteExploreView({
                 </button>
               ) : (
                 <span className="font-pixel-num text-[10.5px] font-bold text-[color:var(--skin-accent-strong)]">
-                  发现 {discoveredWildIds.length}/{visibleWildSpots.length}
+                  发现 {discoveredVisibleCount}/{visibleWildSpots.length}
                 </span>
               )}
             </div>

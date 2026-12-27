@@ -4,6 +4,7 @@ import {
   DEFAULT_AI_REMOTE_CONFIG,
   RogueBattleSession,
   createRogueMon,
+  getEffectiveSpeciesBaseStats,
   inferMonHypotheses,
   pickDefaultMovesForSpecies,
   runAiDecisionRequest,
@@ -175,4 +176,111 @@ test('P3 3-Source Set Inference: Top-3 hypotheses cover >= 70% of real level-up 
     coverage >= 0.7,
     `Expected >= 70% Top-3 coverage on level-up moves, got ${(coverage * 100).toFixed(1)}% (${totalCoveredMoves}/${totalRealMoves})`
   );
+});
+
+test('Audit #6: Patch Mode scrubbing uses revised base stats instead of vanilla stats', () => {
+  // Find a real species whose Patch Mode baseStats differ from vanilla
+  const patchStats = getEffectiveSpeciesBaseStats('ledian', true);
+  const vanillaStats = getEffectiveSpeciesBaseStats('ledian', false);
+  const targetSpecies =
+    patchStats.atk !== vanillaStats.atk || patchStats.hp !== vanillaStats.hp || patchStats.spe !== vanillaStats.spe
+      ? 'ledian'
+      : 'butterfree';
+  const eff = getEffectiveSpeciesBaseStats(targetSpecies, true);
+  const van = getEffectiveSpeciesBaseStats(targetSpecies, false);
+  assert.ok(
+    eff.hp !== van.hp || eff.atk !== van.atk || eff.def !== van.def || eff.spa !== van.spa || eff.spd !== van.spd || eff.spe !== van.spe,
+    `Expected ${targetSpecies} to have revised Patch Mode baseStats`
+  );
+
+  const p1 = createRogueMon({ speciesId: targetSpecies, level: 60, customMoves: ['bugbuzz', 'airslash', 'roost', 'protect'], fixedIv: 31 });
+  const p2 = createRogueMon({ speciesId: 'snorlax', level: 60, customMoves: ['bodyslam', 'crunch', 'earthquake', 'rest'], fixedIv: 31 });
+
+  const sessVanilla = new RogueBattleSession([p1], [p2], {
+    kind: 'BOSS',
+    enemyName: 'Champion',
+    levelCap: 60,
+    stage: 12,
+    difficulty: 'BRUTAL',
+    battleRole: 'CHAMPION',
+    patchMode: false,
+    battleSeed: 'patch-scrub-v',
+  });
+  const sessPatch = new RogueBattleSession([p1], [p2], {
+    kind: 'BOSS',
+    enemyName: 'Champion',
+    levelCap: 60,
+    stage: 12,
+    difficulty: 'BRUTAL',
+    battleRole: 'CHAMPION',
+    patchMode: true,
+    battleSeed: 'patch-scrub-p',
+  });
+
+  const reqV = (sessVanilla as unknown as { buildEnemyDecisionRequest(): EnemyDecisionRequest | null }).buildEnemyDecisionRequest();
+  const reqP = (sessPatch as unknown as { buildEnemyDecisionRequest(): EnemyDecisionRequest | null }).buildEnemyDecisionRequest();
+  assert.ok(reqV && reqP);
+  const foeV = (JSON.parse(reqV.battleSnapStr) as any).sides[0].pokemon[0].baseStoredStats;
+  const foeP = (JSON.parse(reqP.battleSnapStr) as any).sides[0].pokemon[0].baseStoredStats;
+  assert.notDeepEqual(foeP, foeV, 'Patch Mode scrubbed foe stats must reflect revised species stats');
+});
+
+test('Audit #8: Illusion disguise does not leak Zoroark cross-battle Rival memory or pollute disguise intel', () => {
+  const zoroark = createRogueMon({
+    uid: 'p1-zoroark',
+    speciesId: 'zoroark',
+    level: 60,
+    customMoves: ['nightdaze', 'flamethrower', 'nastyplot', 'uturn'],
+    ability: 'Illusion',
+  });
+  const pikachu = createRogueMon({
+    uid: 'p1-pikachu',
+    speciesId: 'pikachu',
+    level: 60,
+    customMoves: ['thunderbolt', 'surf', 'quickattack', 'protect'],
+    ability: 'Static',
+  });
+  const rivalMon = createRogueMon({
+    uid: 'p2-snorlax',
+    speciesId: 'snorlax',
+    level: 60,
+    customMoves: ['bodyslam', 'rest', 'crunch', 'earthquake'],
+    ability: 'Thick Fat',
+  });
+
+  // Rival already knows Zoroark's moves from Battle 1, NOT Pikachu's
+  const priorIntel = {
+    'p1-zoroark': {
+      speciesId: 'zoroark',
+      moves: ['nightdaze', 'flamethrower'],
+      ability: 'Illusion',
+      lastSeenStage: 4,
+    },
+  };
+
+  const sess = new RogueBattleSession([zoroark, pikachu], [rivalMon], {
+    kind: 'BOSS',
+    enemyName: 'Rival',
+    levelCap: 60,
+    stage: 8,
+    difficulty: 'BRUTAL',
+    battleRole: 'RIVAL',
+    initialPlayerIntel: priorIntel,
+    battleSeed: 'illusion-intel-1',
+  });
+
+  // Turn 1: Zoroark leads disguised as Pikachu -> scrubbed snapshot must NOT leak Zoroark's Battle-1 moves!
+  const req1 = (sess as unknown as { buildEnemyDecisionRequest(): EnemyDecisionRequest | null }).buildEnemyDecisionRequest();
+  assert.ok(req1);
+  assert.ok(
+    !req1.battleSnapStr.includes('"id":"nightdaze"'),
+    'Disguised Zoroark must not inherit Zoroark cross-battle Rival intel before Illusion breaks'
+  );
+
+  // Zoroark uses Nasty Plot (slot 3) while disguised -> must NOT overwrite p1-zoroark speciesId or export transient key
+  sess.submitAction({ type: 'move', moveSlot: 3 });
+  const report = sess.getAiBattleReport();
+  const deltaKeys = Object.keys(report?.rivalIntelDelta ?? {});
+  assert.ok(!deltaKeys.some((k) => k.startsWith('__illusion:')), 'Transient illusion keys must never be exported');
+  assert.ok(!report?.rivalIntelDelta?.['p1-pikachu'], 'Disguised Zoroark moves must not pollute real Pikachu Rival intel');
 });

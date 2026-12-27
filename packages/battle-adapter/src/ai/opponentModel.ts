@@ -107,8 +107,13 @@ function generateFoeSlotActions(
   let bestFoeOffense = 0;
   let worstIncomingThreat = 0;
 
+  // Cache pairwise threats once per AI active mon (cuts Doubles opponent-model latency!)
+  const foeToAiThreat = new Map<SimPokemon, ReturnType<typeof evaluatePairwiseThreat>>();
+  const aiToFoeThreat = new Map<SimPokemon, ReturnType<typeof evaluatePairwiseThreat>>();
   for (const t of aiActives) {
     const incoming = evaluatePairwiseThreat(battle, t.p, foeMon, false);
+    aiToFoeThreat.set(t.p, incoming);
+    foeToAiThreat.set(t.p, evaluatePairwiseThreat(battle, foeMon, t.p, false));
     if (incoming.expectedHpFrac > worstIncomingThreat) {
       worstIncomingThreat = incoming.expectedHpFrac;
     }
@@ -129,17 +134,28 @@ function generateFoeSlotActions(
         dexMv.id === 'banefulbunker' ||
         dexMv.id === 'silktrap' ||
         dexMv.id === 'burningbulwark';
-      let s = scoreStatusMove(battle, dexMv, foeMon, aiActives[0].p, { isDoubles });
-      if (isProtect && stalled) {
-        s = Math.round(s * habits.protectRepeat * 2);
-      } else if (isProtect && !stalled) {
-        s = Math.max(s, isDoubles ? 55 : 22);
+      const effTarget = m.target ?? dexMv.target;
+      const statusTargets =
+        isDoubles && needsDoublesExplicitTarget(effTarget) ? aiActives : [aiActives[0]];
+      let bestS = -Infinity;
+      let bestTgtSlot = aiActives[0].slot;
+      for (const st of statusTargets) {
+        let s = scoreStatusMove(battle, dexMv, foeMon, st.p, { isDoubles });
+        if (isProtect && stalled) {
+          s = Math.round(s * habits.protectRepeat * 2);
+        } else if (isProtect && !stalled) {
+          s = Math.max(s, isDoubles ? 55 : 22);
+        }
+        if (s > bestS) {
+          bestS = s;
+          bestTgtSlot = st.slot;
+        }
       }
-      if (s > 12) {
-        const tgtStr = isDoubles && needsDoublesExplicitTarget(m.target ?? dexMv.target) ? ` +${aiActives[0].slot}` : '';
+      if (bestS > 12) {
+        const tgtStr = isDoubles && needsDoublesExplicitTarget(effTarget) ? ` +${bestTgtSlot}` : '';
         actions.push({
           token: `move ${slot}${tgtStr}`,
-          weight: s / 80,
+          weight: bestS / 80,
           kind: 'move',
           accuracy: acc,
         });
@@ -147,12 +163,36 @@ function generateFoeSlotActions(
       continue;
     }
 
-    const targets = isDoubles && needsDoublesExplicitTarget(m.target ?? dexMv.target)
+    const effTarget = m.target ?? dexMv.target;
+    const isSpread = isDoubles && (effTarget === 'allAdjacentFoes' || effTarget === 'allAdjacent');
+    if (isSpread) {
+      const spreadMult = aiActives.length > 1 ? 0.75 : 1.0;
+      let spreadDmg = 0;
+      let koCount = 0;
+      for (const t of aiActives) {
+        const threat = foeToAiThreat.get(t.p)!;
+        const mvDetail = threat.moves.find((d) => d.moveId === dexMv.id);
+        const dmg = (mvDetail?.expectedHpFrac ?? 0) * spreadMult;
+        spreadDmg += dmg;
+        if (dmg > bestFoeOffense) bestFoeOffense = dmg;
+        if (dmg >= 0.96) koCount += 1;
+      }
+      const w = Math.max(0.05, spreadDmg * 2.4 + koCount * 3.4 + (spreadDmg >= 0.9 ? 1.0 : 0));
+      actions.push({
+        token: `move ${slot}`,
+        weight: w,
+        kind: 'move',
+        accuracy: acc,
+      });
+      continue;
+    }
+
+    const targets = isDoubles && needsDoublesExplicitTarget(effTarget)
       ? aiActives
       : [aiActives[0]];
 
     for (const t of targets) {
-      const threat = evaluatePairwiseThreat(battle, foeMon, t.p, false);
+      const threat = foeToAiThreat.get(t.p)!;
       const mvDetail = threat.moves.find((d) => d.moveId === dexMv.id);
       const dmg = mvDetail?.expectedHpFrac ?? 0;
       if (dmg > bestFoeOffense) bestFoeOffense = dmg;
@@ -164,7 +204,7 @@ function generateFoeSlotActions(
             ? 1.0
             : 0;
       const w = Math.max(0.05, dmg * 2.4 + koBonus);
-      const tgtStr = isDoubles && needsDoublesExplicitTarget(m.target ?? dexMv.target) ? ` +${t.slot}` : '';
+      const tgtStr = isDoubles && needsDoublesExplicitTarget(effTarget) ? ` +${t.slot}` : '';
       actions.push({
         token: `move ${slot}${tgtStr}`,
         weight: w,
@@ -174,13 +214,16 @@ function generateFoeSlotActions(
     }
   }
 
-  // Evaluate top defensive bench switch-in when foe is threatened or walled
+  // Evaluate top defensive bench switch-in when foe is threatened or walled (across ALL active AI mons in Doubles)
   const isTrapped = Boolean(slotReq?.trapped || slotReq?.maybeTrapped);
   if (!isTrapped) {
-    const primaryAi = aiActives[0].p;
-    const curOff = evaluatePairwiseThreat(battle, foeMon, primaryAi, false);
-    const curDef = evaluatePairwiseThreat(battle, primaryAi, foeMon, false);
-    const curRace = evaluateSpeedKoRace(battle, foeMon, primaryAi, curOff, curDef);
+    let curAdvSum = 0;
+    for (const t of aiActives) {
+      const curOff = foeToAiThreat.get(t.p)!;
+      const curDef = aiToFoeThreat.get(t.p)!;
+      curAdvSum += evaluateSpeedKoRace(battle, foeMon, t.p, curOff, curDef).advantageScore;
+    }
+    const curAdv = curAdvSum / aiActives.length;
 
     const benchScored: Array<{ slot: number; score: number }> = [];
     for (let bIdx = 0; bIdx < foeSide.pokemon.length; bIdx++) {
@@ -190,12 +233,17 @@ function generateFoeSlotActions(
       const postHp = bMon.hp / Math.max(1, bMon.maxhp) - hpLossFrac;
       if (postHp <= 0.25) continue;
 
-      const bOff = evaluatePairwiseThreat(battle, bMon, primaryAi, false);
-      const bDef = evaluatePairwiseThreat(battle, primaryAi, bMon, false);
-      const bRace = evaluateSpeedKoRace(battle, bMon, primaryAi, bOff, bDef);
-      const improve = bRace.advantageScore - curRace.advantageScore;
+      let bAdvSum = 0;
+      let worstSwitchHit = 0;
+      for (const t of aiActives) {
+        const bOff = evaluatePairwiseThreat(battle, bMon, t.p, false);
+        const bDef = evaluatePairwiseThreat(battle, t.p, bMon, false);
+        bAdvSum += evaluateSpeedKoRace(battle, bMon, t.p, bOff, bDef).advantageScore;
+        if (bDef.expectedHpFrac > worstSwitchHit) worstSwitchHit = bDef.expectedHpFrac;
+      }
+      const improve = bAdvSum / aiActives.length - curAdv;
       // Only consider switching into a genuinely safer resist/check
-      if (improve >= 0.35 && bDef.expectedHpFrac < 0.65) {
+      if (improve >= 0.35 && worstSwitchHit < 0.65) {
         benchScored.push({ slot: bIdx + 1, score: improve * postHp });
       }
     }

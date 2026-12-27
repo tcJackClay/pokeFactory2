@@ -177,3 +177,67 @@ test('P9: Telemetry aggregation summarizes clear rate and decision timings by ve
   assert.equal(rows[0].playerClearRate, 0.5);
   assert.equal(rows[0].p95DecisionMsMax, 380);
 });
+
+test('Audit #1: Telemetry store evicts oldest non-active-version buckets instead of dropping active-version data', () => {
+  // Fill >96 old-version buckets so eviction must kick in
+  const roles = ['GYM', 'ELITE', 'CHAMPION', 'RIVAL', 'TEAM_BOSS', 'OTHER'] as const;
+  const diffs = ['EASY', 'AVERAGE', 'BRUTAL'] as const;
+  for (let v = 0; v < 7; v++) {
+    for (const r of roles) {
+      for (const d of diffs) {
+        recordAiBattleTelemetry({
+          aiConfigVersion: `legacy-evict-v${v}`,
+          battleRole: r,
+          difficulty: d,
+          tier: 'T3',
+          outcome: 'WIN',
+          turns: 8,
+          playerRemaining: 3,
+          avgDecisionMs: 100,
+          p95DecisionMs: 220,
+          timeoutCount: 0,
+          fallbackCount: 0,
+        });
+      }
+    }
+  }
+  const activeVer = `active-audit-${Date.now()}`;
+  recordAiBattleTelemetry({
+    aiConfigVersion: activeVer,
+    battleRole: 'CHAMPION',
+    difficulty: 'BRUTAL',
+    tier: 'T3',
+    outcome: 'WIN',
+    turns: 11,
+    playerRemaining: 2,
+    avgDecisionMs: 115,
+    p95DecisionMs: 260,
+    timeoutCount: 0,
+    fallbackCount: 0,
+  });
+  const activeRows = getAiTelemetrySummary(activeVer);
+  assert.equal(activeRows.length, 1, 'New telemetry bucket must be accepted by evicting stale buckets');
+  assert.equal(activeRows[0].samples, 1);
+});
+
+test('Audit #7: sanitizeImportedProfile preserves 2-decimal decayed aiPlayerModel floats', () => {
+  const imported = sanitizeImportedProfile(
+    {
+      nickname: 'FloatCheck',
+      money: 500,
+      aiPlayerModel: {
+        v: 1,
+        switchUnderThreat: [4.5, 0.45],
+        protectRepeat: [1.35, 7.25],
+        healLowHp: [0.9, 2.7],
+        battles: 4,
+        updatedAt: Date.now(),
+      },
+    },
+    { signed: false, safeProfileId: 'p_float' }
+  );
+  assert.ok(imported.aiPlayerModel);
+  assert.deepEqual(imported.aiPlayerModel.switchUnderThreat, [4.5, 0.45]);
+  assert.deepEqual(imported.aiPlayerModel.protectRepeat, [1.35, 7.25]);
+  assert.deepEqual(imported.aiPlayerModel.healLowHp, [0.9, 2.7]);
+});

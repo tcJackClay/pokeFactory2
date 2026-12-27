@@ -212,11 +212,12 @@ export function evaluateBattleState(battle: Battle, ctx: EvaluateContext): numbe
 
     matchupSum += bestRaceAdv * 0.7 + (avgThreatRatio / Math.max(1, foeActives.length)) * 0.35;
 
-    // Stat boosts on active mon (discounted heavily if low HP or losing race badly)
+    // Stat boosts on active mon (recognizes mixed attackers' SpA/Atk boosts & high-boost sweep urgency)
     const mHpFrac = m.hp / Math.max(1, m.maxhp);
     const mBoosts = m.boosts ?? {};
     const isPhys = (m.baseStoredStats?.atk ?? 100) >= (m.baseStoredStats?.spa ?? 100);
-    const offBoost = isPhys ? (mBoosts.atk ?? 0) : (mBoosts.spa ?? 0);
+    const maxPosOff = Math.max(mBoosts.atk ?? 0, mBoosts.spa ?? 0);
+    const offBoost = maxPosOff > 0 ? maxPosOff : isPhys ? (mBoosts.atk ?? 0) : (mBoosts.spa ?? 0);
     const defBoost = ((mBoosts.def ?? 0) + (mBoosts.spd ?? 0)) * 0.45;
     const speBoost = (mBoosts.spe ?? 0) * 0.85;
     const survivalScale = bestRaceAdv <= -0.95 ? 0.15 : 0.35 + 0.65 * mHpFrac;
@@ -234,7 +235,8 @@ export function evaluateBattleState(battle: Battle, ctx: EvaluateContext): numbe
     const fHpFrac = f.hp / Math.max(1, f.maxhp);
     const fBoosts = f.boosts ?? {};
     const isPhys = (f.baseStoredStats?.atk ?? 100) >= (f.baseStoredStats?.spa ?? 100);
-    const offBoost = isPhys ? (fBoosts.atk ?? 0) : (fBoosts.spa ?? 0);
+    const maxPosOff = Math.max(fBoosts.atk ?? 0, fBoosts.spa ?? 0);
+    const offBoost = maxPosOff > 0 ? maxPosOff : isPhys ? (fBoosts.atk ?? 0) : (fBoosts.spa ?? 0);
     const defBoost = ((fBoosts.def ?? 0) + (fBoosts.spd ?? 0)) * 0.45;
     const speBoost = (fBoosts.spe ?? 0) * 0.85;
     boostSum -= (offBoost * 0.75 + defBoost + speBoost) * (0.35 + 0.65 * fHpFrac);

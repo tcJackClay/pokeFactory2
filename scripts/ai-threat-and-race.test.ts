@@ -5,6 +5,7 @@ import {
   computeThreatMatrix,
   createRogueMon,
   evaluateSpeedKoRace,
+  getEffectiveStat,
   isSetupSafeAndProfitable,
   toShowdownSet,
 } from '../packages/battle-adapter/src/index.js';
@@ -105,4 +106,105 @@ test('P4 M2 SetupSafety allows Dragon Dance into passive wall when it flips KO r
     foeThreat: tm.foeToMy[0][0],
   });
   assert.equal(safe, true);
+});
+
+test('Audit #4: getEffectiveStat(spe) accounts for Tailwind, Unburden, and Iron Ball', () => {
+  const snorlax = createRogueMon({
+    speciesId: 'snorlax',
+    level: 60,
+    customMoves: ['bodyslam', 'earthquake', 'crunch', 'protect'],
+    item: 'ironball',
+    fixedIv: 31,
+  });
+  const hawlucha = createRogueMon({
+    speciesId: 'hawlucha',
+    level: 60,
+    customMoves: ['closecombat', 'acrobatics', 'swordsdance', 'protect'],
+    ability: 'Unburden',
+    fixedIv: 31,
+  });
+  const b = makeBattle([snorlax], [hawlucha]);
+  const p1 = b.p1.active[0];
+  const p2 = b.p2.active[0];
+
+  const baseP2Spe = getEffectiveStat(p2, 'spe', b, false);
+  b.p2.addSideCondition('tailwind' as never, p2);
+  const tailwindP2Spe = getEffectiveStat(p2, 'spe', b, false);
+  assert.ok(Math.abs(tailwindP2Spe - baseP2Spe * 2) < 1e-6, `Tailwind must double speed (${baseP2Spe} -> ${tailwindP2Spe})`);
+
+  p2.addVolatile('unburden' as never);
+  const unburdenTailwindSpe = getEffectiveStat(p2, 'spe', b, false);
+  assert.ok(
+    Math.abs(unburdenTailwindSpe - baseP2Spe * 4) < 1e-6,
+    `Active Unburden + Tailwind must multiply speed by 4x (${baseP2Spe} -> ${unburdenTailwindSpe})`
+  );
+
+  // Iron Ball halves p1 Snorlax speed compared to no item
+  const ironBallSpe = getEffectiveStat(p1, 'spe', b, false);
+  p1.item = '' as never;
+  const bareSpe = getEffectiveStat(p1, 'spe', b, false);
+  assert.ok(Math.abs(ironBallSpe - bareSpe * 0.5) < 1e-6, `Iron Ball must halve speed (${bareSpe} -> ${ironBallSpe})`);
+});
+
+test('Audit #5: isSetupSafeAndProfitable rejects speed-flip assumption under Trick Room and accounts for Frostbite', () => {
+  const snorlax = createRogueMon({
+    speciesId: 'snorlax',
+    level: 60,
+    customMoves: ['bodyslam', 'earthquake', 'crunch', 'protect'],
+    nature: 'Brave',
+    fixedIv: 31,
+  });
+  const dragonite = createRogueMon({
+    speciesId: 'dragonite',
+    level: 60,
+    customMoves: ['dragonclaw', 'dragondance', 'earthquake', 'roost'],
+    nature: 'Jolly',
+    fixedIv: 31,
+  });
+  const b = makeBattle([snorlax], [dragonite]);
+  b.field.addPseudoWeather('trickroom' as never, b.p1.active[0]);
+
+  // Construct a race where Dragonite (faster raw speed) moves SECOND under Trick Room and both 2HKO each other:
+  // Dragon Dance boosts speed, which does NOT flip turn order under Trick Room!
+  const mockMyThreat = {
+    bestMoveId: 'dragonclaw',
+    bestMoveSlot: 1,
+    minHpFrac: 0.45,
+    maxHpFrac: 0.52,
+    expectedHpFrac: 0.5,
+    maxHpPct: 0.52,
+    bestPriority: 0,
+    priorityHpFrac: 0,
+    priorityMoveId: '',
+    priorityMoveSlot: 0,
+    bestEff: 1,
+    moves: [],
+  };
+  const mockFoeThreat = {
+    ...mockMyThreat,
+    bestMoveId: 'bodyslam',
+    expectedHpFrac: 0.55,
+  };
+  const race = evaluateSpeedKoRace(b, b.p2.active[0], b.p1.active[0], mockMyThreat, mockFoeThreat);
+  assert.equal(race.trickRoom, true);
+  assert.equal(race.myMovesFirst, false, 'Faster Dragonite must act second under Trick Room');
+  assert.equal(
+    isSetupSafeAndProfitable(race, {
+      boostsAtkOrSpa: 1,
+      boostsSpeed: 1,
+      myThreat: mockMyThreat,
+      foeThreat: mockFoeThreat,
+    }),
+    false,
+    'Speed boost must NOT be treated as outspeeding foe under Trick Room'
+  );
+
+  // Frostbite residual damage (1/16) accelerates foe KO when attacker deals just under 50%
+  const bFrost = makeBattle([snorlax], [dragonite]);
+  const borderlineThreat = { ...mockMyThreat, expectedHpFrac: 0.48 };
+  const raceNoFrost = evaluateSpeedKoRace(bFrost, bFrost.p2.active[0], bFrost.p1.active[0], borderlineThreat, mockFoeThreat);
+  assert.equal(raceNoFrost.myTurnsToKO, 3);
+  (bFrost as unknown as { __patchFrostbittenMons: Set<unknown> }).__patchFrostbittenMons = new Set([bFrost.p1.active[0]]);
+  const raceWithFrost = evaluateSpeedKoRace(bFrost, bFrost.p2.active[0], bFrost.p1.active[0], borderlineThreat, mockFoeThreat);
+  assert.equal(raceWithFrost.myTurnsToKO, 2, 'Patch Mode Frostbite 1/16 residual should turn 48% chip into a 2HKO');
 });

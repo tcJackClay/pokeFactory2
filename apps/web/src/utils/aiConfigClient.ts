@@ -6,12 +6,14 @@ import type { AiRemoteConfig } from '@rogue/shared';
 import { apiFetch } from './basePath';
 
 const STORAGE_KEY = 'rogue.aiConfig';
-const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const REFRESH_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes (ETag/304 makes revalidation lightweight)
 
 interface CachedAiConfigRecord {
   config: AiRemoteConfig;
   etag?: string;
   fetchedAt: number;
+  /** Compiled bundle default version when this record was stored; invalidates stale caches across deploys. */
+  compiledVersion?: string;
 }
 
 let memoryCache: CachedAiConfigRecord | null = null;
@@ -25,10 +27,24 @@ function readStorage(): CachedAiConfigRecord | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<CachedAiConfigRecord>;
     if (!parsed || typeof parsed !== 'object' || !parsed.config) return null;
+    const sanitized = sanitizeAiRemoteConfig(parsed.config);
+    // If a new frontend build shipped a new compiled default version, invalidate stale older cache immediately
+    if (
+      parsed.compiledVersion !== DEFAULT_AI_REMOTE_CONFIG.version &&
+      sanitized.version !== DEFAULT_AI_REMOTE_CONFIG.version
+    ) {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      return null;
+    }
     memoryCache = {
-      config: sanitizeAiRemoteConfig(parsed.config),
+      config: sanitized,
       etag: typeof parsed.etag === 'string' ? parsed.etag : undefined,
       fetchedAt: typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : 0,
+      compiledVersion: parsed.compiledVersion,
     };
     return memoryCache;
   } catch {
@@ -37,10 +53,14 @@ function readStorage(): CachedAiConfigRecord | null {
 }
 
 function writeStorage(record: CachedAiConfigRecord): void {
-  memoryCache = record;
+  const stamped: CachedAiConfigRecord = {
+    ...record,
+    compiledVersion: DEFAULT_AI_REMOTE_CONFIG.version,
+  };
+  memoryCache = stamped;
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
     }
   } catch {
     // quota / private mode

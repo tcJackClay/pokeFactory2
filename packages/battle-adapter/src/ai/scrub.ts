@@ -6,6 +6,7 @@ import type {
   RevealedMonIntelSnapshot,
 } from '@rogue/shared';
 import type { BattleSideId } from '../ai.js';
+import { getEffectiveSpeciesBaseStats, getEffectiveSpeciesTypes } from '../balancePatch.js';
 import type { ScrubbedHypothesisSnapshot } from './decider.js';
 import { inferMonHypotheses, type InferredMonHypothesis } from './setInference.js';
 
@@ -62,6 +63,7 @@ export function scrubBattleJsonForHypothesis(opts: {
   hypothesesByFoeIdx: InferredMonHypothesis[];
   revealedByFoeIdx: Record<number, RevealedMonIntelSnapshot>;
   difficulty: DifficultyPreset;
+  patchMode?: boolean;
 }): Record<string, unknown> {
   const json = JSON.parse(opts.rawJsonStr) as Record<string, unknown>;
   const foeSideIdx = opts.aiSideId === 'p1' ? 1 : 0;
@@ -93,18 +95,20 @@ export function scrubBattleJsonForHypothesis(opts: {
 
     const sp = Dex.species.get(pub.publicSpeciesId);
     const spExists = sp.exists ? sp : Dex.species.get('pikachu');
+    const effStats = getEffectiveSpeciesBaseStats(spExists.id, opts.patchMode);
+    const effTypes = getEffectiveSpeciesTypes(spExists.id, opts.patchMode);
     const level = pub.level;
 
-    // 1. Recompute purely assumed stats (neutral nature, 0 EV, difficulty-default IV)
-    const baseMaxhp = calcAssumedHp(spExists.baseStats.hp, assumedIv, level);
+    // 1. Recompute purely assumed stats (neutral nature, 0 EV, difficulty-default IV; Patch Mode aware)
+    const baseMaxhp = calcAssumedHp(effStats.hp, assumedIv, level);
     const maxhp = pub.isDynamaxed ? baseMaxhp * 2 : baseMaxhp;
     const hp = pub.fainted ? 0 : Math.max(1, Math.min(maxhp, Math.round(pub.hpRatio * maxhp)));
     const storedStats = {
-      atk: calcAssumedStat(spExists.baseStats.atk, assumedIv, level),
-      def: calcAssumedStat(spExists.baseStats.def, assumedIv, level),
-      spa: calcAssumedStat(spExists.baseStats.spa, assumedIv, level),
-      spd: calcAssumedStat(spExists.baseStats.spd, assumedIv, level),
-      spe: calcAssumedStat(spExists.baseStats.spe, assumedIv, level),
+      atk: calcAssumedStat(effStats.atk, assumedIv, level),
+      def: calcAssumedStat(effStats.def, assumedIv, level),
+      spa: calcAssumedStat(effStats.spa, assumedIv, level),
+      spd: calcAssumedStat(effStats.spd, assumedIv, level),
+      spe: calcAssumedStat(effStats.spe, assumedIv, level),
     };
     const baseStoredStats = { hp: baseMaxhp, ...storedStats };
 
@@ -119,8 +123,8 @@ export function scrubBattleJsonForHypothesis(opts: {
     if (mon.illusion) {
       mon.species = spExists.id;
       mon.baseSpecies = spExists.id;
-      mon.types = [...spExists.types];
-      mon.baseTypes = [...spExists.types];
+      mon.types = [...effTypes];
+      mon.baseTypes = [...effTypes];
       mon.illusion = null;
     }
 
@@ -202,6 +206,7 @@ export function buildScrubbedHypotheses(opts: {
   difficulty: DifficultyPreset;
   setInference: AiSetInferenceConfig;
   hypothesisCount?: number;
+  patchMode?: boolean;
 }): {
   hypotheses: ScrubbedHypothesisSnapshot[];
   inferredByFoeIdx: InferredMonHypothesis[][];
@@ -209,6 +214,8 @@ export function buildScrubbedHypotheses(opts: {
   const foeSide = opts.aiSideId === 'p1' ? opts.battle.p2 : opts.battle.p1;
   const doubles = opts.battle.p1.active.length > 1;
   const count = Math.max(1, Math.min(3, opts.hypothesisCount ?? 2));
+  const patchMode =
+    opts.patchMode ?? Boolean((opts.battle as unknown as { __patchMode?: boolean }).__patchMode);
 
   // Extract strictly PUBLIC info per foe pokemon (respecting active Illusion!)
   const foePublicInfo = foeSide.pokemon.map((mon: SimPokemon) => {
@@ -261,6 +268,7 @@ export function buildScrubbedHypotheses(opts: {
       hypothesesByFoeIdx: chosenPerMon,
       revealedByFoeIdx: opts.revealedByFoeIdx,
       difficulty: opts.difficulty,
+      patchMode,
     });
 
     hypotheses.push({

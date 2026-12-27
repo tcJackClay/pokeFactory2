@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BrowserWorkerDecider,
   createShedinjaClone,
   evolveRogueMon,
   getBaseEggSpeciesId,
@@ -40,6 +39,7 @@ import { BagItemButton } from './BagItemButton';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted } from '../utils/battleEntry';
 import { reportBattleField } from '../utils/battleField';
+import { getSharedAiWorkerDecider } from '../utils/aiWorkerPool';
 import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
@@ -558,13 +558,12 @@ export function BattleArena({
   const [aiThinking, setAiThinking] = useState(false);
   const dispatchingActionRef = useRef(false);
 
-  // Attach off-main-thread Web Worker decider only for search-tier BOSS/Rival/Champion/TeamBoss battles
+  // Attach shared persistent off-main-thread Web Worker decider for search-tier BOSS/Rival/Champion/TeamBoss battles
   useEffect(() => {
     const sess = sessionRef.current;
-    if (!sess || !sess.needsAsyncAi() || typeof Worker === 'undefined') return;
-    const decider = new BrowserWorkerDecider(
-      () => new Worker(new URL('../workers/aiWorker.ts', import.meta.url), { type: 'module' })
-    );
+    if (!sess || !sess.needsAsyncAi()) return;
+    const decider = getSharedAiWorkerDecider();
+    if (!decider) return;
     sess.setEnemyDecider(decider);
     return () => {
       sess.dispose();

@@ -152,7 +152,7 @@ export function mergeRivalIntelDelta(
   return merged;
 }
 
-const MAX_TELEMETRY_BUCKETS = 32;
+const MAX_TELEMETRY_BUCKETS = 96;
 const localTelemetryBuckets = new Map<string, AiTelemetryBucket>();
 
 export function recordLocalAiTelemetry(t: AiBattleTelemetry | undefined): void {
@@ -160,7 +160,24 @@ export function recordLocalAiTelemetry(t: AiBattleTelemetry | undefined): void {
   if (!t.aiConfigVersion || !t.battleRole || !t.difficulty) return;
   const key = `${t.aiConfigVersion}|${t.battleRole}|${t.difficulty}`;
   if (!localTelemetryBuckets.has(key) && localTelemetryBuckets.size >= MAX_TELEMETRY_BUCKETS) {
-    return;
+    let victimKey: string | null = null;
+    let victimAt = Infinity;
+    for (const [k, b] of localTelemetryBuckets.entries()) {
+      if (b.aiConfigVersion !== activeRemoteConfig.version && b.updatedAt < victimAt) {
+        victimAt = b.updatedAt;
+        victimKey = k;
+      }
+    }
+    if (!victimKey) {
+      for (const [k, b] of localTelemetryBuckets.entries()) {
+        if (b.updatedAt < victimAt) {
+          victimAt = b.updatedAt;
+          victimKey = k;
+        }
+      }
+    }
+    if (victimKey) localTelemetryBuckets.delete(victimKey);
+    else return;
   }
   const cur: AiTelemetryBucket = localTelemetryBuckets.get(key) ?? {
     aiConfigVersion: String(t.aiConfigVersion).slice(0, 64),

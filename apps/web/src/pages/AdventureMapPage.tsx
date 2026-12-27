@@ -88,6 +88,7 @@ import {
 } from 'lucide-react';
 import { AdventureDepartureGate } from '../components/AdventureDepartureGate';
 import { AdventurePathMap } from '../components/AdventurePathMap';
+import { prewarmAiWorker } from '../utils/aiWorkerPool';
 import { getShortWeatherZh, useLiveBattleField } from '../utils/battleField';
 import { uiPrefs } from '../utils/uiPrefs';
 import { getAdventureEntry, isPreparingFromReceipt, type AdventureEntry } from '../utils/adventureEntry';
@@ -286,6 +287,13 @@ function AdventureScreen({
   useEffect(() => {
     void refreshAiConfig().then((cfg) => setAiRemoteConfig(cfg));
   }, []);
+
+  // Silently pre-boot and warm the persistent AI Web Worker during idle map time
+  useEffect(() => {
+    if (run?.status === 'ACTIVE') {
+      prewarmAiWorker();
+    }
+  }, [run?.status]);
 
   // Auto-dismiss Battle Sim wager toast after 5s
   useEffect(() => {

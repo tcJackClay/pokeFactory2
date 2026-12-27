@@ -33,7 +33,7 @@ function rawCloudFetch(apiPath: string, init?: RequestInit): Promise<Response> {
  * Self-heals via window.location.pathname if a subpath deploy is ever built with default BASE_URL="/".
  */
 function resolveAppBase(): string {
-  const envBase = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+  const envBase = ((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/').replace(/\/+$/, '');
   if (envBase) return envBase;
   if (typeof window !== 'undefined') {
     const p = window.location.pathname || '';
