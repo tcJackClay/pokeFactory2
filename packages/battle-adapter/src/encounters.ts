@@ -921,14 +921,16 @@ export function generateStarterTriangle(
       usedIds.add(sp.id);
       const effTypes = getEffectiveDexTypes(sp.id, patchMode);
       const effAb = getEffectiveDexAbilities(sp.id, patchMode);
+      const abPool = [effAb['0'], effAb['1']].filter((a): a is string => Boolean(a));
+      const rolledAbility = abPool.length > 0 ? pickFrom(abPool, rng) : (effAb['0'] || 'Overgrow');
       picked.push({
         speciesId: sp.id,
         dexNum: sp.num,
         name: sp.name,
         zhName: getSpeciesZh(sp.id, sp.name),
         types: effTypes,
-        bst: getEffectiveSpeciesBst(sp.id, undefined, undefined, patchMode),
-        ability: effAb['0'] || 'Overgrow',
+        bst: getEffectiveSpeciesBst(sp.id, undefined, rolledAbility, patchMode),
+        ability: rolledAbility,
         shiny: rng() < starterShinyRate, // Dynamic shiny roll (SHINY_ROLL_DYNAMIC) + Lab Shiny Research 2x
         triangleType: targetType,
       });

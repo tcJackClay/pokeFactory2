@@ -278,6 +278,55 @@ export function RunSettlementView({
                   )}
                 </div>
               )}
+              {settlement.scoreBreakdown &&
+                Array.isArray(settlement.scoreBreakdown.baseItems) &&
+                settlement.scoreBreakdown.baseItems.length > 0 &&
+                typeof settlement.scoreBreakdown.totalMult === 'number' && (
+                  <details className="border-t border-[var(--wf-border-card)] pt-2 text-left">
+                    <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-black text-[var(--wf-ink-muted)]">
+                      <span>评分明细</span>
+                      <span className="font-pixel-num text-[10.5px] text-[#0369a1] dark:text-[#7dd3fc]">
+                        基础 {settlement.scoreBreakdown.baseTotal.toLocaleString()} × {settlement.scoreBreakdown.totalMult.toFixed(2)} ▾
+                      </span>
+                    </summary>
+                    <div className="mt-2 space-y-1.5 text-[10.5px]">
+                      <div className="space-y-0.5">
+                        {settlement.scoreBreakdown.baseItems.map((item) => (
+                          <div key={item.labelZh} className="flex items-center justify-between gap-2">
+                            <span className="text-[var(--wf-ink-muted)]">
+                              {item.labelZh}
+                              {item.detailZh ? <span className="ml-1 text-[9.5px] opacity-80">({item.detailZh})</span> : null}
+                            </span>
+                            <span
+                              className={`font-pixel-num shrink-0 font-black ${
+                                item.points < 0 ? 'text-[#e11d48] dark:text-rose-400' : 'text-[var(--wf-ink)]'
+                              }`}
+                            >
+                              {item.points > 0 ? `+${item.points.toLocaleString()}` : item.points.toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1 border-t border-[var(--wf-border-card)] pt-1.5">
+                        <span className="rounded bg-[#0284c7]/12 px-1.5 py-0.5 text-[10px] font-black text-[#0369a1] dark:text-[#7dd3fc]">
+                          {settlement.scoreBreakdown.difficultyLabelZh} ×{settlement.scoreBreakdown.difficultyMult.toFixed(2)}
+                        </span>
+                        {(settlement.scoreBreakdown.additiveModifiers ?? []).map((mod) => (
+                          <span
+                            key={mod.labelZh}
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
+                              mod.deltaPct >= 0
+                                ? 'bg-[#10b981]/12 text-[#0f766e] dark:text-[#6ee7b7]'
+                                : 'bg-[#e11d48]/12 text-[#e11d48] dark:text-[#fda4af]'
+                            }`}
+                          >
+                            {mod.labelZh} {mod.deltaPct >= 0 ? `+${Math.round(mod.deltaPct * 100)}%` : `${Math.round(mod.deltaPct * 100)}%`}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </details>
+                )}
               {settlement.hubLevelsGained && settlement.hubLevelsGained.length > 0 && (
                 <div className="flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
                   <div className="font-black text-[var(--wf-ink-muted)]">局外成长</div>

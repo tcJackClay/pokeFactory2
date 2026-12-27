@@ -60,13 +60,33 @@ function view(changes = {}, props = {}) {
   return { html, text: html.replace(/<[^>]+>/g, '').replace(/\s+/g, ''), buttons: buttons(tree) };
 }
 
-test('An ordinary result uses the actual final amounts once and never guesses missing data', () => {
+test('An ordinary result uses the actual final amounts once and keeps full scoreBreakdown collapsed by default', () => {
   const { html, text } = view();
   const paid = settlement.hubMoneyAwarded.toLocaleString().replace(/\s+/g, '');
   assert.equal(text, `冒险结算425分徽章1胜场4收服2城镇到账资金+₽${paid}建材+1再来一局返回城镇`);
-  assert.doesNotMatch(html, /<details|<summary|奖励明细|积分明细|战史快照/);
+  assert.doesNotMatch(html, /<details|<summary|奖励明细|积分明细|评分明细|战史快照/);
   assert.doesNotMatch(view({ settlement: undefined }).text, /到账|分|建材/);
   assert.match(view({ settlement: { score: 0, hubMoneyAwarded: 0, buildingSuppliesAwarded: 0 } }).text, /0分.*资金\+₽0建材\+0/);
+
+  const detailed = view({
+    settlement: {
+      ...settlement,
+      scoreBreakdown: {
+        baseTotal: 500,
+        totalMult: 0.85,
+        difficultyLabelZh: '普通',
+        difficultyMult: 1.0,
+        baseItems: [
+          { labelZh: '推进徽章', detailZh: '1 枚', points: 600 },
+          { labelZh: '传说宝可梦扣分', points: -100 },
+        ],
+        additiveModifiers: [{ labelZh: '补丁模式', deltaPct: -0.15 }],
+      },
+    },
+  });
+  assert.match(detailed.html, /<details[^>]*><summary/);
+  assert.doesNotMatch(detailed.html, /<details[^>]*\bopen\b/);
+  assert.match(detailed.text, /评分明细基础500×0\.85▾推进徽章\(1枚\)\+600传说宝可梦扣分-100普通×1\.00补丁模式-15%/);
 });
 
 test('Only earned extras appear, and capped training charges are not reported as a new credit', () => {

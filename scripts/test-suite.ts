@@ -12080,4 +12080,98 @@ describe('Hub Permanent TM Rules & Mart-to-Dojo Flow', () => {
       })`
     );
   });
+
+  test('Starter 3-ball preview ability matches claimed initial starter & embarked random starter exactly', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'starter-ability-sync-secret-0123456789ab', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('AbilityTester');
+    const token = store.getOrCreateToken(profile.id);
+    const headers = { 'x-profile-token': token };
+    let seq = 1;
+    const actionHeaders = (runId?: string) => {
+      const rev = store.actions.revision(profile.id);
+      const nonce = (seq++).toString(16).padStart(32, '0');
+      return {
+        ...headers,
+        'x-action-id': `${rev}.${nonce}`,
+        ...(runId !== undefined ? { 'x-run-id': runId } : {}),
+      };
+    };
+
+    // 1. Roll initial 3-ball offer and force Growlithe's secondary ability ('Flash Fire', slot '1')
+    const roll1 = await app.inject({
+      method: 'GET',
+      url: `/api/starters/roll?pokedexVariant=ROGUE_MODERN&profileId=${profile.id}`,
+      headers,
+    });
+    assert.equal(roll1.statusCode, 200);
+    const p1 = store.get(profile.id)!;
+    const canonicalVariant = p1.pendingStarterOffer!.pokedexVariant;
+    p1.pendingStarterOffer = {
+      pokedexVariant: canonicalVariant,
+      triangleTypes: ['Fire', 'Water', 'Grass'],
+      rolledAt: new Date().toISOString(),
+      starters: [
+        { speciesId: 'growlithe', dexNum: 58, name: 'Growlithe', zhName: '卡蒂狗', types: ['Fire'], bst: 350, ability: 'Flash Fire', shiny: false, triangleType: 'Fire' },
+        { speciesId: 'poliwag', dexNum: 60, name: 'Poliwag', zhName: '蚊香蝌蚪', types: ['Water'], bst: 300, ability: 'Damp', shiny: false, triangleType: 'Water' },
+        { speciesId: 'oddish', dexNum: 43, name: 'Oddish', zhName: '走路草', types: ['Grass', 'Poison'], bst: 320, ability: 'Chlorophyll', shiny: false, triangleType: 'Grass' },
+      ],
+    };
+    store.saveProfile(p1);
+
+    // Re-fetching /api/starters/roll must preserve slot '1' ('Flash Fire'), never clobber to slot '0' ('Intimidate')
+    const cachedRoll = await app.inject({
+      method: 'GET',
+      url: `/api/starters/roll?pokedexVariant=ROGUE_MODERN&profileId=${profile.id}`,
+      headers,
+    });
+    assert.equal(cachedRoll.statusCode, 200);
+    assert.equal(cachedRoll.json().starters[0].ability, 'Flash Fire');
+
+    // Claiming Growlithe must grant the exact previewed 'Flash Fire' ability in PC Box
+    const claimRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/claim-starter`,
+      headers,
+      payload: { speciesId: 'growlithe', shiny: false },
+    });
+    assert.equal(claimRes.statusCode, 200, claimRes.body);
+    assert.equal(store.get(profile.id)!.safariMons![0].ability, 'Flash Fire');
+
+    // 2. Temporary random starter embark must also grant the exact previewed secondary ability ('Damp' for Poliwag)
+    const p2 = store.get(profile.id)!;
+    p2.pendingStarterOffer = {
+      pokedexVariant: canonicalVariant,
+      triangleTypes: ['Fire', 'Water', 'Grass'],
+      rolledAt: new Date().toISOString(),
+      starters: [
+        { speciesId: 'growlithe', dexNum: 58, name: 'Growlithe', zhName: '卡蒂狗', types: ['Fire'], bst: 350, ability: 'Flash Fire', shiny: false, triangleType: 'Fire' },
+        { speciesId: 'poliwag', dexNum: 60, name: 'Poliwag', zhName: '蚊香蝌蚪', types: ['Water'], bst: 300, ability: 'Damp', shiny: false, triangleType: 'Water' },
+        { speciesId: 'oddish', dexNum: 43, name: 'Oddish', zhName: '走路草', types: ['Grass', 'Poison'], bst: 320, ability: 'Chlorophyll', shiny: false, triangleType: 'Grass' },
+      ],
+    };
+    store.saveProfile(p2);
+
+    const startRandom = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'poliwag',
+        isTemporaryRandomStarter: true,
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(startRandom.statusCode, 200, startRandom.body);
+    const run = startRandom.json().run as RunState;
+    assert.equal(run.party[0].speciesId, 'poliwag');
+    assert.equal(run.party[0].ability, 'Damp', 'Temporary random starter must preserve previewed secondary ability');
+  });
 });
