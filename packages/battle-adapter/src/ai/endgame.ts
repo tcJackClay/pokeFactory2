@@ -32,26 +32,42 @@ export function evaluateEndgameDepth(opts: {
   weights: AiEvalWeights;
   aceIndex?: number;
   playerUsedHeal?: boolean;
+  aiDynamaxAvailable?: boolean;
   habits: HabitProbabilities;
   enabledGimmicks: BattleGimmickId[];
   hookConfig: Omit<RogueBattleHookConfig, 'teraMap' | 'onLog' | 'rng'>;
   budgetRef: { remaining: number };
   callbacks: EndgameStepCallbacks;
   rng: () => number;
+  /** Wall-clock guard shared with runMatrixSearchDecision so 2-3 ply search never breaches hardTimeoutMs. */
+  isTimeExpired?: () => boolean;
 }): number {
-  const { battle, depth, aiSideId, weights, aceIndex, playerUsedHeal, habits, budgetRef, callbacks, rng } = opts;
-  if (battle.ended || depth <= 0 || budgetRef.remaining <= 1) {
-    return evaluateBattleState(battle, { aiSideId, weights, aceIndex, playerUsedHeal });
+  const {
+    battle,
+    depth,
+    aiSideId,
+    weights,
+    aceIndex,
+    playerUsedHeal,
+    aiDynamaxAvailable,
+    habits,
+    budgetRef,
+    callbacks,
+    rng,
+    isTimeExpired,
+  } = opts;
+  if (battle.ended || depth <= 0 || budgetRef.remaining <= 1 || isTimeExpired?.()) {
+    return evaluateBattleState(battle, { aiSideId, weights, aceIndex, playerUsedHeal, aiDynamaxAvailable });
   }
 
   let snapStr = '';
   try {
     snapStr = JSON.stringify(battle.toJSON());
   } catch {
-    return evaluateBattleState(battle, { aiSideId, weights, aceIndex, playerUsedHeal });
+    return evaluateBattleState(battle, { aiSideId, weights, aceIndex, playerUsedHeal, aiDynamaxAvailable });
   }
 
-  const baseVal = evaluateBattleState(battle, { aiSideId, weights, aceIndex, playerUsedHeal });
+  const baseVal = evaluateBattleState(battle, { aiSideId, weights, aceIndex, playerUsedHeal, aiDynamaxAvailable });
   const aiCands = callbacks.generateTopAiChoices(battle, 2);
   const oppCands = predictOpponentActions({
     battle,
@@ -68,7 +84,7 @@ export function evaluateEndgameDepth(opts: {
   for (let i = 0; i < aiCands.length; i++) {
     const row: number[] = [];
     for (let j = 0; j < oppCands.length; j++) {
-      if (budgetRef.remaining <= 0) {
+      if (budgetRef.remaining <= 0 || isTimeExpired?.()) {
         row.push(baseVal);
         continue;
       }
@@ -86,13 +102,15 @@ export function evaluateEndgameDepth(opts: {
         row.push(baseVal);
         continue;
       }
-      if (sim.clone.ended || depth <= 1 || budgetRef.remaining < 4) {
+      if (sim.clone.ended || depth <= 1 || budgetRef.remaining < 4 || isTimeExpired?.()) {
         row.push(sim.value);
       } else {
+        const usedDmaxStep = /\bdynamax\b/i.test(aiCands[i].choice);
         const deepVal = evaluateEndgameDepth({
           ...opts,
           battle: sim.clone,
           depth: depth - 1,
+          aiDynamaxAvailable: Boolean(aiDynamaxAvailable) && !usedDmaxStep,
         });
         // Discount slightly by 0.96 per ply so faster wins are strictly preferred
         row.push(deepVal * 0.96 + sim.value * 0.04);

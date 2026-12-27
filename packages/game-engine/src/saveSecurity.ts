@@ -545,6 +545,11 @@ function clampInt(val: unknown, min: number, max: number, fallback = 0): number 
   return Math.max(min, Math.min(max, n));
 }
 
+function clampFloat2(val: unknown, min: number, max: number, fallback = 0): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+  return Math.round(Math.max(min, Math.min(max, n)) * 100) / 100;
+}
+
 function sanitizeQtyRecord(
   val: unknown,
   maxQty: number,
@@ -942,16 +947,16 @@ export function sanitizeImportedProfile(
         ? {
             v: 1,
             switchUnderThreat: [
-              clampInt(incoming.aiPlayerModel.switchUnderThreat[0], 0, 200, 0),
-              clampInt(incoming.aiPlayerModel.switchUnderThreat[1], 0, 200, 0),
+              clampFloat2(incoming.aiPlayerModel.switchUnderThreat[0], 0, 200, 0),
+              clampFloat2(incoming.aiPlayerModel.switchUnderThreat[1], 0, 200, 0),
             ],
             protectRepeat: [
-              clampInt(incoming.aiPlayerModel.protectRepeat[0], 0, 200, 0),
-              clampInt(incoming.aiPlayerModel.protectRepeat[1], 0, 200, 0),
+              clampFloat2(incoming.aiPlayerModel.protectRepeat[0], 0, 200, 0),
+              clampFloat2(incoming.aiPlayerModel.protectRepeat[1], 0, 200, 0),
             ],
             healLowHp: [
-              clampInt(incoming.aiPlayerModel.healLowHp[0], 0, 200, 0),
-              clampInt(incoming.aiPlayerModel.healLowHp[1], 0, 200, 0),
+              clampFloat2(incoming.aiPlayerModel.healLowHp[0], 0, 200, 0),
+              clampFloat2(incoming.aiPlayerModel.healLowHp[1], 0, 200, 0),
             ],
             battles: clampInt(incoming.aiPlayerModel.battles, 0, 100_000, 0),
             updatedAt: clampInt(incoming.aiPlayerModel.updatedAt, 0, Date.now() + 86_400_000, Date.now()),

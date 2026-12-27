@@ -745,6 +745,7 @@ export class RogueBattleSession {
 
   public setEnemyDecider(decider: EnemyDecider): void {
     this.enemyDecider.dispose();
+    decider.resetSession?.();
     this.enemyDecider = decider;
     this.precomputedChoice = null;
     this.prepareTurnDecision();
@@ -760,7 +761,15 @@ export class RogueBattleSession {
       const revealedByFoeIdx = this.playerIntelTracker.buildByPokemonIndex(
         this.battle,
         this.config.stage ?? 0,
-        (mon, idx) => this.p1SimToMon.get(mon)?.uid ?? `p1:${idx}`
+        (mon, idx) => {
+          const ill = (mon as unknown as { illusion?: SimPokemon | null }).illusion;
+          if (ill) {
+            // While Illusion is active, never read the true species's cross-battle memory;
+            // only consult the publicly visible disguise's identity.
+            return this.p1SimToMon.get(ill)?.uid ?? `__illusion:disguise:${ill.species.id}`;
+          }
+          return this.p1SimToMon.get(mon)?.uid ?? `p1:${idx}`;
+        }
       );
       return buildScrubbedHypotheses({
         battle: this.battle,
@@ -769,6 +778,7 @@ export class RogueBattleSession {
         difficulty: this.config.difficulty ?? 'AVERAGE',
         setInference: this.resolvedAiTier.config.setInference,
         hypothesisCount: count,
+        patchMode: Boolean(this.config.patchMode),
       }).hypotheses;
     } catch {
       return [];
@@ -1324,18 +1334,45 @@ export class RogueBattleSession {
       this.enemyFailedMoves.get(activeEnemyMoveSim)?.delete(activeEnemyMoveId);
     };
 
+    // Track player slots whose Illusion broke during this log batch (`|replace|p1a:...`) so pre-break
+    // disguised idents (e.g. `p1a: Pikachu`) resolve to the actual active mon, never a benched teammate.
+    const illusionBrokenSlots = new Set<number>();
+    for (const rawLine of rawLines) {
+      if (rawLine.startsWith('|replace|p1') || (rawLine.startsWith('|-end|p1') && rawLine.includes('|Illusion'))) {
+        const p = rawLine.split('|');
+        const sc = p[2]?.[2];
+        const sIdx = sc === 'a' ? 0 : sc === 'b' ? 1 : sc === 'c' ? 2 : -1;
+        if (sIdx >= 0) illusionBrokenSlots.add(sIdx);
+      }
+    }
+
     for (let i = 0; i < rawLines.length; i++) {
       // Skip public duplicate line of Showdown |split| blocks so logs & hit tracking never double-fire (D22)
       if (i === skipMoveHitLineIdx) continue;
       const line = rawLines[i];
       if (!line.startsWith('|')) continue;
       this.playerIntelTracker.observeRawLogLine(line, (ident) => {
-        const sim = this.resolveSimPokemonByIdent(ident);
+        const slotChar = ident[2];
+        const slotIdx = slotChar === 'a' ? 0 : slotChar === 'b' ? 1 : slotChar === 'c' ? 2 : -1;
+        let sim = this.resolveSimPokemonByIdent(ident);
+        if (
+          ident.startsWith('p1') &&
+          slotIdx >= 0 &&
+          illusionBrokenSlots.has(slotIdx) &&
+          this.battle.p1.active[slotIdx]
+        ) {
+          sim = this.battle.p1.active[slotIdx];
+        }
         if (!sim || sim.side.id !== 'p1') return null;
         const idx = this.battle.p1.pokemon.indexOf(sim);
-        const uid = this.p1SimToMon.get(sim)?.uid ?? `p1:${idx >= 0 ? idx : 0}`;
         const ill = (sim as unknown as { illusion?: SimPokemon | null }).illusion;
-        return { uid, speciesId: ill ? ill.species.id : sim.species.id };
+        if (ill) {
+          // Record in-battle disguised observations under a transient slot key so we neither
+          // overwrite the true mon's speciesId nor corrupt the disguise's permanent Rival memory.
+          return { uid: `__illusion:${idx >= 0 ? idx : 0}`, speciesId: ill.species.id };
+        }
+        const uid = this.p1SimToMon.get(sim)?.uid ?? `p1:${idx >= 0 ? idx : 0}`;
+        return { uid, speciesId: sim.species.id };
       });
       const parts = line.split('|');
       const cmd = parts[1];

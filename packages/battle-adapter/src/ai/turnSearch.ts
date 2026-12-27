@@ -167,6 +167,9 @@ interface SlotMoveCand {
   accuracy: number;
   isSwitch: boolean;
   isGimmick: boolean;
+  isProtect?: boolean;
+  expectedDmg?: number;
+  allyHurtDmg?: number;
 }
 
 function generateSlotCandidates(opts: {
@@ -239,17 +242,33 @@ function generateSlotCandidates(opts: {
   const allyMon = isDoubles ? mySide.active[slotIdx === 0 ? 1 : 0] : undefined;
 
   const isAlreadyDmax = Boolean((me.volatiles as Record<string, unknown> | undefined)?.dynamax);
-  const primaryRace = primaryFoe
-    ? evaluateSpeedKoRace(
-        battle,
-        me,
-        primaryFoe,
-        evaluatePairwiseThreat(battle, me, primaryFoe, true, failedMoveIds),
-        evaluatePairwiseThreat(battle, primaryFoe, me, false)
-      )
-    : null;
-  const primaryMyThreat = primaryFoe ? evaluatePairwiseThreat(battle, me, primaryFoe, true, failedMoveIds) : null;
-  const primaryFoeThreat = primaryFoe ? evaluatePairwiseThreat(battle, primaryFoe, me, false) : null;
+  // Precompute pairwise threat & KO race ONCE per living foe (avoids redundant O(moves * foes) recomputation!)
+  const myThreatByFoe = new Map<SimPokemon, ReturnType<typeof evaluatePairwiseThreat>>();
+  const foeThreatByFoe = new Map<SimPokemon, ReturnType<typeof evaluatePairwiseThreat>>();
+  const raceByFoe = new Map<SimPokemon, ReturnType<typeof evaluateSpeedKoRace>>();
+  let worstRace: ReturnType<typeof evaluateSpeedKoRace> | null = null;
+  let worstMyThreat: ReturnType<typeof evaluatePairwiseThreat> | null = null;
+  let worstFoeThreat: ReturnType<typeof evaluatePairwiseThreat> | null = null;
+  for (const f of foes) {
+    const mTh = evaluatePairwiseThreat(battle, me, f.p, true, failedMoveIds);
+    const fTh = evaluatePairwiseThreat(battle, f.p, me, false);
+    const rc = evaluateSpeedKoRace(battle, me, f.p, mTh, fTh);
+    myThreatByFoe.set(f.p, mTh);
+    foeThreatByFoe.set(f.p, fTh);
+    raceByFoe.set(f.p, rc);
+    if (!worstRace || rc.advantageScore < worstRace.advantageScore) {
+      worstRace = rc;
+      worstMyThreat = mTh;
+      worstFoeThreat = fTh;
+    }
+  }
+  const primaryRace = worstRace ?? (primaryFoe ? raceByFoe.get(primaryFoe) ?? null : null);
+  const primaryMyThreat = worstMyThreat ?? (primaryFoe ? myThreatByFoe.get(primaryFoe) ?? null : null);
+  const primaryFoeThreat = worstFoeThreat ?? (primaryFoe ? foeThreatByFoe.get(primaryFoe) ?? null : null);
+  const allyThreatCached =
+    isDoubles && allyMon && !allyMon.fainted
+      ? evaluatePairwiseThreat(battle, me, allyMon, true, failedMoveIds)
+      : null;
 
   const moveCands: SlotMoveCand[] = [];
   let bestAttackCand: { slot: number; moveId: string; targetStr: string; score: number; acc: number } | null = null;
@@ -268,34 +287,57 @@ function generateSlotCandidates(opts: {
 
     if (dexMv.category === 'Status') {
       if (isFailedNormal) continue;
-      let s = scoreStatusMove(battle, dexMv, me, primaryFoe, {
-        isDoubles,
-        allyMon,
-        trapped: Boolean(slotReq?.trapped || slotReq?.maybeTrapped),
-      });
-      // M2 Setup Gating: never waste a turn setting up when OHKO'd or when boost doesn't flip the race
-      const setupMeta = SETUP_BOOST_MAP[dexMv.id];
-      if (setupMeta && primaryRace && primaryMyThreat && primaryFoeThreat) {
-        const safe = isSetupSafeAndProfitable(primaryRace, {
-          boostsAtkOrSpa: setupMeta.off,
-          boostsSpeed: setupMeta.spe,
-          myThreat: primaryMyThreat,
-          foeThreat: primaryFoeThreat,
+      const effTarget = m.target ?? dexMv.target;
+      const statusTargets =
+        isDoubles && needsDoublesExplicitTarget(effTarget) && foes.length > 0
+          ? foes
+          : foes.slice(0, 1);
+      const bestStatusTarget = { foe: primaryFoe, slotNum: foes[0]?.slot ?? 1, score: -Infinity };
+      for (const st of statusTargets.length > 0 ? statusTargets : [{ p: primaryFoe, slot: 1 }]) {
+        let s = scoreStatusMove(battle, dexMv, me, st.p, {
+          isDoubles,
+          allyMon,
+          trapped: Boolean(slotReq?.trapped || slotReq?.maybeTrapped),
         });
-        if (!safe) s = Math.min(s, 8);
-        else s = Math.max(s, 95);
+        // M2 Setup Gating: check against worst living foe threat so we never setup into an OHKO from foe 2 in Doubles!
+        const setupMeta = SETUP_BOOST_MAP[dexMv.id];
+        if (setupMeta && primaryRace && primaryMyThreat && primaryFoeThreat) {
+          const safe = isSetupSafeAndProfitable(primaryRace, {
+            boostsAtkOrSpa: setupMeta.off,
+            boostsSpeed: setupMeta.spe,
+            myThreat: primaryMyThreat,
+            foeThreat: primaryFoeThreat,
+          });
+          if (!safe) s = Math.min(s, 8);
+          else s = Math.max(s, 95);
+        }
+        if (s > bestStatusTarget.score) {
+          bestStatusTarget.score = s;
+          bestStatusTarget.foe = st.p;
+          bestStatusTarget.slotNum = st.slot;
+        }
       }
+      const s = bestStatusTarget.score;
       if (s > 4 || legal.length <= 4) {
         const tgtStr =
-          isDoubles && needsDoublesExplicitTarget(m.target ?? dexMv.target) && foes[0]
-            ? ` +${foes[0].slot}`
+          isDoubles && needsDoublesExplicitTarget(effTarget) && foes.length > 0
+            ? ` +${bestStatusTarget.slotNum}`
             : '';
+        const isProtectMv =
+          dexMv.id === 'protect' ||
+          dexMv.id === 'detect' ||
+          dexMv.id === 'kingsshield' ||
+          dexMv.id === 'spikyshield' ||
+          dexMv.id === 'banefulbunker' ||
+          dexMv.id === 'silktrap' ||
+          dexMv.id === 'burningbulwark';
         moveCands.push({
           token: `move ${slot}${tgtStr}`,
           score: Math.max(15, s),
           accuracy: acc,
           isSwitch: false,
           isGimmick: false,
+          isProtect: isProtectMv,
         });
       }
       continue;
@@ -311,29 +353,33 @@ function generateSlotCandidates(opts: {
 
     for (const t of loopTargets) {
       let s = 20;
+      let expectedDmg = 0;
+      let allyHurtDmg = 0;
       if (isSpreadFoes || isSpreadAll) {
         // Score Doubles spread moves across ALL living foes (0.75x spread scale) minus any ally friendly-fire!
         let spreadTotal = 0;
         let koCount = 0;
         const spreadMult = foes.length > 1 ? 0.75 : 1.0;
         for (const f of foes) {
-          const th = evaluatePairwiseThreat(battle, me, f.p, true, failedMoveIds);
-          const d = th.moves.find((x) => x.moveId === dexMv.id);
+          const th = myThreatByFoe.get(f.p);
+          const d = th?.moves.find((x) => x.moveId === dexMv.id);
           const dmg = (d?.expectedHpFrac ?? 0) * spreadMult;
           spreadTotal += dmg;
           if (dmg >= 0.96) koCount += 1;
         }
+        expectedDmg = spreadTotal;
         let allyPenalty = 0;
-        if (isSpreadAll && allyMon && !allyMon.fainted) {
-          const allyTh = evaluatePairwiseThreat(battle, me, allyMon, true, failedMoveIds);
-          const ad = allyTh.moves.find((x) => x.moveId === dexMv.id);
-          allyPenalty = (ad?.expectedHpFrac ?? 0) * spreadMult * 135;
+        if (isSpreadAll && allyThreatCached) {
+          const ad = allyThreatCached.moves.find((x) => x.moveId === dexMv.id);
+          allyHurtDmg = (ad?.expectedHpFrac ?? 0) * spreadMult;
+          allyPenalty = allyHurtDmg * 140;
         }
         s = spreadTotal * 110 + koCount * 140 - allyPenalty;
       } else if (t.p) {
-        const th = evaluatePairwiseThreat(battle, me, t.p, true, failedMoveIds);
-        const d = th.moves.find((x) => x.moveId === dexMv.id);
+        const th = myThreatByFoe.get(t.p);
+        const d = th?.moves.find((x) => x.moveId === dexMv.id);
         const dmg = d?.expectedHpFrac ?? 0;
+        expectedDmg = dmg;
         const prio = d?.priority ?? 0;
         s = dmg * 110 + (dmg >= 0.96 ? 150 + (prio > 0 ? 60 : 0) : dmg >= 0.5 ? 35 : 0);
         if (OHKO_MOVE_IDS.has(dexMv.id)) s *= 0.35;
@@ -345,6 +391,8 @@ function generateSlotCandidates(opts: {
         accuracy: acc,
         isSwitch: false,
         isGimmick: false,
+        expectedDmg,
+        allyHurtDmg,
       });
       if (!bestAttackCand || s > bestAttackCand.score) {
         bestAttackCand = { slot, moveId: dexMv.id, targetStr: tgtStr, score: s, acc };
@@ -620,7 +668,16 @@ function generateAiCandidates(opts: {
       allowSwitches: true,
       isBossOrKey,
     });
-    return s0.slice(0, Math.min(aiK, 6)).map((c) => ({
+    // Preserve natural score ordering while ensuring top switch isn't crowded out at root (cap >= 4)
+    const cap = Math.min(aiK, 6);
+    const selected = s0.slice(0, cap);
+    if (cap >= 4) {
+      const topSwitch = s0.find((c) => c.isSwitch);
+      if (topSwitch && !selected.some((c) => c.isSwitch) && selected.length === cap) {
+        selected[cap - 1] = topSwitch;
+      }
+    }
+    return selected.map((c) => ({
       choice: c.token,
       priorScore: c.score,
       accuracy: c.accuracy,
@@ -660,11 +717,26 @@ function generateAiCandidates(opts: {
     isBossOrKey,
   });
 
-  // Separate top non-gimmick and gimmick slot actions so non-gimmick Focus-Fire always gets tested!
+  // Separate top diverse non-gimmick (attacks across targets + Protect/Switch) and gimmick slot actions!
   const pickDiverseSlot = (list: SlotMoveCand[]) => {
-    const normals = list.filter((c) => !c.isGimmick).slice(0, 3);
-    const gimmicks = list.filter((c) => c.isGimmick).slice(0, 1);
-    return [...normals, ...gimmicks];
+    const out: SlotMoveCand[] = [];
+    const seenTok = new Set<string>();
+    const add = (c?: SlotMoveCand) => {
+      if (!c || seenTok.has(c.token)) return;
+      seenTok.add(c.token);
+      out.push(c);
+    };
+    const normals = list.filter((c) => !c.isGimmick);
+    for (const c of normals.slice(0, 2)) add(c);
+    // Ensure Protect or Switch isn't crowded out by 4 single-target attack permutations
+    const protectCand = normals.find((c) => c.isProtect);
+    const switchCand = normals.find((c) => c.isSwitch);
+    const altTargetCand = normals.find((c) => !seenTok.has(c.token) && !c.isSwitch && !c.isProtect);
+    add(altTargetCand);
+    if (protectCand && out.length < 4) add(protectCand);
+    else if (switchCand && out.length < 4) add(switchCand);
+    add(list.find((c) => c.isGimmick));
+    return out;
   };
   const s0 = pickDiverseSlot(s0All);
   const s1 = pickDiverseSlot(s1All);
@@ -685,14 +757,29 @@ function generateAiCandidates(opts: {
         (/\bdynamax\b/i.test(a0.token) && /\bdynamax\b/i.test(a1.token)) ||
         (/\bterastallize\b/i.test(a0.token) && /\bterastallize\b/i.test(a1.token));
       if (sameGimmick) continue;
-      // Bonus for coordinated Focus-Fire on the same target when both slots attack!
+      // Smart Doubles coordination:
+      // 1. Reward true 2-hit Focus-Fire KOs, penalize wasting a 2nd attack onto a target already OHKO'd!
+      // 2. Reward Protect + all-adjacent spread (Earthquake/Surf/Discharge) synergy!
       const t0 = a0.token.match(/\+(\d)/)?.[1];
       const t1 = a1.token.match(/\+(\d)/)?.[1];
-      const focusBonus = !a0.isSwitch && !a1.isSwitch && t0 && t1 && t0 === t1 ? 18 : 0;
+      let coordBonus = 0;
+      if (!a0.isSwitch && !a1.isSwitch && !a0.isProtect && !a1.isProtect && t0 && t1 && t0 === t1) {
+        const d0 = a0.expectedDmg ?? 0;
+        const d1 = a1.expectedDmg ?? 0;
+        if (d0 >= 1.02 || d1 >= 1.02) {
+          coordBonus -= 45; // Avoid double-targeting an already-OHKO'd foe
+        } else if (d0 + d1 >= 0.94 && d0 > 0.15 && d1 > 0.15) {
+          coordBonus += 35; // True coordinated Focus-Fire KO!
+        } else {
+          coordBonus += 10;
+        }
+      }
+      if ((a0.allyHurtDmg ?? 0) >= 0.18 && a1.isProtect) coordBonus += 35 + (a0.allyHurtDmg ?? 0) * 90;
+      if ((a1.allyHurtDmg ?? 0) >= 0.18 && a0.isProtect) coordBonus += 35 + (a1.allyHurtDmg ?? 0) * 90;
       const entry: AiCandidateAction = {
         choice: `${a0.token}, ${a1.token}`,
-        priorScore: a0.score + a1.score + focusBonus,
-        accuracy: Math.min(a0.accuracy, a1.accuracy),
+        priorScore: a0.score + a1.score + coordBonus,
+        accuracy: (a0.accuracy + a1.accuracy) * 0.5,
         isSwitch: a0.isSwitch || a1.isSwitch,
         isGimmick: a0.isGimmick || a1.isGimmick,
       };
@@ -889,12 +976,14 @@ function simulateJointTurn(opts: {
     });
     const postBonusZIdx = trackedBonusZ ? aiSide.pokemon.indexOf(trackedBonusZ) : -1;
 
+    const usedDmax = /\bdynamax\b/i.test(opts.aiChoice);
+    const postAiDynamaxAvailable = Boolean(opts.aiDynamaxAvailable) && !usedDmax;
     let val = evaluateBattleState(clone, {
       aiSideId: opts.aiSideId,
       weights: opts.evalWeights,
       aceIndex: opts.aceIndex,
       playerUsedHeal: opts.playerUsedHeal,
-      aiDynamaxAvailable: opts.aiDynamaxAvailable,
+      aiDynamaxAvailable: postAiDynamaxAvailable,
     });
 
     // Analytic accuracy expectation on deterministic roll pass:
@@ -1164,6 +1253,9 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
             aceIndex: req.aceIndex,
             playerUsedHeal: req.playerUsedHeal,
             aiDynamaxAvailable: dynamaxAvailable,
+            aiEnabledGimmicks: req.enabledGimmicks,
+            aiUsedGimmickMonIndices: req.usedGimmickMonIndices,
+            aiUltraBurstBonusZMonIndex: req.ultraBurstBonusZMonIndex,
             seedTuple: [500 + hIdx * 31 + i, 600 + j * 19, 701, 809],
             deterministicRoll: true,
           });
@@ -1261,11 +1353,13 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
           weights: req.config.evalWeights,
           aceIndex: req.aceIndex,
           playerUsedHeal: req.playerUsedHeal,
+          aiDynamaxAvailable: postDmaxAvail,
           habits,
           enabledGimmicks: postEnabledGimmicks,
           hookConfig: req.hookConfig,
           budgetRef,
           rng,
+          isTimeExpired: () => elapsed() > softTimeLimitMs * 0.95,
           callbacks: {
             generateTopAiChoices: (b, maxCount) => {
               const bSide = req.sideId === 'p1' ? b.p1 : b.p2;
@@ -1316,6 +1410,9 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
             },
           },
         });
+        if (elapsed() > softTimeLimitMs * 0.95) {
+          completedAllDeep = false;
+        }
         const adjDeep = deepVal - (aiCands[origI].isSwitch ? switchTempoPenalty : 0);
         // Preserve secondary-hypothesis risk delta from Pass 2 while anchoring on 2-ply continuation!
         deepSubPayoff[ri][j] = adjDeep * 0.80 + payoff[origI][j] * 0.20;

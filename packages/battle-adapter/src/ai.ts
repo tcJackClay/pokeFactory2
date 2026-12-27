@@ -360,6 +360,13 @@ export function getEffectiveStat(
     if (mon.status === 'par' && ab !== 'quickfeet') val *= 0.5;
     if (ab === 'quickfeet' && mon.status) val *= 1.5;
     if (item === 'choicescarf') val *= 1.5;
+    if (item === 'ironball') val *= 0.5;
+    if (ab === 'unburden' && !item && Boolean((mon.volatiles as Record<string, unknown> | undefined)?.unburden)) {
+      val *= 2.0;
+    }
+    if (Boolean((mon.side?.sideConditions as Record<string, unknown> | undefined)?.tailwind)) {
+      val *= 2.0;
+    }
     if (ab === 'chlorophyll' && (weather === 'sunnyday' || weather === 'desolateland')) val *= 2.0;
     if (ab === 'swiftswim' && (weather === 'raindance' || weather === 'primordialsea')) val *= 2.0;
     if (ab === 'sandrush' && weather === 'sandstorm') val *= 2.0;

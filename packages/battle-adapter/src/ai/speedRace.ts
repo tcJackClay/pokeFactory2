@@ -29,6 +29,8 @@ function effectiveResidualRecovery(mon: SimPokemon, battle: Battle): number {
   if (item === 'blacksludge' && mon.getTypes().includes('Poison')) delta += 0.0625;
   if (battle.field.terrain === 'grassyterrain' && mon.isGrounded?.()) delta += 0.0625;
   if (mon.status === 'brn' && ab !== 'magicguard') delta -= 0.0625;
+  const fbSet = (battle as unknown as { __patchFrostbittenMons?: Set<SimPokemon> }).__patchFrostbittenMons;
+  if (!mon.status && fbSet?.has(mon) && ab !== 'magicguard') delta -= 0.0625;
   if (mon.status === 'psn' && ab !== 'magicguard' && ab !== 'poisonheal') delta -= 0.125;
   if (mon.status === 'psn' && ab === 'poisonheal') delta += 0.125;
   if (mon.status === 'tox' && ab !== 'magicguard' && ab !== 'poisonheal') delta -= 0.125;
@@ -159,6 +161,7 @@ export function isSetupSafeAndProfitable(
   const boostedDmg = opts.myThreat.expectedHpFrac * mult;
   const boostedTurns = boostedDmg >= 0.98 ? 1 : boostedDmg >= 0.5 ? 2 : Math.ceil(1 / Math.max(0.05, boostedDmg));
   const speedFlipped =
+    !race.trickRoom &&
     opts.boostsSpeed > 0 &&
     !race.myMovesFirst &&
     race.mySpeed * (opts.boostsSpeed >= 2 ? 2.0 : 1.5) > race.foeSpeed;

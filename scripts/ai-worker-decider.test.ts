@@ -18,6 +18,10 @@ function createMockWorker(mode: 'normal' | 'slow' | 'crash'): WorkerLike {
     onerror: null,
     postMessage(msg: unknown) {
       const wire = msg as WorkerWireRequest;
+      if (wire.type === 'warmup') {
+        setTimeout(() => w.onmessage?.({ data: { type: 'ready' } satisfies WorkerWireResponse }), 5);
+        return;
+      }
       if (mode === 'crash') {
         setTimeout(() => w.onerror?.(new Error('worker boom')), 5);
         return;
@@ -119,4 +123,169 @@ test('P2: RogueBattleSession.submitActionAsync advances battle cleanly with mock
   assert.equal(tel.battleRole, 'ELITE');
   assert.equal(tel.tier, 'T3');
   sess.dispose();
+});
+
+test('P0: Persistent BrowserWorkerDecider warms up once and reuses Worker across battles without terminating on dispose', async () => {
+  let createdCount = 0;
+  let terminatedCount = 0;
+  let warmupCount = 0;
+
+  const decider = new BrowserWorkerDecider(
+    () => {
+      createdCount += 1;
+      const w: WorkerLike = {
+        onmessage: null,
+        onerror: null,
+        postMessage(msg: unknown) {
+          const wire = msg as WorkerWireRequest;
+          if (wire.type === 'warmup') {
+            warmupCount += 1;
+            setTimeout(() => w.onmessage?.({ data: { type: 'ready' } satisfies WorkerWireResponse }), 5);
+            return;
+          }
+          setTimeout(() => {
+            const response = runAiDecisionRequest(wire.payload);
+            w.onmessage?.({ data: { type: 'result', reqId: wire.reqId, response } satisfies WorkerWireResponse });
+          }, 5);
+        },
+        terminate() {
+          terminatedCount += 1;
+        },
+      };
+      return w;
+    },
+    { persistent: true }
+  );
+
+  decider.warmup();
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(createdCount, 1);
+  assert.equal(warmupCount, 1);
+  assert.equal(decider.isReady(), true);
+
+  // Battle 1
+  const r1 = await decider.resolveDecision(makeDummyReq(1), () => 'move 1');
+  assert.equal(r1.timedOut, false);
+  assert.equal(r1.fallback, false);
+  decider.dispose(); // Must NOT terminate persistent worker
+  assert.equal(terminatedCount, 0);
+  assert.equal(decider.isReady(), true);
+
+  // Battle 2 reuses the exact same warm worker
+  decider.resetSession();
+  const r2 = await decider.resolveDecision(makeDummyReq(1), () => 'move 1');
+  assert.equal(r2.timedOut, false);
+  assert.equal(r2.fallback, false);
+  assert.equal(createdCount, 1);
+  assert.equal(terminatedCount, 0);
+
+  decider.destroy();
+  assert.equal(terminatedCount, 1);
+});
+
+test('P0: Cold-booting Worker is preserved on first timeout and succeeds on Turn 2, while hung ready Worker is terminated', async () => {
+  let createdCount = 0;
+  let terminatedCount = 0;
+  let dropCurrent = true;
+  let activeWorker: WorkerLike | null = null;
+
+  const decider = new BrowserWorkerDecider(
+    () => {
+      createdCount += 1;
+      const w: WorkerLike = {
+        onmessage: null,
+        onerror: null,
+        postMessage(msg: unknown) {
+          const wire = msg as WorkerWireRequest;
+          if (wire.type === 'warmup') return;
+          if (dropCurrent) {
+            // Simulate cold-boot exceeding hardTimeoutMs on Turn 1
+            return;
+          }
+          setTimeout(() => {
+            const response = runAiDecisionRequest(wire.payload);
+            w.onmessage?.({ data: { type: 'result', reqId: wire.reqId, response } satisfies WorkerWireResponse });
+          }, 5);
+        },
+        terminate() {
+          terminatedCount += 1;
+        },
+      };
+      activeWorker = w;
+      return w;
+    },
+    { persistent: true }
+  );
+
+  // Turn 1: cold-start timeout -> fallback, but Worker stays alive to finish booting
+  const t1 = await decider.resolveDecision(makeDummyReq(1, 300), () => 'move 2');
+  assert.equal(t1.timedOut, true);
+  assert.equal(t1.fallback, true);
+  assert.equal(t1.choice, 'move 2');
+  assert.equal(createdCount, 1);
+  assert.equal(terminatedCount, 0, 'Cold-booting worker must NOT be killed on first timeout');
+
+  // Worker finishes booting and emits ready
+  activeWorker!.onmessage?.({ data: { type: 'ready' } satisfies WorkerWireResponse });
+  assert.equal(decider.isReady(), true);
+  dropCurrent = false;
+
+  // Turn 2 succeeds immediately on the SAME worker
+  const t2 = await decider.resolveDecision(makeDummyReq(2, 300), () => 'move 2');
+  assert.equal(t2.timedOut, false);
+  assert.equal(t2.fallback, false);
+  assert.equal(createdCount, 1);
+  assert.equal(terminatedCount, 0);
+
+  // Turn 3: genuinely hung AFTER ready -> MUST terminate so Turn 4 gets a fresh worker
+  dropCurrent = true;
+  const t3 = await decider.resolveDecision(makeDummyReq(3, 300), () => 'move 3');
+  assert.equal(t3.timedOut, true);
+  assert.equal(terminatedCount, 1, 'Hung ready worker must be terminated');
+  assert.equal(decider.isReady(), false);
+
+  decider.destroy();
+});
+
+test('Audit #3: BrowserWorkerDecider invalidates cached choice when same-turn board snapshot changes', async () => {
+  let postCount = 0;
+  const decider = new BrowserWorkerDecider(
+    () => {
+      const w: WorkerLike = {
+        onmessage: null,
+        onerror: null,
+        postMessage(msg: unknown) {
+          const wire = msg as WorkerWireRequest;
+          if (wire.type === 'warmup') return;
+          postCount += 1;
+          const choice = postCount === 1 ? 'move 1' : 'move 3';
+          setTimeout(() => {
+            w.onmessage?.({
+              data: {
+                type: 'result',
+                reqId: wire.reqId,
+                response: { choice, ms: 5, fallback: false, timedOut: false, nodesEvaluated: 4 },
+              } satisfies WorkerWireResponse,
+            });
+          }, 5);
+        },
+        terminate() {},
+      };
+      return w;
+    },
+    { persistent: true }
+  );
+
+  // Precompute Turn 2 before player uses a Potion (same turn=2, snapshot A)
+  const reqA = makeDummyReq(2);
+  decider.prepareTurn(reqA);
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(postCount, 1);
+
+  // Board mutates on the same turn=2 (snapshot B differs from snapshot A)
+  const reqB = { ...makeDummyReq(2), battleSnapStr: `${reqA.battleSnapStr} ` };
+  const resB = await decider.resolveDecision(reqB, () => 'move 4');
+  assert.equal(postCount, 2, 'Mutated same-turn board must trigger a fresh Worker decision');
+  assert.equal(resB.choice, 'move 3', 'Must NOT return stale pre-heal cached choice "move 1"');
+  decider.destroy();
 });

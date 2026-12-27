@@ -6609,8 +6609,20 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const wildSpots: RouteWildSpot[] = [];
       const seenWild = new Set<string>();
       const lockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
+      const resolvedUniqueSet = new Set(run.resolvedUniqueOfferIds ?? []);
+      const resolvedLockedOffer =
+        lockedUniqueId && resolvedUniqueSet.has(lockedUniqueId)
+          ? (run.trackedUniqueOffers ?? []).find((o) => o.id === lockedUniqueId) ?? null
+          : null;
+      const resolvedSeasonalOffer =
+        run.assignedSeasonalUniqueNodeId === node.id && run.seasonalUniqueResolved && run.seasonalUniqueOffer
+          ? run.seasonalUniqueOffer
+          : null;
+      const resolvedNodeUniqueOffer = resolvedLockedOffer ?? resolvedSeasonalOffer;
+      let appliedResolvedUnique = false;
       for (let i = 0; i < wildTargetCount + 6 && wildSpots.length < wildTargetCount; i++) {
         const isRareSlot = wildSpots.length === wildTargetCount - 1;
+        const useResolvedPlaceholder = Boolean(isRareSlot && resolvedNodeUniqueOffer && !appliedResolvedUnique);
         const wEnc = generateWildEncounter({
           seed: `${nodeSeed}-w${i}`,
           pokedexVariant: run.pokedexVariant,
@@ -6629,12 +6641,14 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           wildChain: run.wildChain,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
           wildIvCharmDelta,
-          uniqueOffers: isRareSlot ? getRunAvailableUniqueOffers(run, node.id) : [],
-          uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run, node.id) : [],
+          forcedSpeciesId: useResolvedPlaceholder ? resolvedNodeUniqueOffer!.speciesId : undefined,
+          uniqueOffers: isRareSlot && !useResolvedPlaceholder ? getRunAvailableUniqueOffers(run, node.id) : [],
+          uniqueSignals: isRareSlot && !useResolvedPlaceholder ? getRunAvailableUniqueSignals(run, node.id) : [],
           uniqueRollChance: isRareSlot && lockedUniqueId ? 1 : 0.35,
-          seasonalUniqueOffer: isRareSlot ? getRunAvailableSeasonalUniqueOffer(run) : null,
+          seasonalUniqueOffer: isRareSlot && !useResolvedPlaceholder ? getRunAvailableSeasonalUniqueOffer(run) : null,
           seasonalUniqueRollChance:
             isRareSlot &&
+            !useResolvedPlaceholder &&
             (run.seasonalEventId === CHRISTMAS_EVENT_ID || run.assignedSeasonalUniqueNodeId === node.id)
               ? 1
               : 0.4,
@@ -6642,7 +6656,25 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         });
         const mon = wEnc.enemyTeam[0];
         if (mon) {
-          if (wEnc.triggeredUniqueSignalId || wEnc.triggeredSeasonalUniqueId) {
+          if (useResolvedPlaceholder) {
+            // Preserve the exact slot ID & species after a Lab/Seasonal Unique was already caught on this node,
+            // stripped to a plain non-unique non-shiny repeat encounter so F5/re-entry never turns slot 5 back into "?".
+            appliedResolvedUnique = true;
+            mon.shiny = false;
+            mon.uniqueMeta = undefined;
+            const existingIdx = wildSpots.findIndex((s) => s.mon.speciesId === mon.speciesId);
+            const resolvedSpot: RouteWildSpot = {
+              id: `wild_${i}_${mon.speciesId}`,
+              mon,
+              isRare: true,
+            };
+            if (existingIdx >= 0) {
+              wildSpots[existingIdx] = resolvedSpot;
+            } else {
+              seenWild.add(mon.speciesId);
+              wildSpots.push(resolvedSpot);
+            }
+          } else if (wEnc.triggeredUniqueSignalId || wEnc.triggeredSeasonalUniqueId) {
             const existingIdx = wildSpots.findIndex((s) => s.mon.speciesId === mon.speciesId);
             const uniqueSpot: RouteWildSpot = {
               id: `wild_${i}_${mon.speciesId}`,

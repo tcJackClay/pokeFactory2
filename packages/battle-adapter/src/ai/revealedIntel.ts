@@ -198,14 +198,23 @@ export class RevealedIntelTracker {
       const uid = resolveUid(mon, idx);
       const rec = this.records.get(uid);
       const activeIllusion = (mon as unknown as { illusion?: SimPokemon | null }).illusion;
+      // Merge transient in-battle observations made while this slot was disguised under Illusion
+      const transientIllRec = activeIllusion ? this.records.get(`__illusion:${idx}`) : undefined;
       const publicSpeciesId = activeIllusion ? activeIllusion.species.id : mon.species.id;
-      const publicTera = (mon as unknown as { terastallized?: string }).terastallized || rec?.teraType;
-      if (rec) {
+      const publicTera =
+        (mon as unknown as { terastallized?: string }).terastallized ||
+        transientIllRec?.teraType ||
+        rec?.teraType;
+      if (rec || transientIllRec) {
+        const mergedMoves: string[] = [];
+        for (const m of [...(transientIllRec?.moves ?? []), ...(rec?.moves ?? [])]) {
+          if (!mergedMoves.includes(m)) mergedMoves.push(m);
+        }
         out[idx] = {
           speciesId: publicSpeciesId,
-          moves: [...rec.moves],
-          ability: rec.ability,
-          item: rec.item,
+          moves: mergedMoves,
+          ability: transientIllRec?.ability ?? rec?.ability,
+          item: transientIllRec?.item !== undefined ? transientIllRec.item : rec?.item,
           teraType: publicTera,
           lastSeenStage: stage,
         };
@@ -227,7 +236,7 @@ export class RevealedIntelTracker {
   public exportDelta(stage: number): Record<string, RevealedMonIntelSnapshot> | undefined {
     const out: Record<string, RevealedMonIntelSnapshot> = {};
     for (const [uid, rec] of this.records.entries()) {
-      if (!rec.dirty) continue;
+      if (!rec.dirty || uid.startsWith('__illusion:')) continue;
       if (rec.moves.length === 0 && !rec.ability && rec.item === undefined && !rec.teraType) continue;
       out[uid] = {
         speciesId: rec.speciesId,

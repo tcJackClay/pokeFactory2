@@ -10,7 +10,7 @@ import type {
 import type { DifficultyPreset } from './constants.js';
 
 export const DEFAULT_AI_REMOTE_CONFIG: AiRemoteConfig = {
-  version: '2026.12.20-v2',
+  version: '2026.12.27-v3',
   killSwitch: false,
   rivalCrossBattleMemory: true,
   includeTeamAdmin: false,

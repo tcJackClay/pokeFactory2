@@ -253,9 +253,35 @@ function scheduleTelemetryFlush(): void {
   }
 }
 
-const MAX_TELEMETRY_BUCKETS = 32;
+const MAX_TELEMETRY_BUCKETS = 96;
 const VALID_ROLES = new Set<BattleRole>(['GYM', 'ELITE', 'CHAMPION', 'RIVAL', 'TEAM_BOSS', 'OTHER']);
 const VALID_DIFFS = new Set<DifficultyPreset>(['EASY', 'AVERAGE', 'BRUTAL']);
+
+function evictStaleTelemetryBucketIfNeeded(activeVersion: string): boolean {
+  if (telemetryBuckets.size < MAX_TELEMETRY_BUCKETS) return true;
+  let victimKey: string | null = null;
+  let victimUpdatedAt = Infinity;
+  // Prefer evicting the oldest non-active-version bucket so current-version telemetry is never starved
+  for (const [k, b] of telemetryBuckets.entries()) {
+    if (b.aiConfigVersion !== activeVersion && b.updatedAt < victimUpdatedAt) {
+      victimUpdatedAt = b.updatedAt;
+      victimKey = k;
+    }
+  }
+  if (!victimKey) {
+    for (const [k, b] of telemetryBuckets.entries()) {
+      if (b.updatedAt < victimUpdatedAt) {
+        victimUpdatedAt = b.updatedAt;
+        victimKey = k;
+      }
+    }
+  }
+  if (victimKey) {
+    telemetryBuckets.delete(victimKey);
+    return true;
+  }
+  return false;
+}
 
 export function recordAiBattleTelemetry(
   t: AiBattleTelemetry | undefined,
@@ -265,13 +291,13 @@ export function recordAiBattleTelemetry(
   if (!t.aiConfigVersion || !t.battleRole || !t.difficulty) return;
   if (!VALID_ROLES.has(t.battleRole) || !VALID_DIFFS.has(t.difficulty)) return;
   const cleanVer = String(t.aiConfigVersion).trim().slice(0, 64);
+  const activeVersion = getActiveAiRemoteConfig().config.version;
   if (opts?.enforceActiveVersion) {
-    const activeVersion = getActiveAiRemoteConfig().config.version;
     if (cleanVer !== activeVersion && cleanVer !== DEFAULT_AI_REMOTE_CONFIG.version) return;
   }
   loadTelemetryOnce();
   const key = `${cleanVer}|${t.battleRole}|${t.difficulty}`;
-  if (!telemetryBuckets.has(key) && telemetryBuckets.size >= MAX_TELEMETRY_BUCKETS) return;
+  if (!telemetryBuckets.has(key) && !evictStaleTelemetryBucketIfNeeded(activeVersion)) return;
   const cur: AiTelemetryBucket = telemetryBuckets.get(key) ?? {
     aiConfigVersion: cleanVer,
     battleRole: t.battleRole,

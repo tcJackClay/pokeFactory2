@@ -155,6 +155,7 @@ export interface EnemyDecider {
   prepareTurn(req: EnemyDecisionRequest): void;
   resolveDecision(req: EnemyDecisionRequest, fallbackFn: () => string): Promise<EnemyDecisionResponse>;
   resolveDecisionSync(req: EnemyDecisionRequest, fallbackFn: () => string): EnemyDecisionResponse;
+  resetSession?(): void;
   dispose(): void;
 }
 
@@ -200,50 +201,103 @@ export interface WorkerLike {
   onerror: ((ev: any) => any) | null;
 }
 
-export interface WorkerWireRequest {
-  reqId: number;
-  payload: EnemyDecisionRequest;
-}
+export type WorkerWireRequest =
+  | {
+      type?: 'decide';
+      reqId: number;
+      payload: EnemyDecisionRequest;
+    }
+  | {
+      type: 'warmup';
+    };
 
-export interface WorkerWireResponse {
-  reqId: number;
-  response?: EnemyDecisionResponse;
-  error?: string;
+export type WorkerWireResponse =
+  | {
+      type?: 'result';
+      reqId: number;
+      response?: EnemyDecisionResponse;
+      error?: string;
+    }
+  | {
+      type: 'ready';
+    };
+
+export interface BrowserWorkerDeciderOptions {
+  /**
+   * When true, `dispose()` resets per-battle inflight/cached turn state without
+   * terminating the underlying Web Worker so the ~8.7MB @pkmn/sim bundle stays
+   * loaded and JIT-warmed across battles.
+   */
+  persistent?: boolean;
 }
 
 /**
  * Off-main-thread Web Worker decider with:
  * - Turn-start precomputation while the player is thinking
+ * - Persistent singleton reuse + silent warmup handshake across battles
+ * - Non-destructive cold-start timeout handling (avoids repeated 8.7MB reload loops)
  * - Stale turn cancellation (only latest turn cache is kept)
  * - Hard timeout + crash automatic fallback to legacy AI
  */
+function hashSnapshotFast(str: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+function computeDecisionCacheKey(req: EnemyDecisionRequest): string {
+  const snap = req.battleSnapStr ?? '';
+  return `${req.seedStr}|${req.turn}|${req.tierId}|${snap.length}|${hashSnapshotFast(snap)}`;
+}
+
 export class BrowserWorkerDecider implements EnemyDecider {
   private worker: WorkerLike | null = null;
+  private workerReady = false;
+  private consecutiveTimeouts = 0;
   private broken = false;
   private nextReqId = 1;
+  private readonly persistent: boolean;
   private inflight: {
     reqId: number;
-    turn: number;
+    cacheKey: string;
     promise: Promise<EnemyDecisionResponse | null>;
     resolve: (res: EnemyDecisionResponse | null) => void;
   } | null = null;
-  private cached: { turn: number; response: EnemyDecisionResponse } | null = null;
+  private cached: { cacheKey: string; response: EnemyDecisionResponse } | null = null;
 
-  constructor(private readonly createWorker: () => WorkerLike) {}
+  constructor(
+    private readonly createWorker: () => WorkerLike,
+    options?: BrowserWorkerDeciderOptions
+  ) {
+    this.persistent = Boolean(options?.persistent);
+  }
 
   private ensureWorker(): WorkerLike | null {
     if (this.broken) return null;
     if (this.worker) return this.worker;
     try {
       const w = this.createWorker();
+      this.workerReady = false;
+      this.consecutiveTimeouts = 0;
       w.onmessage = (ev) => {
         const msg = ev.data as WorkerWireResponse | undefined;
-        if (!msg || typeof msg.reqId !== 'number') return;
+        if (!msg) return;
+        if (msg.type === 'ready') {
+          this.workerReady = true;
+          this.consecutiveTimeouts = 0;
+          return;
+        }
+        if (typeof msg.reqId !== 'number') return;
+        this.workerReady = true;
+        this.consecutiveTimeouts = 0;
         if (!this.inflight || this.inflight.reqId !== msg.reqId) return;
         const slot = this.inflight;
         this.inflight = null;
         if (msg.response && !msg.error) {
-          this.cached = { turn: slot.turn, response: msg.response };
+          this.cached = { cacheKey: slot.cacheKey, response: msg.response };
           slot.resolve(msg.response);
         } else {
           slot.resolve(null);
@@ -251,6 +305,7 @@ export class BrowserWorkerDecider implements EnemyDecider {
       };
       w.onerror = () => {
         this.broken = true;
+        this.workerReady = false;
         if (this.inflight) {
           const slot = this.inflight;
           this.inflight = null;
@@ -271,12 +326,41 @@ export class BrowserWorkerDecider implements EnemyDecider {
     }
   }
 
+  /** Pre-boots the Web Worker and warms its lazy Pokédex/Sim caches during idle time. */
+  warmup(): void {
+    if (this.broken || this.workerReady) return;
+    const w = this.ensureWorker();
+    if (!w) return;
+    try {
+      const wire: WorkerWireRequest = { type: 'warmup' };
+      w.postMessage(wire);
+    } catch {
+      this.broken = true;
+    }
+  }
+
+  /** Clears per-battle turn cache and pending inflight handles while keeping a persistent Worker warm. */
+  resetSession(): void {
+    if (this.inflight) {
+      const prev = this.inflight;
+      this.inflight = null;
+      prev.resolve(null);
+    }
+    this.cached = null;
+  }
+
+  /** Whether the underlying Worker has completed initial boot/compilation. */
+  isReady(): boolean {
+    return this.workerReady;
+  }
+
   prepareTurn(req: EnemyDecisionRequest): void {
     if (req.tierParams.engine !== 'search') return;
-    if (this.cached && this.cached.turn === req.turn) return;
-    if (this.inflight && this.inflight.turn === req.turn) return;
+    const cacheKey = computeDecisionCacheKey(req);
+    if (this.cached && this.cached.cacheKey === cacheKey) return;
+    if (this.inflight && this.inflight.cacheKey === cacheKey) return;
 
-    // Cancel stale inflight from an earlier turn
+    // Cancel stale inflight from an earlier turn or mutated board state
     if (this.inflight) {
       const prev = this.inflight;
       this.inflight = null;
@@ -292,7 +376,7 @@ export class BrowserWorkerDecider implements EnemyDecider {
     const promise = new Promise<EnemyDecisionResponse | null>((resolve) => {
       resolver = resolve;
     });
-    this.inflight = { reqId, turn: req.turn, promise, resolve: resolver };
+    this.inflight = { reqId, cacheKey, promise, resolve: resolver };
     try {
       const wire: WorkerWireRequest = { reqId, payload: req };
       w.postMessage(wire);
@@ -304,7 +388,8 @@ export class BrowserWorkerDecider implements EnemyDecider {
   }
 
   resolveDecisionSync(req: EnemyDecisionRequest, fallbackFn: () => string): EnemyDecisionResponse {
-    if (this.cached && this.cached.turn === req.turn) {
+    const cacheKey = computeDecisionCacheKey(req);
+    if (this.cached && this.cached.cacheKey === cacheKey) {
       const hit = this.cached.response;
       this.cached = null;
       return hit;
@@ -323,7 +408,8 @@ export class BrowserWorkerDecider implements EnemyDecider {
       return { choice, ms, fallback: false, timedOut: false, nodesEvaluated: 1 };
     }
 
-    if (this.cached && this.cached.turn === req.turn) {
+    const cacheKey = computeDecisionCacheKey(req);
+    if (this.cached && this.cached.cacheKey === cacheKey) {
       const hit = this.cached.response;
       this.cached = null;
       return hit;
@@ -331,7 +417,7 @@ export class BrowserWorkerDecider implements EnemyDecider {
 
     this.prepareTurn(req);
     const active = this.inflight;
-    if (!active || active.turn !== req.turn) {
+    if (!active || active.cacheKey !== cacheKey) {
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const choice = fallbackFn();
       const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
@@ -348,16 +434,21 @@ export class BrowserWorkerDecider implements EnemyDecider {
     if (timer) clearTimeout(timer);
 
     if (raceRes === 'TIMEOUT') {
-      // Worker exceeded hardTimeoutMs: reset worker so it doesn't clog future turns, fall back immediately
       this.inflight = null;
       this.cached = null;
-      if (this.worker) {
+      this.consecutiveTimeouts += 1;
+      // Only terminate if the worker was already booted (genuinely hung search) or timed out twice in a row.
+      // Preserving a cold-booting 8.7MB ES-module Worker on its first timeout avoids infinite reload loops on mobile!
+      const shouldTerminate = this.workerReady || this.consecutiveTimeouts >= 2;
+      if (shouldTerminate && this.worker) {
         try {
           this.worker.terminate();
         } catch {
           // ignore
         }
         this.worker = null;
+        this.workerReady = false;
+        this.consecutiveTimeouts = 0;
       }
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const choice = fallbackFn();
@@ -366,7 +457,7 @@ export class BrowserWorkerDecider implements EnemyDecider {
     }
 
     if (raceRes && raceRes.choice) {
-      if (this.cached && this.cached.turn === req.turn) {
+      if (this.cached && this.cached.cacheKey === cacheKey) {
         this.cached = null;
       }
       return raceRes;
@@ -379,11 +470,14 @@ export class BrowserWorkerDecider implements EnemyDecider {
   }
 
   dispose(): void {
-    if (this.inflight) {
-      this.inflight.resolve(null);
-      this.inflight = null;
-    }
-    this.cached = null;
+    this.resetSession();
+    if (this.persistent) return;
+    this.destroy();
+  }
+
+  /** Force-terminates the underlying Worker regardless of persistent mode. */
+  destroy(): void {
+    this.resetSession();
     if (this.worker) {
       try {
         this.worker.terminate();
@@ -392,5 +486,7 @@ export class BrowserWorkerDecider implements EnemyDecider {
       }
       this.worker = null;
     }
+    this.workerReady = false;
+    this.consecutiveTimeouts = 0;
   }
 }
