@@ -43,6 +43,8 @@ import { reportBattleField } from '../utils/battleField';
 import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
+import { HP_TRAVEL_MS } from './useBattleHp';
+import { finalChanges, showEntry, showHp } from './battlePlayback';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import { LegendaryIntroCinematic } from './LegendaryIntroCinematic';
 import {
@@ -74,13 +76,20 @@ import {
   triggerHaptic,
 } from './battleStageThemes';
 import { resolveMoveVfx } from './moveVfxCatalog';
+import {
+  classifyMoveTarget,
+  getDoublesMoveScopeTag,
+  previewBattleMove,
+  targetEffectiveness,
+} from './battleMovePreview';
+import { attackTargets, hitLabel, resultLabel } from './battleVfx/targets';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
 import { withBase } from '../utils/basePath';
-import { preloadPokemonSprites } from '../utils/spriteCache';
+import { preloadPokemonSprites, prioritizeSprite } from '../utils/spriteCache';
 
 const TYPE_COLORS: Record<string, string> = {
   Normal: 'bg-stone-500',
@@ -126,54 +135,6 @@ const TYPE_ACCENT_HEX: Record<string, string> = {
 
 type ActionTab = 'moves' | 'bag' | 'party';
 type InfoPanelTab = 'log' | 'field' | 'boosts';
-type MoveTargetScope =
-  | 'foe_or_ally'
-  | 'foe_only'
-  | 'ally_only'
-  | 'ally_or_self'
-  | 'spread_foes'
-  | 'spread_all'
-  | 'self_or_auto';
-
-function classifyMoveTarget(target?: string): MoveTargetScope {
-  switch (target) {
-    case 'normal':
-    case 'any':
-      return 'foe_or_ally';
-    case 'adjacentFoe':
-    case 'scripted':
-      return 'foe_only';
-    case 'adjacentAlly':
-      return 'ally_only';
-    case 'adjacentAllyOrSelf':
-      return 'ally_or_self';
-    case 'allAdjacentFoes':
-    case 'foeSide':
-    case 'randomNormal':
-      return 'spread_foes';
-    case 'allAdjacent':
-    case 'all':
-      return 'spread_all';
-    default:
-      return 'self_or_auto';
-  }
-}
-
-function getDoublesMoveScopeTag(scope: MoveTargetScope): { label: string; cls: string } | null {
-  switch (scope) {
-    case 'spread_foes':
-      return { label: '群攻', cls: 'bg-[#0284c7]/15 text-[#0284c7]' };
-    case 'spread_all':
-      return { label: '含队友', cls: 'bg-[#f59e0b]/15 text-[#d97706]' };
-    case 'ally_only':
-      return { label: '队友', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)]' };
-    case 'ally_or_self':
-      return { label: '我方', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)]' };
-    default:
-      return null;
-  }
-}
-
 function resolveTargetForMove(
   move: BattleMoveChoice | null | undefined,
   preferredTargetSlot: number,
@@ -227,6 +188,7 @@ interface FloatingDelta {
   text: string;
   positive: boolean;
   callout?: string;
+  neutral?: boolean;
 }
 
 export interface BattleFinishPayload {
@@ -429,21 +391,34 @@ export function BattleArena({
   const lastMoveZOrMaxRef = useRef<boolean>(false);
   const fxSeqRef = useRef(1);
   const seenShinyUidsRef = useRef<Set<string>>(new Set());
-  const feedbackTimersRef = useRef<number[]>([]);
+  const feedbackTimersRef = useRef(new Set<(speed: 1 | 2 | null) => void>());
   const pendingSnapRef = useRef<BattleSnapshot | null>(null);
 
   const clearFeedbackTimers = () => {
-    feedbackTimersRef.current.forEach((t) => window.clearTimeout(t));
-    feedbackTimersRef.current = [];
+    for (const adjust of feedbackTimersRef.current) adjust(null);
+    feedbackTimersRef.current.clear();
   };
 
   const scheduleFeedback = (fn: () => void, ms: number) => {
-    const id = window.setTimeout(() => {
-      feedbackTimersRef.current = feedbackTimersRef.current.filter((t) => t !== id);
-      fn();
-    }, ms);
-    feedbackTimersRef.current.push(id);
-    return id;
+    let rate = battleAudio.speedMult;
+    let remaining = ms * rate;
+    let started = performance.now();
+    let timer: number;
+    // Rescale the unplayed portion only, including an in-flight hit.
+    const adjust = (speed: 1 | 2 | null) => {
+      window.clearTimeout(timer);
+      if (speed == null) return;
+      const now = performance.now();
+      remaining -= Math.max(0, now - started) * rate;
+      started = now;
+      rate = speed;
+      timer = window.setTimeout(() => {
+        feedbackTimersRef.current.delete(adjust);
+        fn();
+      }, Math.max(0, remaining / rate));
+    };
+    feedbackTimersRef.current.add(adjust);
+    adjust(rate);
   };
 
   const flushActiveAnimation = () => {
@@ -476,6 +451,8 @@ export function BattleArena({
         setShowBossCinematic(false);
         setShowVsBanner(false);
         flushActiveAnimation();
+      } else {
+        for (const adjust of feedbackTimersRef.current) adjust(next);
       }
     });
     const unsubMute = battleAudio.subscribeMuted((nextMuted) => {
@@ -521,6 +498,9 @@ export function BattleArena({
         id: fxSeqRef.current++,
         kind: 'summon',
         side: 'enemy',
+        targets: snapshot.enemyActives.flatMap((mon, slot) =>
+          mon.fainted ? [] : [{ side: 'enemy' as const, slot }]
+        ),
         doubles: Boolean(config.doubles),
         color: '#ef4444',
       });
@@ -610,29 +590,17 @@ export function BattleArena({
 
   useEffect(() => () => reportBattleField({ active: false }), []);
 
-  // Preload full player party (back + front bench icons) and enemy team sprites ahead of switch-ins
+  // Hold the exact images used by the battlefield and switch menu until this battle ends.
   useEffect(() => {
-    preloadPokemonSprites([
-      ...initialParty.map((m) => ({
-        speciesId: m.speciesId,
-        dexNum: m.dexNum,
-        shiny: m.shiny,
-        variant: 'sky-gen9-back' as const,
-      })),
-      ...initialParty.map((m) => ({
-        speciesId: m.speciesId,
-        dexNum: m.dexNum,
-        shiny: m.shiny,
-        variant: 'sky-gen9' as const,
-      })),
-      ...enemyTeam.map((m) => ({
-        speciesId: m.speciesId,
-        dexNum: m.dexNum,
-        shiny: m.shiny,
-        variant: 'sky-gen9' as const,
-      })),
-    ]);
-  }, [initialParty, enemyTeam]);
+    const sprite = (m: RogueMonInstance, variant: 'sky-gen9' | 'sky-gen9-back') => ({
+      speciesId: m.speciesId, dexNum: m.dexNum, shiny: m.shiny, costumeId: costumeByUid.get(m.uid), variant,
+    });
+    return preloadPokemonSprites([
+      ...initialParty.map((m) => sprite(m, 'sky-gen9-back')),
+      ...enemyTeam.map((m) => sprite(m, 'sky-gen9')),
+      ...initialParty.map((m) => sprite(m, 'sky-gen9')),
+    ], true);
+  }, [initialParty, enemyTeam, costumeByUid]);
 
   // Trigger golden 4-point starburst VFX + chime whenever an unseen shiny Pokemon is active on stage
   useEffect(() => {
@@ -640,22 +608,24 @@ export function BattleArena({
     const queue: Array<{ side: 'enemy' | 'player'; slot: number; uid: string }> = [];
     snapshot.enemyActives.forEach((m, idx) => {
       if (m && !m.fainted && m.shiny && !seenShinyUidsRef.current.has(m.uid)) {
-        seenShinyUidsRef.current.add(m.uid);
         queue.push({ side: 'enemy', slot: idx, uid: m.uid });
       }
     });
     snapshot.playerActives.forEach((m, idx) => {
       if (m && !m.fainted && m.shiny && !seenShinyUidsRef.current.has(m.uid)) {
-        seenShinyUidsRef.current.add(m.uid);
         queue.push({ side: 'player', slot: idx, uid: m.uid });
       }
     });
-    if (queue.length === 0) return;
+    // Do not replace an attack trajectory with the shiny entrance glint.
+    if (queue.length === 0 || pendingSnapRef.current) return;
     if (battleAudio.speedMode === 'skip') return;
     const timers: number[] = [];
     queue.forEach((item, qIdx) => {
       const delayMs = Math.round((qIdx * 420) / battleAudio.speedMult);
       const t = window.setTimeout(() => {
+        const list = item.side === 'enemy' ? snapshot.enemyActives : snapshot.playerActives;
+        if (pendingSnapRef.current || battleAudio.speedMode === 'skip' || list[item.slot]?.uid !== item.uid) return;
+        seenShinyUidsRef.current.add(item.uid);
         setCanvasVfx({
           id: fxSeqRef.current++,
           kind: 'shiny',
@@ -708,36 +678,10 @@ export function BattleArena({
   ) => {
     const nextFxId = () => fxSeqRef.current++;
     const stepMs = (ms: number) => Math.max(40, Math.round(ms / battleAudio.speedMult));
-    const prevLastLogId = prev.logs[prev.logs.length - 1]?.id ?? 0;
-    const newLogs = next.logs.filter((l) => l.id > prevLastLogId);
-    const enemySuper = newLogs.some(
-      (l) => l.text.includes('效果绝佳') && (l.text.includes('敌方') || !l.text.includes('我方'))
-    );
-    const enemyCrit = newLogs.some(
-      (l) => l.text.includes('要害') && (l.text.includes('敌方') || !l.text.includes('我方'))
-    );
-    const playerSuper = newLogs.some((l) => l.text.includes('效果绝佳') && l.text.includes('我方'));
-    const playerCrit = newLogs.some((l) => l.text.includes('要害') && l.text.includes('我方'));
-
-    const enemyChanges: Array<{ idx: number; diff: number }> = [];
-    next.enemyActives.forEach((m, idx) => {
-      const old = prev.enemyActives[idx];
-      if (old && old.uid === m.uid && m.hp !== old.hp) {
-        enemyChanges.push({ idx, diff: m.hp - old.hp });
-      }
-    });
-
-    const playerChanges: Array<{ idx: number; diff: number }> = [];
-    next.playerActives.forEach((m, idx) => {
-      const old = prev.playerActives[idx];
-      if (old && old.uid === m.uid && m.hp !== old.hp) {
-        playerChanges.push({ idx, diff: m.hp - old.hp });
-      }
-    });
-
+    const enemyChanges = finalChanges(prev, next, 'enemy');
+    const playerChanges = finalChanges(prev, next, 'player');
     const enemyDamaged = enemyChanges.filter((c) => c.diff < 0);
     const playerDamaged = playerChanges.filter((c) => c.diff < 0);
-    const playerHealed = playerChanges.filter((c) => c.diff > 0);
 
     const setAutoClearingDelta = (
       side: 'enemy' | 'player',
@@ -756,11 +700,13 @@ export function BattleArena({
       }, stepMs(920));
     };
 
-    if (actionType === 'ball' && next.lastBallRejected) {
+    if ((actionType === 'ball' && next.lastBallRejected) || (actionType === 'heal' && next.lastHealRejected)) {
       setSnapshot(next);
       return;
     }
 
+    setPlayerDeltas({});
+    setEnemyDeltas({});
     if (battleAudio.speedMode === 'skip') {
       clearFeedbackTimers();
       pendingSnapRef.current = null;
@@ -779,44 +725,21 @@ export function BattleArena({
         battleAudio.playHeal();
         triggerHaptic([15, 25, 15]);
       } else if (enemyDamaged.length > 0 || playerDamaged.length > 0) {
-        const anyAccent = enemySuper || enemyCrit || playerSuper || playerCrit;
+        const anyAccent = [...enemyDamaged, ...playerDamaged].some(c => c.callout);
         battleAudio.playHit(anyAccent);
         triggerHaptic(anyAccent ? [25, 30, 50] : 16);
       }
 
-      if (enemyDamaged.length > 0) {
-        const eCallout = enemyCrit ? '击中要害!' : enemySuper ? '效果绝佳!' : undefined;
-        enemyDamaged.forEach((c) => {
-          setAutoClearingDelta('enemy', c.idx, {
+      for (const side of ['enemy', 'player'] as const) {
+        for (const c of side === 'enemy' ? enemyChanges : playerChanges) {
+          setAutoClearingDelta(side, c.idx, {
             key: nextFxId(),
-            uid: next.enemyActives[c.idx]?.uid,
-            text: `${c.diff}`,
-            positive: false,
-            callout: eCallout,
-          });
-        });
-      }
-
-      if (actionType === 'heal' && (playerHealed.length > 0 || playerDamaged.length > 0)) {
-        playerChanges.forEach((c) => {
-          setAutoClearingDelta('player', c.idx, {
-            key: nextFxId(),
-            uid: next.playerActives[c.idx]?.uid,
+            uid: c.uid,
             text: c.diff > 0 ? `+${c.diff}` : `${c.diff}`,
             positive: c.diff > 0,
+            callout: c.diff < 0 ? c.callout : undefined,
           });
-        });
-      } else if (playerDamaged.length > 0) {
-        const pCallout = playerCrit ? '击中要害!' : playerSuper ? '效果绝佳!' : undefined;
-        playerDamaged.forEach((c) => {
-          setAutoClearingDelta('player', c.idx, {
-            key: nextFxId(),
-            uid: next.playerActives[c.idx]?.uid,
-            text: `${c.diff}`,
-            positive: false,
-            callout: pCallout,
-          });
-        });
+        }
       }
       return;
     }
@@ -876,34 +799,13 @@ export function BattleArena({
     if (actionType === 'heal') {
       battleAudio.playHeal();
       triggerHaptic([15, 25, 15]);
-      const hasFollowUpMoves = (next.lastTurnMoves?.length ?? 0) > 0;
-      if (!hasFollowUpMoves) {
-        setSnapshot(next);
-        if (playerHealed.length > 0 || playerDamaged.length > 0) {
-          playerChanges.forEach((c) => {
-            setAutoClearingDelta('player', c.idx, {
-              key: nextFxId(),
-              uid: next.playerActives[c.idx]?.uid,
-              text: c.diff > 0 ? `+${c.diff}` : `${c.diff}`,
-              positive: c.diff > 0,
-            });
-          });
-        }
-        return;
-      }
-      if (playerHealed.length > 0) {
-        playerHealed.forEach((c) => {
-          setAutoClearingDelta('player', c.idx, {
-            key: nextFxId(),
-            uid: next.playerActives[c.idx]?.uid,
-            text: `+${c.diff}`,
-            positive: true,
-          });
-        });
-      }
     }
 
-    if (next.doubles && next.turn === prev.turn && next.outcome === 'ONGOING' && actionType !== 'heal') {
+    const cues = next.turnCues ?? [];
+    const moves = next.lastTurnMoves ?? [];
+    // Queuing the first doubles command is silent. A KO or a pivot can produce
+    // a real move and request a replacement without incrementing the turn.
+    if (next.doubles && !moves.length && !cues.length && next.turn === prev.turn && actionType !== 'heal') {
       setSnapshot(next);
       return;
     }
@@ -912,8 +814,34 @@ export function BattleArena({
     pendingSnapRef.current = next;
     setBusyAnimating(true);
 
-    const moves = next.lastTurnMoves ?? [];
-    if (moves.length === 0) {
+    const workingSnap = structuredClone(prev);
+    const recovery = actionType === 'heal' ? next.itemRecovery : undefined;
+    const recipient = recovery && workingSnap.playerActives[recovery.slot];
+    let recoveryDelay = 0;
+    if (recovery && recipient?.uid === recovery.uid && recipient.maxHp === recovery.maxHp && recovery.hp > recipient.hp) {
+      const restored = recovery.hp - recipient.hp;
+      recipient.hp = recovery.hp;
+      recipient.status = recovery.status;
+      setSnapshot(structuredClone(workingSnap));
+      setAutoClearingDelta('player', recovery.slot, {
+        key: nextFxId(),
+        uid: recovery.uid,
+        text: `+${restored}`,
+        positive: true,
+      });
+      // The counterattack may begin while the meter finishes filling. Its impact
+      // must follow a visible frame at the healed endpoint, even for a net zero turn.
+      recoveryDelay = stepMs(HP_TRAVEL_MS + 95 - (moves.length ? 195 : 0));
+    }
+    if (!moves.length && !cues.length && recoveryDelay) {
+      scheduleFeedback(() => {
+        pendingSnapRef.current = null;
+        setSnapshot(next);
+        setBusyAnimating(false);
+      }, recoveryDelay);
+      return;
+    }
+    if (!moves.length && !cues.length) {
       pendingSnapRef.current = null;
       setSnapshot(next);
       if (enemyDamaged.length > 0 || playerDamaged.length > 0) {
@@ -951,9 +879,57 @@ export function BattleArena({
       return;
     }
 
-    const workingSnap = structuredClone(prev);
-
+    let cursor = 0;
     const playMoveStep = (idx: number) => {
+      // Entries precede any following hit. Show simultaneous replacements
+      // together, then play hazards, drain, recoil and other HP events in order.
+      let entered = false;
+      while (cursor < cues.length && cues[cursor].beforeMove === idx) {
+        const cue = cues[cursor];
+        if (cue.kind === 'entry') {
+          showEntry(workingSnap, cue);
+          entered = true;
+          cursor++;
+          continue;
+        }
+        const list = cue.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
+        const mon = list[cue.slot];
+        if (cue.kind === 'form') {
+          if (mon?.uid === cue.uid) {
+            Object.assign(mon, cue.appearance);
+            setSnapshot(structuredClone(workingSnap));
+          }
+          cursor++;
+          continue;
+        }
+        if (entered) break;
+        cursor++;
+        const previousMax = mon?.maxHp;
+        const diff = showHp(mon, cue);
+        if (!diff) {
+          if (mon && previousMax !== mon.maxHp) setSnapshot(structuredClone(workingSnap));
+          continue;
+        }
+        if (mon.fainted) setFaintingSlots([{ side: cue.side, slot: cue.slot }]);
+        setSnapshot(structuredClone(workingSnap));
+        setAutoClearingDelta(cue.side, cue.slot, {
+          key: nextFxId(),
+          uid: cue.uid,
+          text: diff > 0 ? `+${diff}` : `${diff}`,
+          positive: diff > 0,
+        });
+        scheduleFeedback(() => {
+          if (mon.fainted) setFaintingSlots([]);
+          playMoveStep(idx);
+        }, stepMs(HP_TRAVEL_MS + 45));
+        return;
+      }
+      if (entered && (idx < moves.length || cursor < cues.length)) {
+        setSnapshot(structuredClone(workingSnap));
+        setActiveActor(null);
+        scheduleFeedback(() => playMoveStep(idx), stepMs(130));
+        return;
+      }
       if (idx >= moves.length) {
         pendingSnapRef.current = null;
         setSnapshot(next);
@@ -980,19 +956,22 @@ export function BattleArena({
         isZOrMax: move.isZOrMax,
       });
       const moveLabel = move.moveNameZh || getMoveZh(move.moveId, move.moveId);
+      const rawHits = move.hits ?? [];
+      const targets = attackTargets(move, workingSnap);
       const actStyle: 'dash' | 'charge' =
-        move.category === 'Physical' && !vfx.isSpread ? 'dash' : 'charge';
+        move.category === 'Physical' && !vfx.isSpread && !move.preparing && !move.failed ? 'dash' : 'charge';
+      const hasImpact = targets.some(t => t.result === 'hit');
 
       // Beat 1 (0ms): Move callout + attacker preparation + optional backdrop dim
       setMoveBanner({
         key: nextFxId(),
-        label: moveLabel,
+        label: move.preparing ? moveLabel + ' · 蓄力' : moveLabel,
         type: move.type,
         side: move.attackerSide,
         intensity: vfx.intensity,
       });
       setActiveActor({ side: move.attackerSide, slot: move.attackerSlot, style: actStyle });
-      if (vfx.intensity === 'heavy' || vfx.intensity === 'signature') {
+      if (hasImpact && (vfx.intensity === 'heavy' || vfx.intensity === 'signature')) {
         setStageDim({
           key: nextFxId(),
           color: vfx.color,
@@ -1002,164 +981,123 @@ export function BattleArena({
         setStageDim(null);
       }
 
-      const rawHits = move.hits ?? [];
-      const fallbackOpposingSide: 'enemy' | 'player' =
-        move.attackerSide === 'player' ? 'enemy' : 'player';
-
-      // Beat 2 (80ms): Fire HD Canvas VFX across stage
+      // Wind-up, travel and impact share one time origin. The sound starts as
+      // the move leaves the attacker. Only confirmed damage gets a hit sound.
+      setCanvasVfx({
+        id: nextFxId(),
+        kind: move.preparing ? 'buff' : vfx.kind,
+        moveId: move.moveId,
+        side: targets[0]?.side ?? move.attackerSide,
+        attackerSide: move.attackerSide,
+        attackerSlot: move.attackerSlot,
+        targets,
+        doubles: workingSnap.doubles,
+        color: vfx.color,
+        secondaryColor: vfx.secondaryColor,
+        intensity: vfx.intensity,
+        startedAt: performance.now(),
+        impactMs: 195,
+        durationMs: 375,
+      });
       scheduleFeedback(() => {
-        let vfxSide: 'enemy' | 'player';
-        let vfxSlots: number[];
-        if (move.category === 'Status') {
-          const isDebuffOrAttackSide = vfx.kind === 'debuff' || Boolean(move.targetSide && move.targetSide !== move.attackerSide);
-          vfxSide = isDebuffOrAttackSide ? (move.targetSide ?? fallbackOpposingSide) : move.attackerSide;
-          const activeList = vfxSide === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
-          if (vfx.isSpread && workingSnap.doubles) {
-            vfxSlots = activeList.map((m, i) => (!m.fainted ? i : -1)).filter((i) => i >= 0);
-          } else {
-            vfxSlots = [vfxSide === move.attackerSide ? move.attackerSlot : (move.targetSlot ?? 0)];
-          }
-        } else if (rawHits.length > 0) {
-          vfxSide = rawHits[0].side;
-          vfxSlots = rawHits.map((h) => h.slot);
-        } else {
-          vfxSide = move.targetSide ?? fallbackOpposingSide;
-          const activeList = vfxSide === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
-          if (vfx.isSpread && workingSnap.doubles) {
-            vfxSlots = activeList.map((m, i) => (!m.fainted ? i : -1)).filter((i) => i >= 0);
-          } else {
-            vfxSlots = [move.targetSlot ?? 0];
-          }
+        const accent = hasImpact && (vfx.intensity === 'signature' || rawHits.some(h => h.superEffective || h.crit));
+        if (!move.failed && (move.preparing || vfx.kind !== 'impact')) {
+          battleAudio.playMoveSfx(move.preparing ? 'buff' : vfx.kind, accent);
         }
+      }, stepMs(80));
 
-        if (vfxSlots.length === 0) vfxSlots = [0];
+      scheduleFeedback(() => {
+        const eHit: number[] = [];
+        const pHit: number[] = [];
+        const newlyFainted: Array<{ side: 'player' | 'enemy'; slot: number }> = [];
+        let anyCrit = false;
+        let anySuper = false;
 
-        if (!move.missed) {
-          const vfxTargets =
-            rawHits.length > 0
-              ? rawHits.map((h) => ({ side: h.side, slot: h.slot }))
-              : vfxSlots.map((s) => ({ side: vfxSide, slot: s }));
-          setCanvasVfx({
-            id: nextFxId(),
-            kind: vfx.kind,
-            side: vfxSide,
-            attackerSide: move.attackerSide,
-            attackerSlot: move.attackerSlot,
-            targetSlots: vfxSlots,
-            targets: vfxTargets,
-            doubles: workingSnap.doubles,
-            color: vfx.color,
-            secondaryColor: vfx.secondaryColor,
-            intensity: vfx.intensity,
-          });
-        }
-        const accentSfx =
-          vfx.intensity === 'signature' ||
-          rawHits.some((h) => Boolean(h.superEffective || h.crit));
-        battleAudio.playMoveSfx(vfx.kind, accentSfx);
+        if (rawHits.length > 0) {
+          rawHits.forEach((h) => {
+            const list = h.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
+            const targetMon = list[h.slot];
+            if (!targetMon || (h.uid && targetMon.uid !== h.uid)) return;
+            if (h.crit) anyCrit = true;
+            if (h.superEffective) anySuper = true;
 
-        // Beat 3 (195ms total): Hit-stop white flash + incremental HP deduction + floating delta
-        scheduleFeedback(() => {
-          setActiveActor(null);
-
-          const eHit: number[] = [];
-          const pHit: number[] = [];
-          const newlyFainted: Array<{ side: 'player' | 'enemy'; slot: number }> = [];
-          let anyCrit = false;
-          let anySuper = false;
-
-          if (rawHits.length > 0) {
-            rawHits.forEach((h) => {
-              const list = h.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
-              const targetMon = list[h.slot];
-              if (!targetMon) return;
-              if (h.crit) anyCrit = true;
-              if (h.superEffective) anySuper = true;
-
-              const callout = h.crit ? '击中要害!' : h.superEffective ? '效果绝佳!' : undefined;
-              let diff = 0;
-              if (typeof h.hpAfter === 'number') {
-                const clamped = Math.max(0, Math.min(targetMon.maxHp, h.hpAfter));
-                diff = clamped - targetMon.hp;
-                targetMon.hp = clamped;
-                if (h.fainted || clamped <= 0) {
-                  targetMon.hp = 0;
-                  targetMon.fainted = true;
-                  newlyFainted.push({ side: h.side, slot: h.slot });
-                }
+            const callout = hitLabel(h);
+            let diff = 0;
+            if (typeof h.hpAfter === 'number') {
+              diff = showHp(targetMon, { uid: h.uid, hp: h.hpAfter, maxHp: h.maxHp });
+              if (targetMon.fainted) {
+                newlyFainted.push({ side: h.side, slot: h.slot });
               }
+            }
 
-              if (diff < 0 || h.fainted) {
-                if (h.side === 'enemy') eHit.push(h.slot);
-                else pHit.push(h.slot);
-              }
+            if (diff < 0 || h.fainted) {
+              if (h.side === 'enemy') eHit.push(h.slot);
+              else pHit.push(h.slot);
+            }
 
-              if (diff < 0) {
-                setAutoClearingDelta(h.side, h.slot, {
-                  key: nextFxId(),
-                  uid: targetMon.uid,
-                  text: `${diff}`,
-                  positive: false,
-                  callout,
-                });
-              } else if (h.immune) {
-                setAutoClearingDelta(h.side, h.slot, {
-                  key: nextFxId(),
-                  uid: targetMon.uid,
-                  text: '无效',
-                  positive: false,
-                });
-              }
-            });
-            setSnapshot(structuredClone(workingSnap));
-          } else if (move.missed) {
-            const missSide = move.targetSide ?? fallbackOpposingSide;
-            const missSlot = move.targetSlot ?? 0;
-            const missMon = (missSide === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives)[missSlot];
-            setAutoClearingDelta(missSide, missSlot, {
-              key: nextFxId(),
-              uid: missMon?.uid,
-              text: '未命中',
-              positive: false,
-            });
-          }
-
-          setEnemyHitSlots(eHit);
-          setPlayerHitSlots(pHit);
-          setFaintingSlots(newlyFainted);
-
-          if (eHit.length > 0 || pHit.length > 0) {
-            if (anyCrit || anySuper || vfx.intensity !== 'normal') {
-              setImpactFlash({
+            if (diff < 0) {
+              setAutoClearingDelta(h.side, h.slot, {
                 key: nextFxId(),
-                color: anyCrit
-                  ? 'rgba(254,240,138,0.48)'
-                  : vfx.intensity === 'signature'
-                    ? `${vfx.color}55`
-                    : 'rgba(255,255,255,0.28)',
+                uid: targetMon.uid,
+                text: `${diff}`,
+                positive: false,
+                callout,
               });
             }
-            const heavyShake = anyCrit || anySuper || vfx.intensity !== 'normal';
-            setStageShake(heavyShake ? 'heavy' : 'sm');
-            triggerHaptic(heavyShake ? [26, 32, 58] : 18);
-          }
+          });
+          setSnapshot(structuredClone(workingSnap));
+        }
 
-          // Clear step transient flags & launch next move (total ~375ms/move at x1)
-          scheduleFeedback(() => {
-            setEnemyHitSlots([]);
-            setPlayerHitSlots([]);
-            setFaintingSlots([]);
-            setStageShake('none');
-            setImpactFlash(null);
-            setMoveBanner(null);
-            setStageDim(null);
-            playMoveStep(idx + 1);
-          }, stepMs(180));
-        }, stepMs(115));
-      }, stepMs(80));
+        for (const target of targets) {
+          const label = target.result && resultLabel(target.result);
+          if (!label) continue;
+          const list = target.side === 'enemy' ? workingSnap.enemyActives : workingSnap.playerActives;
+          const mon = list[target.slot];
+          if (!mon) continue;
+          setAutoClearingDelta(target.side, target.slot, {
+            key: nextFxId(), uid: mon.uid, text: label, positive: false, neutral: true,
+          });
+        }
+
+        setEnemyHitSlots(eHit);
+        setPlayerHitSlots(pHit);
+        setFaintingSlots(newlyFainted);
+
+        if (eHit.length > 0 || pHit.length > 0) {
+          if (anyCrit || anySuper || vfx.intensity !== 'normal') {
+            setImpactFlash({
+              key: nextFxId(),
+              color: anyCrit
+                ? 'rgba(254,240,138,0.48)'
+                : vfx.intensity === 'signature'
+                  ? `${vfx.color}55`
+                  : 'rgba(255,255,255,0.28)',
+            });
+          }
+          const heavyShake = anyCrit || anySuper || vfx.intensity !== 'normal';
+          battleAudio.playHit(heavyShake);
+          setStageShake(heavyShake ? 'heavy' : 'sm');
+          triggerHaptic(heavyShake ? [26, 32, 58] : 18);
+        }
+
+        // Clear step transient flags & launch next move (total ~375ms/move at x1)
+        scheduleFeedback(() => {
+          setEnemyHitSlots([]);
+          setPlayerHitSlots([]);
+          setFaintingSlots([]);
+          setStageShake('none');
+          setImpactFlash(null);
+          setMoveBanner(null);
+          setStageDim(null);
+          setActiveActor(null);
+          setCanvasVfx(null);
+          playMoveStep(idx + 1);
+        }, stepMs(newlyFainted.length || cues[cursor]?.beforeMove === idx + 1 ? HP_TRAVEL_MS + 40 : 180));
+      }, stepMs(195));
     };
 
-    playMoveStep(0);
+    if (recoveryDelay) scheduleFeedback(() => playMoveStep(0), recoveryDelay);
+    else playMoveStep(0);
   };
 
   const dispatchAction = async (action: Parameters<RogueBattleSession['submitAction']>[0]) => {
@@ -1238,7 +1176,12 @@ export function BattleArena({
       if (needsWait) {
         thinkTimer = setTimeout(() => setAiThinking(true), 80);
       }
-      nextSnap = await sessionRef.current.submitActionAsync(action);
+      // Only a yes/no opportunity is relevant to habit counts. Do not pass
+      // the inventory or the current choice into the opponent's decision.
+      const hasHpHealAvailable = !config.activeCurses?.includes('curse_no_battle_heal') &&
+        (['potion', 'super-potion', 'hyper-potion', 'max-potion', 'full-restore'] as const)
+          .some(id => (bag.heals[id] ?? 0) > 0);
+      nextSnap = await sessionRef.current.submitActionAsync(action, hasHpHealAvailable);
     } finally {
       if (thinkTimer) clearTimeout(thinkTimer);
       setAiThinking(false);
@@ -1446,15 +1389,28 @@ export function BattleArena({
   const lastLogId = snapshot.logs[snapshot.logs.length - 1]?.id ?? 0;
   useEffect(() => {
     if (infoTab === 'log') {
-      logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      const panel = logEndRef.current?.parentElement;
+      if (panel) panel.scrollTop = panel.scrollHeight;
     }
-  }, [lastLogId, infoTab]);
+  }, [lastLogId, infoTab, infoExpanded]);
 
   // Reset transient selection / gimmick arming whenever active turn, control slot, or active mon changes
   useEffect(() => {
     setSelectedMoveSlot(null);
     setArmedGimmick(null);
   }, [snapshot.turn, snapshot.activeControlSlot, snapshot.playerActive?.uid]);
+
+  // 投球确认只对本次打开的精灵球列表、当前行动和目标有效。
+  useEffect(() => {
+    setConfirmMasterBall(false);
+  }, [
+    effectiveTab,
+    bagSubTab,
+    snapshot.turn,
+    snapshot.activeControlSlot,
+    snapshot.playerActive?.uid,
+    snapshot.enemyActives[0]?.uid,
+  ]);
 
   // Auto-switch doubles target slot if the currently targeted enemy fainted
   useEffect(() => {
@@ -1493,10 +1449,14 @@ export function BattleArena({
     });
   }, [snapshot.doubles, snapshot.activeControlSlot, snapshot.turn]);
 
+  const deltaColor = (delta: FloatingDelta) =>
+    delta.neutral ? 'bg-slate-700/95' : delta.positive ? 'bg-emerald-600/95' : 'bg-rose-600/95';
+
   const getSpriteMotionClass = (side: 'player' | 'enemy', slot: number, isHit: boolean) => {
     if (faintingSlots.some((f) => f.side === side && f.slot === slot)) {
       return 'animate-faint-drop';
     }
+    if ((side === 'enemy' ? snapshot.enemyActives : snapshot.playerActives)[slot]?.fainted) return 'invisible';
     if (isHit) return 'animate-hit-impact';
     if (activeActor && activeActor.side === side && activeActor.slot === slot) {
       if (activeActor.style === 'dash') {
@@ -1520,13 +1480,13 @@ export function BattleArena({
           weather={snapshot.weather}
           terrain={snapshot.terrain}
           pseudoWeathers={snapshot.pseudoWeathers}
-          stageClassName={`${snapshot.doubles ? '!h-[clamp(188px,27.5dvh,222px)] ' : ''}${
+          stageClassName={`battle-stage-motion ${infoExpanded ? 'battle-log-open ' : ''}${snapshot.doubles ? 'battle-pair ' : ''}${
             speedMode === 2 ? 'battle-speed-2x ' : speedMode === 'skip' ? 'battle-speed-skip ' : ''
           }${
             stageShake === 'heavy'
-              ? 'animate-screen-shake-heavy'
+              ? 'battle-kick-heavy'
               : stageShake === 'sm'
-                ? 'animate-screen-shake-sm'
+                ? 'battle-kick-sm'
                 : ''
           }`}
         >
@@ -1555,7 +1515,7 @@ export function BattleArena({
         {impactFlash && (
           <div
             key={`flash-${impactFlash.key}`}
-            className="animate-impact-flash pointer-events-none absolute inset-0 z-30"
+            className="animate-impact-flash pointer-events-none absolute inset-0 z-[19]"
             style={{ background: impactFlash.color }}
           />
         )}
@@ -1564,8 +1524,8 @@ export function BattleArena({
         {moveBanner && (
           <div
             key={`move-banner-${moveBanner.key}`}
-            className={`animate-move-callout pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
-              snapshot.doubles ? 'top-[68px]' : 'top-1.5'
+            className={`animate-move-callout pointer-events-none absolute z-30 ${
+              snapshot.doubles ? 'left-1/2 top-[48px] -translate-x-1/2' : 'right-2 top-1.5'
             }`}
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/88 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-lg backdrop-blur-[2px]">
@@ -1647,7 +1607,8 @@ export function BattleArena({
                     />
                   </div>
                   <div
-                    className={`absolute right-[6%] top-[16%] flex h-[96px] w-[140px] shrink-0 items-end justify-center ${
+                    data-vfx-anchor="enemy-0"
+                    className={`absolute right-[6%] top-[16%] flex h-[96px] [@media(max-height:700px)]:top-[10%] w-[140px] shrink-0 items-end justify-center ${
                       isActingDash ? 'z-[24]' : 'z-10'
                     }`}
                   >
@@ -1686,7 +1647,7 @@ export function BattleArena({
                             {delta.callout}
                           </span>
                         )}
-                        <span className="rounded-full bg-rose-600/95 px-2 py-0.5 text-xs font-black text-white shadow-lg ring-1 ring-white/30">
+                        <span className={`rounded-full ${deltaColor(delta)} px-2 py-0.5 text-xs font-black text-white shadow-lg ring-1 ring-white/30`}>
                           {delta.text}
                         </span>
                       </div>
@@ -1697,6 +1658,7 @@ export function BattleArena({
                         dexNum={enemy.dexNum}
                         shiny={enemy.shiny}
                         costumeId={costumeByUid.get(enemy.uid)}
+                        onBattlefield
                         variant="sky-gen9"
                         priority="eager"
                         className="h-[88px] w-[88px] object-contain object-bottom drop-shadow-[0_3px_4px_rgba(0,0,0,0.3)]"
@@ -1712,21 +1674,15 @@ export function BattleArena({
                 selectedMoveSlot != null && snapshot.outcome === 'ONGOING' && !snapshot.forceSwitch && actionTab === 'moves'
                   ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
                   : null;
-              const previewMeta =
-                rawPreviewMove && armedGimmick === 'dynamax'
-                  ? snapshot.gimmickState?.maxMovesMeta?.[rawPreviewMove.slotIndex - 1]
-                  : rawPreviewMove && armedGimmick === 'zmove'
-                    ? snapshot.gimmickState?.zMovesMeta?.[rawPreviewMove.slotIndex - 1]
-                    : null;
-              const previewMove =
-                rawPreviewMove && previewMeta
-                  ? { ...rawPreviewMove, target: previewMeta.target ?? rawPreviewMove.target }
-                  : rawPreviewMove;
+              const previewMove = rawPreviewMove
+                ? previewBattleMove(rawPreviewMove, armedGimmick, snapshot.gimmickState)
+                : null;
               const previewScope = previewMove ? classifyMoveTarget(previewMove.target) : null;
               const resolvedTarget = resolveTargetForMove(previewMove, selectedTargetSlot, snapshot);
               const isEnemyTargeted = (idx: number) => {
                 const foe = snapshot.enemyActives[idx];
                 if (!foe || foe.fainted) return false;
+                if (previewScope === 'random_foe' || previewScope === 'field' || previewScope === 'foe_field') return false;
                 if (previewScope === 'spread_foes' || previewScope === 'spread_all') return true;
                 if (previewScope === 'self_or_auto' || previewScope === 'ally_only' || previewScope === 'ally_or_self') {
                   return false;
@@ -1773,16 +1729,17 @@ export function BattleArena({
                       activeActor?.side === 'enemy' && activeActor.slot === idx && activeActor.style === 'dash';
                     const posCls =
                       idx === 0
-                        ? `right-[24%] top-[25%] ${isActingDash ? 'z-[24]' : 'z-10'} h-[66px] w-[94px]`
+                        ? `right-[24%] top-[max(45px,25%)] ${isActingDash ? 'z-[24]' : 'z-10'} h-[66px] w-[94px]`
                         : `right-[2%] top-[34%] ${isActingDash ? 'z-[24]' : 'z-[12]'} h-[66px] w-[94px]`;
-                    const spriteSizeCls = 'h-[62px] w-[62px]';
+                    const spriteSizeCls = 'h-[62px] w-[62px] [@media(max-height:700px)]:h-[52px] [@media(max-height:700px)]:w-[52px]';
                     return (
                       <button
                         key={`enemy-sprite-${enemy.uid}-${idx}`}
                         type="button"
-                        disabled={enemy.fainted}
+                        disabled={enemy.fainted || previewScope === 'random_foe' || previewScope === 'field' || previewScope === 'foe_field'}
                         aria-label={`选择敌方${slotNum}号位 ${getSpeciesZh(enemy.speciesId, enemy.name)}`}
                         onClick={() => !enemy.fainted && setSelectedTargetSlot(slotNum)}
+                        data-vfx-anchor={`enemy-${idx}`}
                         className={`absolute flex cursor-pointer items-end justify-center bg-transparent p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${posCls} ${
                           enemy.fainted && !faintingSlots.some((f) => f.side === 'enemy' && f.slot === idx)
                             ? 'pointer-events-none opacity-35 grayscale'
@@ -1827,7 +1784,7 @@ export function BattleArena({
                                 {delta.callout}
                               </span>
                             )}
-                            <span className="rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[10px] font-black text-white shadow">
+                            <span className={`rounded-full ${deltaColor(delta)} px-1.5 py-0.5 text-[10px] font-black text-white shadow`}>
                               {delta.text}
                             </span>
                           </div>
@@ -1838,6 +1795,7 @@ export function BattleArena({
                             dexNum={enemy.dexNum}
                             shiny={enemy.shiny}
                             costumeId={costumeByUid.get(enemy.uid)}
+                            onBattlefield
                             variant="sky-gen9"
                             priority="eager"
                             className={`${spriteSizeCls} object-contain object-bottom drop-shadow-[0_3px_4px_rgba(0,0,0,0.28)]`}
@@ -1864,6 +1822,7 @@ export function BattleArena({
               return (
                 <>
                   <div
+                    data-vfx-anchor="player-0"
                     className={`absolute bottom-[5%] left-[5%] flex h-[108px] w-[148px] shrink-0 items-end justify-center ${
                       isActingDash ? 'z-[24]' : 'z-10'
                     }`}
@@ -1894,7 +1853,7 @@ export function BattleArena({
                         )}
                         <span
                           className={`rounded-full px-2 py-0.5 text-xs font-black text-white shadow-lg ring-1 ring-white/30 ${
-                            delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
+                            deltaColor(delta)
                           }`}
                         >
                           {delta.text}
@@ -1907,6 +1866,7 @@ export function BattleArena({
                         dexNum={mon.dexNum}
                         shiny={mon.shiny}
                         costumeId={costumeByUid.get(mon.uid)}
+                        onBattlefield
                         variant="sky-gen9-back"
                         priority="eager"
                         className="h-[104px] w-[104px] object-contain object-bottom drop-shadow-[0_4px_5px_rgba(0,0,0,0.34)]"
@@ -1932,16 +1892,9 @@ export function BattleArena({
                 selectedMoveSlot != null && snapshot.outcome === 'ONGOING' && !snapshot.forceSwitch && actionTab === 'moves'
                   ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
                   : null;
-              const previewMeta =
-                rawPreviewMove && armedGimmick === 'dynamax'
-                  ? snapshot.gimmickState?.maxMovesMeta?.[rawPreviewMove.slotIndex - 1]
-                  : rawPreviewMove && armedGimmick === 'zmove'
-                    ? snapshot.gimmickState?.zMovesMeta?.[rawPreviewMove.slotIndex - 1]
-                    : null;
-              const previewMove =
-                rawPreviewMove && previewMeta
-                  ? { ...rawPreviewMove, target: previewMeta.target ?? rawPreviewMove.target }
-                  : rawPreviewMove;
+              const previewMove = rawPreviewMove
+                ? previewBattleMove(rawPreviewMove, armedGimmick, snapshot.gimmickState)
+                : null;
               const previewScope = previewMove ? classifyMoveTarget(previewMove.target) : null;
               const resolvedTarget = resolveTargetForMove(previewMove, selectedTargetSlot, snapshot);
               const queuedSet = new Set((snapshot.pendingDoublesChoices ?? []).map((c) => c.slot));
@@ -1981,9 +1934,9 @@ export function BattleArena({
                       activeActor?.side === 'player' && activeActor.slot === idx && activeActor.style === 'dash';
                     const posCls =
                       idx === 0
-                        ? `left-[2%] bottom-[26%] ${isActingDash ? 'z-[24]' : 'z-[13]'} h-[66px] w-[94px]`
-                        : `left-[24%] bottom-[11%] ${isActingDash ? 'z-[24]' : 'z-[15]'} h-[66px] w-[94px]`;
-                    const spriteSizeCls = 'h-[62px] w-[62px]';
+                        ? `left-[2%] bottom-[max(54px,27%)] ${isActingDash ? 'z-[24]' : 'z-[13]'} h-[66px] w-[94px]`
+                        : `left-[24%] bottom-[max(46px,22%)] ${isActingDash ? 'z-[24]' : 'z-[15]'} h-[66px] w-[94px]`;
+                    const spriteSizeCls = 'h-[62px] w-[62px] [@media(max-height:700px)]:h-[52px] [@media(max-height:700px)]:w-[52px]';
                     const inner = (
                       <>
                         <img
@@ -2025,7 +1978,7 @@ export function BattleArena({
                             )}
                             <span
                               className={`rounded-full px-1.5 py-0.5 text-[10px] font-black text-white shadow ${
-                                delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
+                                deltaColor(delta)
                               }`}
                             >
                               {delta.text}
@@ -2046,6 +1999,7 @@ export function BattleArena({
                             dexNum={mon.dexNum}
                             shiny={mon.shiny}
                             costumeId={costumeByUid.get(mon.uid)}
+                            onBattlefield
                             variant="sky-gen9-back"
                             priority="eager"
                             className={`${spriteSizeCls} object-contain object-bottom drop-shadow-[0_4px_5px_rgba(0,0,0,0.32)]`}
@@ -2057,6 +2011,7 @@ export function BattleArena({
                     return isAllyTapAllowed ? (
                       <button
                         key={`player-sprite-${mon.uid}-${idx}`}
+                        data-vfx-anchor={`player-${idx}`}
                         type="button"
                         aria-label={`指向队友 ${getSpeciesZh(mon.speciesId, mon.name)}`}
                         onClick={() => setSelectedTargetSlot(-(idx + 1))}
@@ -2067,6 +2022,7 @@ export function BattleArena({
                     ) : (
                       <div
                         key={`player-sprite-${mon.uid}-${idx}`}
+                        data-vfx-anchor={`player-${idx}`}
                         className={`absolute flex items-end justify-center ${posCls}`}
                       >
                         {inner}
@@ -2461,7 +2417,7 @@ export function BattleArena({
         return (
           <TacticalInfoCard
             header={
-              <div>
+              <div className="battle-info-heading">
                 <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-1">
                   <div className="flex min-w-0 flex-1 items-center gap-1.5">
                     <span className="truncate text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
@@ -2602,7 +2558,7 @@ export function BattleArena({
               <div
                 role="tabpanel"
                 aria-label="战报"
-                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} px-2.5 py-1 text-[11px] font-medium leading-[18px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? 'battle-info-open' : 'battle-info-folded'} px-2.5 py-1 text-[11px] font-medium leading-[18px]`}
               >
                 {snapshot.logs.map((log) => (
                   <div
@@ -2632,7 +2588,7 @@ export function BattleArena({
               <div
                 role="tabpanel"
                 aria-label="天气场地"
-                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} grid grid-cols-2 content-start gap-1.5 p-2 text-[10.5px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? 'battle-info-open' : 'battle-info-folded'} grid grid-cols-2 content-start gap-1.5 p-2 text-[10.5px]`}
               >
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">天气</span>
@@ -2748,7 +2704,7 @@ export function BattleArena({
               <div
                 role="tabpanel"
                 aria-label="强化状态"
-                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} flex flex-col gap-1.5 p-2 text-[10.5px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? 'battle-info-open' : 'battle-info-folded'} flex flex-col gap-1.5 p-2 text-[10.5px]`}
               >
                 {snapshot.playerActives.map((mon) => {
                   const list = formatBoosts(mon.boosts);
@@ -2842,7 +2798,7 @@ export function BattleArena({
         );
       })()}
       console={
-        <div className="relative">
+        <div className="battle-console relative flex min-h-0 flex-1 flex-col">
           {aiThinking && (
             <div className="pointer-events-none absolute inset-x-0 -top-7 z-30 flex justify-center">
               <span className="rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 shadow">
@@ -2910,6 +2866,7 @@ export function BattleArena({
                   type="button"
                   disabled={(!snapshot.canRun && !allowSurrender) || busyAnimating || aiThinking || finishing}
                   onClick={() => {
+                    setConfirmMasterBall(false);
                     if (allowSurrender && !snapshot.canRun) {
                       setConfirmSurrenderOpen(true);
                       return;
@@ -3251,42 +3208,7 @@ export function BattleArena({
               const hasAnyGimmickBtn = Boolean(
                 gm && (gm.enabledInBattle.length > 0 || gm.canMega || gm.canZMove || gm.canDynamax || gm.canTera || gm.isDynamaxed)
               );
-              const resolveEffectiveMove = (baseMove: BattleMoveChoice): BattleMoveChoice => {
-                const idx = baseMove.slotIndex - 1;
-                if (armedGimmick === 'dynamax') {
-                  const meta = gm?.maxMovesMeta?.[idx];
-                  if (meta) {
-                    return {
-                      ...baseMove,
-                      id: meta.id,
-                      name: meta.name,
-                      type: meta.type,
-                      category: meta.category,
-                      target: meta.target ?? baseMove.target,
-                      basePower: meta.basePower,
-                      accuracy: meta.accuracy,
-                      shortDesc: meta.shortDesc ?? baseMove.shortDesc,
-                      disabled: baseMove.pp <= 0 ? true : false,
-                    };
-                  }
-                } else if (armedGimmick === 'zmove') {
-                  const meta = gm?.zMovesMeta?.[idx];
-                  if (meta) {
-                    return {
-                      ...baseMove,
-                      id: meta.id,
-                      name: meta.name,
-                      type: meta.type,
-                      category: meta.category,
-                      target: meta.target ?? baseMove.target,
-                      basePower: meta.basePower,
-                      accuracy: meta.accuracy,
-                      shortDesc: meta.shortDesc ?? baseMove.shortDesc,
-                    };
-                  }
-                }
-                return baseMove;
-              };
+              const resolveEffectiveMove = (baseMove: BattleMoveChoice) => previewBattleMove(baseMove, armedGimmick, gm);
               const rawSelectedMove =
                 selectedMoveSlot != null
                   ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
@@ -3319,7 +3241,8 @@ export function BattleArena({
               };
 
               return (
-                <div className="flex min-h-full flex-1 flex-col gap-1">
+                <div className="flex min-h-0 flex-1 flex-col gap-1">
+                  <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
                   {/* Unified Compact Strip: Doubles Slot Indicator (Left) + Battle Gimmick Emblems (Right) */}
                   {(snapshot.doubles || (hasAnyGimmickBtn && gm)) && (() => {
                     const p0 = snapshot.playerActives[0];
@@ -3567,10 +3490,7 @@ export function BattleArena({
                       const moveTargetSlot = snapshot.doubles
                         ? resolveTargetForMove(move, selectedTargetSlot, snapshot)
                         : 1;
-                      const moveEff =
-                        snapshot.doubles && move.effectivenessByTarget?.[moveTargetSlot] !== undefined
-                          ? move.effectivenessByTarget[moveTargetSlot]
-                          : move.effectiveness;
+                      const moveEff = targetEffectiveness(move, moveTargetSlot, snapshot.doubles);
                       const cancelLongPress = () => {
                         if (longPressTimerRef.current) {
                           clearTimeout(longPressTimerRef.current);
@@ -3667,16 +3587,14 @@ export function BattleArena({
                     })}
                   </div>
 
+                  </div>
                   {/* Dual-Theme Tactical Move Preview & Primary Confirm Bar (with Doubles Thumb-Friendly Target Selector) */}
                   {activeSelectedMove ? (() => {
                     const activeScope = snapshot.doubles ? classifyMoveTarget(activeSelectedMove.target) : null;
                     const resolvedActiveTarget = snapshot.doubles
                       ? resolveTargetForMove(activeSelectedMove, selectedTargetSlot, snapshot)
                       : 1;
-                    const activeEff =
-                      snapshot.doubles && activeSelectedMove.effectivenessByTarget?.[resolvedActiveTarget] !== undefined
-                        ? activeSelectedMove.effectivenessByTarget[resolvedActiveTarget]
-                        : activeSelectedMove.effectiveness;
+                    const activeEff = targetEffectiveness(activeSelectedMove, resolvedActiveTarget, snapshot.doubles);
                     const activeZBlocked =
                       armedGimmick === 'zmove' && !gm?.zMoveNames?.[activeSelectedMove.slotIndex - 1];
                     const allyIdx = snapshot.activeControlSlot === 0 ? 1 : 0;
@@ -3686,14 +3604,14 @@ export function BattleArena({
 
                     return (
                     <div
-                      className="wf-panel relative flex min-h-[46px] shrink-0 items-center justify-between gap-2 overflow-hidden !rounded-xl py-1.5 pl-3 pr-2"
+                      className="battle-move-preview wf-panel relative flex min-h-[46px] shrink-0 items-center justify-between gap-2 overflow-hidden !rounded-xl py-1.5 pl-3 pr-2 [@media(max-height:700px)]:py-0.5"
                     >
                       <span
                         aria-hidden="true"
                         className="absolute inset-y-0 left-0 w-1"
                         style={{ backgroundColor: TYPE_ACCENT_HEX[activeSelectedMove.type] ?? '#94a3b8' }}
                       />
-                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="battle-command-details flex min-w-0 flex-1 flex-col gap-1">
                         {snapshot.doubles && activeScope && (
                           <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto">
                             <span className="shrink-0 text-[10px] font-black text-[var(--wf-ink-muted)]">目标</span>
@@ -3757,15 +3675,21 @@ export function BattleArena({
                                 自身
                               </button>
                             )}
+                            {activeScope === 'random_foe' && (
+                              <span className="rounded-md bg-[#0284c7]/15 px-1.5 py-0.5 font-black text-[#0284c7]">随机打 1 只</span>
+                            )}
+                            {(activeScope === 'field' || activeScope === 'foe_field') && (
+                              <span className="font-bold">{activeScope === 'field' ? '全场' : '敌方场地'}</span>
+                            )}
                             {activeScope === 'spread_foes' && (
                               <span className="rounded-md bg-[#0284c7]/15 px-1.5 py-0.5 text-[10px] font-black text-[#0284c7]">
-                                全体敌方
+                                敌方全体
                               </span>
                             )}
                             {activeScope === 'spread_all' && (
                               <span className="inline-flex items-center gap-0.5 rounded-md bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706]">
                                 <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                <span>全场含队友</span>
+                                <span>{allyAlive ? '会打到队友' : '敌方全体'}</span>
                               </span>
                             )}
                             {activeScope === 'self_or_auto' && (
@@ -3775,7 +3699,7 @@ export function BattleArena({
                             )}
                           </div>
                         )}
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="battle-move-stats flex flex-wrap items-center gap-1.5">
                           <TypeBadge type={activeSelectedMove.type} size="xs" />
                           <SkyCategoryBadge category={activeSelectedMove.category} />
                           <span
@@ -3928,12 +3852,12 @@ export function BattleArena({
                             accent={isMasterConfirm ? 'emerald' : 'amber'}
                             disabled={!snapshot.canCatch || Boolean(snapshot.speciesClauseBlocked) || count <= 0 || busyAnimating}
                             onClick={() => {
+                              setConfirmRareFlee(false);
                               if (ballId === 'master-ball' && !confirmMasterBall) {
                                 setConfirmMasterBall(true);
                                 return;
                               }
                               setConfirmMasterBall(false);
-                              setConfirmRareFlee(false);
                               setActionTab('moves');
                               dispatchAction({ type: 'ball', ballId });
                             }}
@@ -4161,6 +4085,10 @@ export function BattleArena({
                         fainted={m.fainted && !isRevivingMode}
                         disabled={switchBlocked}
                         onClick={() => {
+                          prioritizeSprite({
+                            speciesId: m.speciesId, dexNum: m.dexNum, shiny: m.shiny,
+                            costumeId: costumeByUid.get(m.uid), variant: 'sky-gen9-back',
+                          });
                           dispatchAction({ type: 'switch', partySlot: m.slotIndex });
                           setActionTab('moves');
                         }}

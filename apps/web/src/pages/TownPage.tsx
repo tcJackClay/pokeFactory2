@@ -104,6 +104,7 @@ interface TownPageProps {
   focusDistrict?: { id: TownDistrictId; nonce: number } | null;
   focusStyle?: { id: TownStyleId; nonce: number } | null;
   onGoPcBox: () => void;
+  adventureLabel: string;
   onGoAdventure?: () => void;
   onGoSafari?: () => void;
   onGoPokedexExotic?: () => void;
@@ -140,6 +141,7 @@ export function TownPage({
   focusDistrict,
   focusStyle,
   onGoPcBox,
+  adventureLabel,
   onGoAdventure,
   onGoSafari,
   onGoPokedexExotic,
@@ -732,7 +734,7 @@ export function TownPage({
             onClick={onGoAdventure}
             className="shrink-0 font-black text-[#0369a1] dark:text-sky-300"
           >
-            冒险配置 →
+            {adventureLabel} →
           </button>
         </div>
       );
@@ -1222,7 +1224,7 @@ export function TownPage({
                   onClick={onGoAdventure}
                   className="wf-btn wf-btn-gold !rounded-lg px-3 py-1 text-[10.5px]"
                 >
-                  去冒险 →
+                  {adventureLabel}
                 </button>
               )}
               <div className="flex items-center gap-1">

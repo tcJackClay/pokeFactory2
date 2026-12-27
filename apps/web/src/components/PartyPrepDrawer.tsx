@@ -51,6 +51,9 @@ import {
 import { FlatCrownIcon, GimmickIcon, ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { ReleaseButton } from './ReleaseButton';
+import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
+import { SafariCapacityWarning } from './SafariDeparture';
+import { returnsToSafari } from '../utils/safariDeparture';
 import { ReleaseMember } from './ReleaseMembers';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -63,6 +66,7 @@ import { actionUi, progressUi } from '../data/uiStrings';
 import { checkPartyRelease } from '../utils/releaseResult';
 import { STAT_IV_ROWS } from '../utils/pokemonStats';
 import { getPartyReadyEvoEntries } from '../utils/partyEvolution';
+import { trialEvolutionWarning } from '../utils/trialEvolution';
 
 export type PrepTab = 'moves' | 'items' | 'heals' | 'stats';
 
@@ -147,6 +151,7 @@ function computeStatValue(
 
 interface PartyPrepDrawerProps {
   profileId: string;
+  profile?: PlayerProfile;
   run: RunState;
   initialMonUid?: string;
   initialTab?: PrepTab;
@@ -161,6 +166,7 @@ interface PartyPrepDrawerProps {
 
 export function PartyPrepDrawer({
   profileId,
+  profile,
   run,
   initialMonUid,
   initialTab = 'moves',
@@ -840,6 +846,13 @@ export function PartyPrepDrawer({
   const stMeta = selectedMon.currentHp > 0 && selectedMon.status ? STATUS_PILL[selectedMon.status] : undefined;
   const hasLockedUniqueAbility = Boolean(selectedMon.uniqueMeta?.exoticAbility);
   const isPatchRun = Boolean(run.patchMode);
+  const evolutionWarning = (target: string, item?: string) => {
+    if (onResumeContest) return null;
+    const warning = trialEvolutionWarning(run, selectedMon, target, item);
+    return warning && (
+      <span className="basis-full text-[11px] font-black leading-normal">{warning}</span>
+    );
+  };
   const effectiveAbilities = getEffectiveSpeciesAbilities(selectedMon.speciesId, isPatchRun);
   const effectiveBaseStats = getEffectiveSpeciesBaseStats(selectedMon.speciesId, isPatchRun);
   const ability0 = effectiveAbilities['0'];
@@ -1782,6 +1795,11 @@ export function PartyPrepDrawer({
                       )}
                     </button>
                   </div>
+                  {selectedMon.speciesId === 'nincada' && levelEvoTargets.includes('ninjask') &&
+                    run.party.length < getMaxPartySize(run.activeCurses) &&
+                    !(run.activeCurses?.includes('curse_species_clause') && run.party.some(m => m.speciesId === 'shedinja')) && (
+                    <SafariCapacityWarning profile={profile} legendary={false} />
+                  )}
                   {selectedMon.speciesId === 'nincada' && run.party.length >= getMaxPartySize(run.activeCurses) && (
                     <div className="rounded-lg bg-amber-500/12 px-2 py-1 text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
                       队伍已满，进化后不附赠脱壳忍者
@@ -1794,10 +1812,11 @@ export function PartyPrepDrawer({
                         type="button"
                         disabled={busy || Boolean(onResumeContest)}
                         onClick={() => handleEvolve(targetId)}
-                        className="wf-btn wf-btn-gold h-8 gap-1 !rounded-lg px-2.5 text-[11px]"
+                        className="wf-btn wf-btn-gold min-h-8 flex-wrap gap-1 !rounded-lg px-2.5 py-1 text-[11px]"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
                         <span>升级进化 → {getSpeciesZh(targetId, targetId)}</span>
+                        {evolutionWarning(targetId)}
                       </button>
                     ))}
                     {evoItemOptions.map((opt) => (
@@ -1806,7 +1825,7 @@ export function PartyPrepDrawer({
                         type="button"
                         disabled={busy || Boolean(onResumeContest) || !opt.usable}
                         onClick={() => handleEvolve(opt.targetSpeciesId, opt.itemId)}
-                        className={`wf-btn h-8 gap-1 !rounded-lg px-2.5 text-[11px] ${
+                        className={`wf-btn min-h-8 flex-wrap gap-1 !rounded-lg px-2.5 py-1 text-[11px] ${
                           opt.usable ? 'wf-btn-emerald' : 'wf-btn-slate'
                         }`}
                       >
@@ -1815,6 +1834,7 @@ export function PartyPrepDrawer({
                           {opt.itemNameZh}
                           {opt.count > 0 ? `×${opt.count}` : ''} → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
                         </span>
+                        {opt.usable && evolutionWarning(opt.targetSpeciesId, opt.itemId)}
                       </button>
                     ))}
                   </div>
@@ -2060,15 +2080,17 @@ export function PartyPrepDrawer({
                     title="确认放生" count={1} label="放生" disabled={busy}
                     className="wf-btn wf-btn-danger min-h-11 shrink-0 gap-1 !rounded-lg px-3"
                     consequence="这只伙伴将离开本局队伍。放生后不可撤销。"
-                    snapshot={[profileId, run.id, run.money, run.party, run.bag.heldItems, run.bag.evoItems, run.updatedAt, run.randomStarterArchivedToSafari, selectedUid, subTab]}
+                    snapshot={[profileId, run.id, run.money, run.party, run.bag.heldItems, run.bag.evoItems, run.updatedAt, run.randomStarterArchivedToSafari, selectedUid, subTab, profile?.safariWildPool]}
                     preview={() => (
                       <>
                         <ReleaseMember mon={selectedMon}
                           place={'第 ' + (selectedIdx + 1) + ' 位' + (selectedIdx === 0 ? ' · 首发' : '')} />
                         {selectedMon.item && <p>携带道具将退回本局背包。</p>}
-                        {run.usedRandomStarter && run.initialStarterUid === selectedMon.uid &&
-                          !run.randomStarterArchivedToSafari && (
-                          <p>这只临时搭档将送回原野，仍需收编才能存入电脑。</p>
+                        {returnsToSafari(run, selectedMon) && (
+                          <>
+                            <p>这只临时搭档将送回原野，仍需收编才能存入电脑。</p>
+                            <SafariCapacityWarning profile={profile} legendary={isLegendaryOrMythicalSpecies(selectedMon.speciesId)} />
+                          </>
                         )}
                       </>
                     )}

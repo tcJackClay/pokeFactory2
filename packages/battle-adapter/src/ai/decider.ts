@@ -31,6 +31,8 @@ export interface EnemyDecisionRequest {
   difficulty: DifficultyPreset;
   isKeyTrainer: boolean;
   enabledGimmicks: BattleGimmickId[];
+  /** Public battle rules only. Unknown permits prediction, irrespective of the player’s actual item or charge. */
+  playerMayTransform?: boolean;
   /** Explicit Dynamax availability flag (required in gen9customgame where side.dynamaxUsed starts true). */
   dynamaxAvailable?: boolean;
   /** True when the AI side still has its regular Z-Move charge available (distinct from Ultra Burst bonus Z). */

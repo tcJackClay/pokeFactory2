@@ -73,6 +73,7 @@ import { TypeBadge } from './TypeBadge';
 import { ExoticTraitTag, UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { apiFetch, withBase } from '../utils/basePath';
+import { departureCardBenefit } from '../utils/departureCardBenefit';
 
 const InitialStarterModal = lazy(() =>
   import('./InitialStarterModal').then((m) => ({ default: m.InitialStarterModal }))
@@ -982,7 +983,7 @@ export function AdventureDepartureGate({
                         {equippedCard.nameZh}
                       </span>
                       <span className="shrink-0 rounded-md bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                        {equippedCard.passiveTagZh}
+                        {departureCardBenefit(equippedCard, effectiveBagWipe, effectiveCampaign.maxPokeballsOverride)}
                       </span>
                       {profile.equippedLookId && getTrainerLookById(profile.equippedLookId) && (
                         <span className="shrink-0 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">

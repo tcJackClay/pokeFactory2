@@ -8,6 +8,7 @@ import { ItemSprite } from './ItemSprite';
 import type { PrepTab } from './PartyPrepDrawer';
 import { PokemonSprite } from './PokemonSprite';
 import { PrepTriggerButton } from './PrepTriggerButton';
+import { flaskAction } from '../utils/recoveryFeedback';
 import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
 
@@ -117,7 +118,8 @@ export function RunHudHeader({
                 className={`wf-btn h-8 !rounded-lg px-2 text-[10.5px] ${
                   flaskCharges > 0 && partyNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-60'
                 }`}
-                title="使用疗伤水壶全队恢复"
+                title={flaskAction}
+                aria-label={`${flaskAction}，剩余 ${flaskCharges}/${flaskMax}`}
               >
                 <Droplets className="mr-0.5 h-3 w-3" />
                 <span className="font-pixel-num">

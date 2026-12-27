@@ -62,6 +62,7 @@ const PC_BOX_PAGE_SIZE = 30;
 interface PcBoxPageProps {
   profile: PlayerProfile | null;
   onProfileUpdated: (profile: PlayerProfile) => void;
+  adventureLabel: string;
   onGoAdventure: () => void;
   onGoTown?: () => void;
 }
@@ -71,7 +72,7 @@ interface PcBoxPageProps {
  * (stored pokéball, nature, ability, 6x 0-31 IVs, set default starter / daycare partner, release).
  * Shares unified search/type/gen/shiny/mastery/special filtering with Pokédex (图鉴).
  */
-export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }: PcBoxPageProps) {
+export function PcBoxPage({ profile, onProfileUpdated, adventureLabel, onGoAdventure, onGoTown }: PcBoxPageProps) {
   const [boxTab, setBoxTab] = useState<BoxTab>('regular');
   const [sortKey, setSortKey] = useState<PcSortKey>('recent');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
@@ -362,7 +363,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             onClick={onGoAdventure}
             className="wf-btn wf-btn-gold h-9 shrink-0 !rounded-xl px-3 text-xs"
           >
-            出发 →
+            {adventureLabel}
           </button>
         )}
       </div>
@@ -512,7 +513,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               onClick={onGoAdventure}
               className="wf-btn wf-btn-gold h-9 px-4 text-xs"
             >
-              去领养搭档 →
+              {adventureLabel === '领养搭档' ? '去领养搭档 →' : adventureLabel}
             </button>
           ) : null}
         </div>

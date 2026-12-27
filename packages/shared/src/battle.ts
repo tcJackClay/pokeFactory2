@@ -99,7 +99,8 @@ export interface RogueMonInstance {
   uniqueMeta?: UniqueMonMeta;
 }
 
-export interface BattleTransformedMoveMeta {
+export interface BattleTransformedMoveMeta extends Pick<BattleMoveChoice,
+  'priority' | 'isStab' | 'effectiveness' | 'effectivenessByTarget'> {
   id: string;
   name: string;
   type: string;
@@ -263,7 +264,23 @@ export interface BattleLogEntry {
   kind: 'info' | 'attack' | 'damage' | 'status' | 'capture' | 'exp' | 'system';
 }
 
+export type BattleVisibleForm = Partial<Pick<BattleActiveMonView,
+  'speciesId' | 'dexNum' | 'name' | 'types' | 'shiny' | 'terastallizedType' |
+  'isDynamaxed' | 'isMega' | 'isPrimal' | 'isUltraBurst'>>;
+
+/** Transient playback only. A slot can belong to several combatants during one turn. */
+export type BattleTurnCue = {
+  beforeMove: number;
+  side: 'player' | 'enemy';
+  slot: number;
+} & (
+  | { kind: 'entry'; mon: BattleActiveMonView }
+  | { kind: 'form'; uid: string; appearance: BattleVisibleForm }
+  | { kind: 'hp'; uid: string; hp: number; maxHp?: number }
+);
+
 export interface BattleTurnMoveHit {
+  uid?: string;
   side: 'player' | 'enemy';
   slot: number;
   hpAfter?: number;
@@ -272,6 +289,7 @@ export interface BattleTurnMoveHit {
   superEffective?: boolean;
   resisted?: boolean;
   immune?: boolean;
+  hitCount?: number;
   fainted?: boolean;
 }
 
@@ -288,7 +306,11 @@ export interface BattleTurnMoveEvent {
   target?: string;
   isZOrMax?: boolean;
   hits?: BattleTurnMoveHit[];
+  /** Non-damage recipients, including the missed slots of a mixed spread move. */
+  targetResults?: Array<{ side: 'player' | 'enemy'; slot: number; result: 'miss' | 'blocked' | 'support' }>;
   missed?: boolean;
+  failed?: boolean;
+  preparing?: boolean;
 }
 
 export interface BattleSnapshot {
@@ -306,6 +328,9 @@ export interface BattleSnapshot {
   pendingSwitchUids?: string[];
   pendingDoublesChoices?: Array<{ slot: number; label: string }>;
   lastTurnMoves?: BattleTurnMoveEvent[];
+  turnCues?: BattleTurnCue[];
+  /** Presentation only. The actual active HP after an item, before the free turn. */
+  itemRecovery?: { uid: string; slot: number; hp: number; maxHp: number; status: string };
   canCatch: boolean;
   canRun: boolean;
   weather: string;

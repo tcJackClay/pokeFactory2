@@ -295,6 +295,52 @@ export class BattleHabitObserver {
   private healHits = 0;
   private healOpps = 0;
 
+  /**
+   * Evaluate the final choices against the board as it was when the command was made.
+   * The caller installs this candidate only if the simulator accepts the player's choices.
+   * Nothing is learned from a partially queued pair, Undo, a forced pick or auto-default.
+   */
+  public afterChoices(battle: Battle, choices: string, canHealHp: boolean): BattleHabitObserver {
+    const side = battle.p1;
+    const req = side.activeRequest;
+    if (!req || !('active' in req)) return this;
+
+    const candidate = Object.assign(new BattleHabitObserver(), this);
+    const bench = new Set<number>();
+    side.pokemon.forEach((mon, idx) => {
+      if (!mon.fainted && mon.hp > 0 && !side.active.includes(mon)) bench.add(idx + 1);
+    });
+    const tokens = choices.split(',').map(token => token.trim());
+    const firstSlot = side.active.findIndex(mon => mon && !mon.fainted && mon.hp > 0);
+    for (const [idx, token] of tokens.entries()) {
+      if (token === 'pass') continue;
+      const slot = req.active[idx];
+      const actor = side.active[idx];
+      const match = /^(move|switch) (\d+)(?: |$)/.exec(token);
+      if (!slot || !actor || actor.fainted || !match) return this;
+      const actionType = match[1] === 'switch' ? 'switch' : 'move';
+      const index = Number(match[2]);
+      const move = actionType === 'move' ? slot.moves[index - 1] : undefined;
+      const canSwitch = !slot.trapped && !actor.trapped && bench.size > 0;
+      if (actionType === 'move' && (!move || move.disabled)) return this;
+      if (actionType === 'switch' && (!canSwitch || !bench.delete(index))) return this;
+
+      candidate.observePlayerAction({
+        battle, playerActive: actor, enemyActives: battle.p2.active, actionType, moveId: move?.id,
+        canSwitch, hasHealInBag: canHealHp && idx === firstSlot,
+      });
+    }
+    return candidate;
+  }
+
+  /** Count HP restored to a living active, using the HP before the item took effect. */
+  public observeHpRecovery(before: number, maxHp: number): void {
+    if (before > 0 && before / Math.max(1, maxHp) < 0.35) {
+      this.healOpps += 1;
+      this.healHits += 1;
+    }
+  }
+
   public observePlayerAction(opts: {
     actionType: 'move' | 'switch' | 'heal' | 'ball' | 'run' | 'undo';
     moveId?: string;
@@ -302,6 +348,7 @@ export class BattleHabitObserver {
     enemyActives: SimPokemon[];
     battle: Battle;
     hasHealInBag?: boolean;
+    canSwitch?: boolean;
   }): void {
     const { actionType, moveId, playerActive, enemyActives, battle } = opts;
     if (!playerActive || playerActive.fainted) return;
@@ -317,7 +364,10 @@ export class BattleHabitObserver {
         break;
       }
     }
-    if (threatened && (actionType === 'move' || actionType === 'switch')) {
+    const canSwitch = opts.canSwitch ?? (!playerActive.trapped && playerActive.side.pokemon.some(
+      mon => !mon.fainted && mon.hp > 0 && !playerActive.side.active.includes(mon)
+    ));
+    if (canSwitch && threatened && (actionType === 'move' || actionType === 'switch')) {
       this.switchOpps += 1;
       if (actionType === 'switch') this.switchHits += 1;
     }
@@ -325,32 +375,20 @@ export class BattleHabitObserver {
     // 2. Consecutive Protect (when `volatiles.stall` is present)
     const stalled = Boolean((playerActive.volatiles as Record<string, unknown> | undefined)?.stall);
     if (stalled && actionType === 'move') {
-      const hasProtect = playerActive.moveSlots.some(
-        (m) =>
-          m.id === 'protect' ||
-          m.id === 'detect' ||
-          m.id === 'kingsshield' ||
-          m.id === 'spikyshield' ||
-          m.id === 'banefulbunker'
-      );
-      if (hasProtect) {
+      const req = playerActive.side.activeRequest;
+      const slot = req && 'active' in req ? req.active[playerActive.side.active.indexOf(playerActive)] : undefined;
+      const legal = slot?.moves.filter(m => !m.disabled && m.pp !== 0) ?? [];
+      const protect = new Set(['protect', 'detect', 'kingsshield', 'spikyshield', 'banefulbunker']);
+      if (legal.some(m => protect.has(m.id)) && legal.some(m => !protect.has(m.id))) {
         this.protectRepeatOpps += 1;
-        if (
-          moveId === 'protect' ||
-          moveId === 'detect' ||
-          moveId === 'kingsshield' ||
-          moveId === 'spikyshield' ||
-          moveId === 'banefulbunker'
-        ) {
-          this.protectRepeatHits += 1;
-        }
+        if (moveId && protect.has(moveId)) this.protectRepeatHits += 1;
       }
     }
 
     // 3. Heal when low HP (< 35%)
     const hpFrac = playerActive.hp / Math.max(1, playerActive.maxhp);
     if (hpFrac < 0.35 && (actionType === 'heal' || actionType === 'move' || actionType === 'switch')) {
-      if (opts.hasHealInBag !== false || actionType === 'heal') {
+      if (opts.hasHealInBag === true || actionType === 'heal') {
         this.healOpps += 1;
         if (actionType === 'heal') this.healHits += 1;
       }

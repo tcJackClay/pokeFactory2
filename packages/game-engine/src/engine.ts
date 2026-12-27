@@ -1490,6 +1490,25 @@ app.get('/api/hub/upgrades', async () => {
   return { items: HUB_UPGRADES_CATALOG };
 });
 
+function projectStarterAbility(
+  speciesId: string,
+  rawAbility: string | undefined,
+  patchMode: boolean
+): string | undefined {
+  const eff = getEffectiveSpeciesAbilities(speciesId, patchMode);
+  const validVals = Object.values(eff).filter((a): a is string => Boolean(a));
+  if (rawAbility && validVals.includes(rawAbility)) return rawAbility;
+  if (rawAbility) {
+    const other = getEffectiveSpeciesAbilities(speciesId, !patchMode);
+    for (const slot of ['0', '1', 'H'] as const) {
+      if (other[slot] && other[slot] === rawAbility && eff[slot]) {
+        return eff[slot];
+      }
+    }
+  }
+  return eff['0'] ?? validVals[0] ?? rawAbility;
+}
+
 app.get<{ Querystring: { pokedexVariant?: string; seed?: string; profileId?: string } }>(
   '/api/starters/roll',
   async (req) => {
@@ -1513,12 +1532,15 @@ app.get<{ Querystring: { pokedexVariant?: string; seed?: string; profileId?: str
       if (existing && existing.pokedexVariant === variantKey && existing.starters.length === 3) {
         return {
           triangleTypes: existing.triangleTypes,
-          starters: existing.starters.map((s) => ({
-            ...s,
-            types: getEffectiveSpeciesTypes(s.speciesId, isPatch),
-            bst: getEffectiveSpeciesBst(s.speciesId, undefined, undefined, isPatch),
-            ability: getEffectiveSpeciesAbilities(s.speciesId, isPatch)['0'] || s.ability,
-          })),
+          starters: existing.starters.map((s) => {
+            const ability = projectStarterAbility(s.speciesId, s.ability, isPatch) || s.ability;
+            return {
+              ...s,
+              types: getEffectiveSpeciesTypes(s.speciesId, isPatch),
+              bst: getEffectiveSpeciesBst(s.speciesId, undefined, ability, isPatch),
+              ability,
+            };
+          }),
         };
       }
       const rolled = generateStarterTriangle(variantKey, undefined, shinyResearch, isPatch);
@@ -1562,14 +1584,17 @@ app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } 
       return reply.code(400).send({ error: '请从当前生成的 3 只初始搭档中选择' });
     }
     const verifiedShiny = Boolean(matched.shiny);
+    const isPatch = Boolean(profile.patchMode);
+    const verifiedAbility = projectStarterAbility(sp.id, matched.ability, isPatch);
 
     const starterMon = createRogueMon({
       speciesId: sp.id,
       level: STARTER_MON_LEVEL,
       shiny: verifiedShiny,
+      ability: verifiedAbility,
       minIv: 12,
       perfectIvCount: 1,
-      patchMode: Boolean(profile.patchMode),
+      patchMode: isPatch,
     });
     applyLabIvGuarantee(starterMon, profile.hubUpgrades);
     const claimedRec = recordSafariIndividual(profile, starterMon).savedRecord;
@@ -3867,6 +3892,7 @@ protectedPost<{
       shakes: 3,
       catchChance,
       accuracy,
+      ...(item !== 'master' && { throwMultiplier: accMult, curveMult }),
       caughtRecord: {
         ...savedRec,
         name: savedZh,
@@ -3906,6 +3932,7 @@ protectedPost<{
       shakes,
       catchChance,
       accuracy,
+      throwMultiplier: accMult, curveMult,
       alert: nextAlert,
       logZh: `${zhName} 受惊钻进了草丛深处（仍保留在原野池中，刷新后可再遇）！`,
       profile,
@@ -3929,6 +3956,7 @@ protectedPost<{
     shakes,
     catchChance,
     accuracy,
+    throwMultiplier: accMult, curveMult,
     alert: nextAlert,
     logZh: `${zhName} 挣脱了${itemDef.nameZh}！再瞄准核心丢球或喂蔓莓果。`,
     profile,
@@ -5396,6 +5424,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
 
   let resolvedStarterId: string;
   let verifiedRandomStarterShiny = false;
+  let verifiedRandomStarterAbility: string | undefined;
   if (isTemporaryRandomStarter) {
     const dexCheck = getDexSpeciesById(starterSpeciesId);
     if (!dexCheck) return reply.code(400).send({ error: '无效的随机搭档物种' });
@@ -5411,6 +5440,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       return reply.code(400).send({ error: '请从当前随机抽取的 3 只搭档中选择' });
     }
     verifiedRandomStarterShiny = Boolean(matched.shiny);
+    verifiedRandomStarterAbility = matched.ability;
     profile.pendingStarterOffer = null;
     resolvedStarterId = dexCheck.id;
   } else {
@@ -5462,6 +5492,9 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     speciesId: resolvedStarterId,
     level: startLevel,
     shiny: starterShiny,
+    ability: isTemporaryRandomStarter
+      ? resolveEmbarkAbility(resolvedStarterId, verifiedRandomStarterAbility, undefined)
+      : undefined,
     rng: createEncounterRng(`${runSeed}-starter-${resolvedStarterId}`),
     patchMode: resolvedPatchMode,
   });
@@ -8428,6 +8461,7 @@ protectedPost<{
       shakes: 3,
       catchChance,
       accuracy,
+      throwMultiplier: accMult, curveMult,
       fieldState,
       settledResult: saved.settledResult,
       logZh: `成功收服 ${candidate.mon.shiny ? '★' : ''}${zhName}，交由评委评分！`,
@@ -8456,6 +8490,7 @@ protectedPost<{
       shakes,
       catchChance,
       accuracy,
+      throwMultiplier: accMult, curveMult,
       alert: nextAlert,
       fieldState,
       ...(saved.settledResult ? { settledResult: saved.settledResult } : {}),
@@ -8474,6 +8509,7 @@ protectedPost<{
     shakes,
     catchChance,
     accuracy,
+    throwMultiplier: accMult, curveMult,
     alert: nextAlert,
     fieldState,
     ...(saved.settledResult ? { settledResult: saved.settledResult } : {}),

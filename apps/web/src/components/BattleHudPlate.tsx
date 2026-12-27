@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useBattleHp } from './useBattleHp';
 import { Check } from 'lucide-react';
 import { BOOST_STAT_ZH, getBattleSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import type { BattleActiveMonView } from '@rogue/shared';
@@ -56,23 +56,13 @@ export function BattleHudPlate({
   speedMode = 1,
   onClick,
 }: BattleHudPlateProps) {
-  const pct = Math.max(0, Math.min(100, (mon.hp / Math.max(1, mon.maxHp)) * 100));
-  const [trailPct, setTrailPct] = useState(pct);
-  const prevUidRef = useRef(mon.uid);
-
-  useEffect(() => {
-    if (prevUidRef.current !== mon.uid) {
-      prevUidRef.current = mon.uid;
-      setTrailPct(pct);
-      return;
-    }
-    if (pct >= trailPct || speedMode === 'skip') {
-      setTrailPct(pct);
-      return;
-    }
-    const timer = window.setTimeout(() => setTrailPct(pct), speedMode === 2 ? 110 : 220);
-    return () => window.clearTimeout(timer);
-  }, [mon.uid, pct, trailPct, speedMode]);
+  const hp = useBattleHp(mon.uid, mon.hp, mon.maxHp, speedMode);
+  const percent = (n: number) => Math.max(0, Math.min(100, (n / Math.max(1, mon.maxHp)) * 100));
+  const pct = percent(hp.value);
+  const visibleHp = hp.value > 0 ? Math.max(1, Math.round(hp.value)) : 0;
+  const hpText = side === 'enemy'
+    ? `${hp.value > 0 ? Math.max(1, Math.round(pct)) : 0}%`
+    : `${visibleHp}/${mon.maxHp}`;
 
   const statusMeta = mon.status ? STATUS_ZH[mon.status.toLowerCase()] : undefined;
   const isFrostbitten = Boolean(mon.volatiles?.some((v) => v.id === 'frostbite'));
@@ -100,6 +90,7 @@ export function BattleHudPlate({
 
   return (
     <div
+      data-vfx-hud={side}
       onClick={onClick}
       className={`relative select-none overflow-hidden rounded-lg border bg-[#0d121d]/88 shadow-sm transition ${
         doublesSlim ? 'px-1.5 py-[3px]' : 'px-2 py-1'
@@ -202,39 +193,44 @@ export function BattleHudPlate({
 
       {/* Slim HP Bar (in doublesSlim Enemy HUD, Target badge lives inline here to keep height flat & unobstructed) */}
       <div className={`${doublesSlim ? 'mt-0.5' : 'mt-1'} flex items-center gap-1`}>
-        <span className="font-pixel-num shrink-0 text-[7px] font-black leading-none text-amber-300/90">
-          HP
+        <span
+          aria-label="HP"
+          className={`font-pixel-num relative shrink-0 text-center text-[7px] font-black leading-none ${
+            hp.change > 0 ? 'text-emerald-200' : 'text-amber-300/90'
+          }`}
+        >
+          <span className={hp.change ? 'invisible' : undefined}>HP</span>
+          {hp.change !== 0 && (
+            <span className="absolute inset-0 flex items-center justify-center text-[12px]">
+              {hp.change > 0 ? '+' : '−'}
+            </span>
+          )}
         </span>
         <div className="relative h-[5px] flex-1 overflow-hidden rounded-full bg-slate-900/90 ring-1 ring-white/10">
           <div
-            className={`absolute inset-y-0 left-0 rounded-full bg-amber-200/75 ${
-              speedMode === 'skip'
-                ? 'transition-none'
-                : speedMode === 2
-                  ? 'transition-[width] duration-300 ease-out'
-                  : 'transition-[width] duration-700 ease-out'
-            }`}
-            style={{ width: `${trailPct}%` }}
+            className="absolute inset-y-0 left-0 rounded-full bg-amber-200/90"
+            style={{ width: `${percent(hp.trail)}%` }}
           />
           <div
-            className={`relative h-full rounded-full ${
-              speedMode === 'skip'
-                ? 'transition-[width] duration-75'
-                : speedMode === 2
-                  ? 'transition-[width] duration-100'
-                  : 'transition-[width] duration-200'
-            } ${hpFillClass(mon.hp, mon.maxHp)}`}
+            data-hp-fill=""
+            className={`relative h-full rounded-full ${hpFillClass(hp.value, mon.maxHp)}`}
             style={{ width: `${pct}%` }}
           />
+          {hp.change > 0 && (
+            <div
+              className="absolute inset-y-0 bg-emerald-200"
+              style={{ left: `${percent(hp.recoveredFrom)}%`, width: `${pct - percent(hp.recoveredFrom)}%` }}
+            />
+          )}
         </div>
-        {side === 'enemy' && doublesSlim && isTarget && (
-          <span className="shrink-0 rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black leading-none text-slate-950">
+        {side === 'enemy' && doublesSlim && (
+          <span className={`${isTarget ? '' : 'invisible'} shrink-0 rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black leading-none text-slate-950`}>
             目标
           </span>
         )}
         {side === 'enemy' && (
-          <span className="font-pixel-num shrink-0 text-[8.5px] font-black leading-none text-slate-200">
-            {mon.hp <= 0 ? '0%' : `${Math.max(1, Math.min(100, Math.round(pct)))}%`}
+          <span className="font-pixel-num w-[4ch] shrink-0 text-right text-[8.5px] font-black leading-none text-slate-200">
+            {hpText}
           </span>
         )}
       </div>
@@ -245,7 +241,7 @@ export function BattleHudPlate({
           <div className="mt-0.5 flex items-center justify-between gap-1 text-[8.5px] font-semibold leading-none text-slate-300">
             <div className="flex shrink-0 items-center gap-1">
               <span className="font-pixel-num">
-                {mon.hp}/{mon.maxHp}
+                {hpText}
               </span>
               {statusMeta && (
                 <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
@@ -284,7 +280,7 @@ export function BattleHudPlate({
       {side === 'player' && doublesSlim && (
         <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[8px] font-semibold leading-none text-slate-300">
           <span className="font-pixel-num">
-            {mon.hp}/{mon.maxHp}
+            {hpText}
           </span>
           <div className="flex flex-wrap items-center justify-end gap-0.5">
             {statusMeta && (

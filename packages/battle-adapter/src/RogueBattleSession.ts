@@ -16,6 +16,7 @@ import type {
   AiBattleTelemetry,
   BagHealItemId,
   BattleActiveMonView,
+  BattleVisibleForm,
   BattleConfig,
   BattleGimmickId,
   BattleGimmickState,
@@ -54,7 +55,7 @@ import { BattleHabitObserver } from './ai/opponentModel.js';
 import { RevealedIntelTracker } from './ai/revealedIntel.js';
 import { buildScrubbedHypotheses } from './ai/scrub.js';
 import { pickBestForceSwitch } from './ai/turnSearch.js';
-import { attachRogueBattleHooks, serializeFrostbiteSet, serializeTeraMap } from './battleHooks.js';
+import { attachRogueBattleHooks, cloneBattleWithHooks, serializeFrostbiteSet, serializeTeraMap } from './battleHooks.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
 import { applyPostTrainerNatureEvGain, calcMaxHp, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
@@ -450,6 +451,8 @@ export class RogueBattleSession {
   private transformedShinyMap = new Map<SimPokemon, boolean>();
   private activeIllusionSpecies = new Map<SimPokemon, string>();
   private lastTurnMoves: BattleTurnMoveEvent[] = [];
+  private turnCues: NonNullable<BattleSnapshot['turnCues']> = [];
+  private itemRecovery?: BattleSnapshot['itemRecovery'];
   private enemyFailedMoves = new WeakMap<SimPokemon, Map<string, { sig: string; turn: number }>>();
   private resolvedAiTier: ResolvedAiTier;
   private enemyDecider: EnemyDecider = new SyncSearchDecider();
@@ -459,6 +462,7 @@ export class RogueBattleSession {
   private aiFallbackCount = 0;
   private playerUsedHealInBattle = false;
   private enemyLastVoluntarySwitchTurn = -99;
+  private readonly legacySwitchHistory = {};
   private habitObserver = new BattleHabitObserver();
   private playerIntelTracker: RevealedIntelTracker;
 
@@ -750,44 +754,80 @@ export class RogueBattleSession {
     this.enemyDecider.dispose();
   }
 
+  /** Never dispatch a real team snapshot as a fallback for failed inference. */
+  private publicEnemyHypotheses(count: number) {
+    try {
+      const revealedByFoeIdx = this.playerIntelTracker.buildByPokemonIndex(
+        this.battle,
+        this.config.stage ?? 0,
+        (mon, idx) => this.p1SimToMon.get(mon)?.uid ?? `p1:${idx}`
+      );
+      return buildScrubbedHypotheses({
+        battle: this.battle,
+        aiSideId: 'p2',
+        revealedByFoeIdx,
+        difficulty: this.config.difficulty ?? 'AVERAGE',
+        setInference: this.resolvedAiTier.config.setInference,
+        hypothesisCount: count,
+      }).hypotheses;
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * T0, item turns, replacements and worker timeouts obey the same information boundary
+   * as search. Use the live RNG only for the original choice logic, never to make a copy.
+   */
+  private chooseLocalEnemyAction(mode: 'turn' | 'free' | 'replacement' = 'turn', publicSnapshot?: string): string {
+    const hookConfig = this.getSerializableHookConfig();
+    let view = this.battle;
+    if (this.config.kind !== 'WILD') {
+      const snap = publicSnapshot ?? this.publicEnemyHypotheses(1)[0]?.battleSnapStr;
+      if (!snap) return 'default';
+      try {
+        view = cloneBattleWithHooks(snap, hookConfig);
+      } catch {
+        return 'default';
+      }
+    }
+    if (mode === 'replacement' && this.needsAsyncAi()) return pickBestForceSwitch(view, 'p2');
+
+    // Preserve ownership and identity checks on the copied enemy side (Ace, Mega, Ultra Z).
+    const byIndex = (mon: SimPokemon | null | undefined) =>
+      mon ? view.p2.pokemon[this.battle.p2.pokemon.indexOf(mon)] ?? null : null;
+    // Free turns invoke useMove directly, so they cannot spend an enemy gimmick.
+    const enabled = mode === 'turn' ? this.getEnemyAllowedGimmicks() : [];
+    return chooseEnemyAction(view, this.config.kind, {
+      difficulty: this.config.difficulty,
+      stage: this.config.stage,
+      isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+      enabledGimmicks: enabled,
+      dynamaxAvailable: !this.enemyDynamaxUsed && enabled.includes('dynamax'),
+      zMoveChargeAvailable: enabled.includes('zmove') && !this.enemyUsedZMove,
+      usedGimmickMons: new Set(this.getEnemyUsedGimmickMonIndices().map(idx => view.p2.pokemon[idx])),
+      ultraBurstBonusZSim: byIndex(this.enemyUltraBurstBonusZSim),
+      aceSim: byIndex(this.enemyAceSim),
+      failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
+      switchHistory: this.legacySwitchHistory,
+      rng: this.battleRng,
+      hookConfig,
+    });
+  }
+
   protected buildEnemyDecisionRequest(): EnemyDecisionRequest | null {
     if (this.outcome !== 'ONGOING' || this.battle.ended) return null;
     const req2 = this.battle.p2.activeRequest as
       | { wait?: boolean; forceSwitch?: boolean[]; active?: unknown[] }
       | undefined;
     if (!req2 || req2.wait || req2.forceSwitch || !req2.active) return null;
-    let battleSnapStr = '';
-    try {
-      battleSnapStr = JSON.stringify(this.battle.toJSON());
-    } catch {
-      return null;
-    }
+    const count = this.resolvedAiTier.tierId === 'T3' || this.resolvedAiTier.tierId === 'T2' ? 2 : 1;
+    const hypotheses = this.publicEnemyHypotheses(count);
+    const battleSnapStr = hypotheses[0]?.battleSnapStr;
+    if (!battleSnapStr) return null;
     const aceIndex = this.enemyAceSim
       ? Math.max(0, this.battle.p2.pokemon.indexOf(this.enemyAceSim))
       : this.battle.p2.pokemon.length - 1;
-    const revealedByFoeIdx = this.playerIntelTracker.buildByPokemonIndex(
-      this.battle,
-      this.config.stage ?? 0,
-      (mon, idx) => this.p1SimToMon.get(mon)?.uid ?? `p1:${idx}`
-    );
-    const hypCount = this.resolvedAiTier.tierId === 'T3' ? 2 : this.resolvedAiTier.tierId === 'T2' ? 2 : 1;
-    let hypotheses: EnemyDecisionRequest['hypotheses'];
-    try {
-      const built = buildScrubbedHypotheses({
-        battle: this.battle,
-        aiSideId: 'p2',
-        revealedByFoeIdx,
-        difficulty: this.config.difficulty ?? 'AVERAGE',
-        setInference: this.resolvedAiTier.config.setInference,
-        hypothesisCount: hypCount,
-      });
-      hypotheses = built.hypotheses;
-      if (hypotheses.length > 0) {
-        battleSnapStr = hypotheses[0].battleSnapStr;
-      }
-    } catch {
-      hypotheses = undefined;
-    }
     return {
       turn: this.battle.turn,
       battleSnapStr,
@@ -802,6 +842,7 @@ export class RogueBattleSession {
       difficulty: this.config.difficulty ?? 'AVERAGE',
       isKeyTrainer: this.config.kind === 'BOSS' || Boolean(this.config.isKeyBattle),
       enabledGimmicks: this.getEnemyAllowedGimmicks(),
+      playerMayTransform: this.enabledBattleGimmicks.length > 0,
       dynamaxAvailable:
         !this.enemyDynamaxUsed && this.getEnemyAllowedGimmicks().includes('dynamax'),
       zMoveChargeAvailable:
@@ -1114,6 +1155,7 @@ export class RogueBattleSession {
 
   private parseNewShowdownLogs() {
     this.lastTurnMoves = [];
+    this.turnCues = [];
     const rawLines = this.battle.log.slice(this.lastParsedLogIndex);
     this.lastParsedLogIndex = this.battle.log.length;
     this.parseShowdownLogLines(rawLines, false);
@@ -1196,6 +1238,60 @@ export class RogueBattleSession {
       };
     };
 
+    // Showdown reports the private HP line first and a public duplicate second.
+    // Use the former for both entries and residuals, like direct move damage.
+    const readHealth = (raw?: string) => {
+      if (!raw) return;
+      if (raw.includes('fnt')) return { hp: 0 };
+      const match = /^(\d+)\s*\/\s*(\d+)/.exec(raw.trim());
+      if (match) return { hp: Number(match[1]), maxHp: Number(match[2]) };
+    };
+    // A disguised name can belong to a different team member. Track the
+    // occupant independently of the public appearance. A final switch can
+    // be matched against the simulator's slot even if its illusion broke.
+    const entries = new Map<string, number>();
+    const occupants = new Map<string, SimPokemon>();
+    for (let n = 0; n < rawLines.length; n++) {
+      if (rawLines[n - 2]?.startsWith('|split|')) continue;
+      const entry = /^\|(?:switch|drag)\|(p[12][ab])/.exec(rawLines[n] ?? '');
+      if (entry) entries.set(entry[1], n);
+    }
+    const finalOccupant = (ident: string) => {
+      const t = parseIdentTarget(ident);
+      if (t) return (t.side === 'enemy' ? this.battle.p2 : this.battle.p1).active[t.slot];
+    };
+    const uidFor = (ident?: string) => {
+      if (!ident) return;
+      const key = ident.slice(0, 3);
+      const sim = occupants.get(key) ?? (!entries.has(key) ? finalOccupant(ident) : undefined)
+        ?? this.resolveSimPokemonByIdent(ident);
+      if (!sim) return;
+      return (sim.side.id === 'p1' ? this.p1SimToMon : this.p2SimToMon).get(sim)?.uid ?? sim.name;
+    };
+    const rememberForm = (ident: string, appearance: BattleVisibleForm) => {
+      const target = parseIdentTarget(ident);
+      const uid = uidFor(ident);
+      if (!isInitialEntry && target && uid) {
+        this.turnCues.push({ kind: 'form', beforeMove: this.lastTurnMoves.length, ...target, uid, appearance });
+      }
+    };
+    const visibleSpecies = (raw: string) => {
+      const species = Dex.species.get(raw.split(',')[0].trim());
+      if (!species.exists) return;
+      return {
+        speciesId: species.id, name: species.name, dexNum: species.num, types: [...species.types],
+        isMega: isMegaSpecies(species), isPrimal: isPrimalSpecies(species), isUltraBurst: species.id === 'necrozmaultra',
+      };
+    };
+    const rememberHealth = (ident?: string, raw?: string) => {
+      const target = parseIdentTarget(ident);
+      const health = readHealth(raw);
+      const uid = uidFor(ident);
+      if (target && health && uid) {
+        this.turnCues.push({ kind: 'hp', beforeMove: this.lastTurnMoves.length, ...target, uid, ...health });
+      }
+    };
+
     const getOrCreateHit = (move: BattleTurnMoveEvent, side: 'player' | 'enemy', slot: number) => {
       if (!move.hits) move.hits = [];
       let hit = move.hits.find((h) => h.side === side && h.slot === slot);
@@ -1255,6 +1351,38 @@ export class RogueBattleSession {
       if (cmd === 'split') {
         skipMoveHitLineIdx = i + 2;
         continue;
+      }
+
+      if (!isInitialEntry) {
+        if (cmd === '-heal' || (cmd === '-damage' && (!activeMoveEvent || findFromTag(4)))) {
+          rememberHealth(parts[2], parts[3]);
+        } else if (cmd === '-sethp') {
+          rememberHealth(parts[2], parts[3]);
+          rememberHealth(parts[4], parts[5]);
+        }
+      }
+
+      if ((cmd === '-start' || cmd === '-end') && parts[2] && normalizeLogKey(parts[3]).includes('dynamax')) {
+        rememberForm(parts[2], { isDynamaxed: cmd === '-start' });
+      }
+      if (activeMoveEvent && !isInitialEntry) {
+        // A spread move may miss one slot while hitting another. Keep the
+        // protocol's outcome per target instead of guessing from translated text.
+        const target = parseIdentTarget(cmd === '-miss' ? parts[3] : parts[2]);
+        const guarded = cmd === '-block' || (cmd === '-activate' && (
+          ['protect', 'detect', 'spikyshield', 'kingsshield', 'banefulbunker', 'obstruct',
+            'silktrap', 'burningbulwark', 'maxguard', 'quickguard', 'wideguard', 'craftyshield',
+            'matblock', 'psychicterrain'].includes(normalizeLogKey(parts[3])) ||
+          (normalizeLogKey(parts[3]) === 'substitute' && extraTags.includes('[damage]'))
+        ));
+        if (target && (guarded || cmd === '-miss')) {
+          (activeMoveEvent.targetResults ??= []).push({ ...target, result: guarded ? 'blocked' : 'miss' });
+        }
+        if (target && cmd === '-hitcount' && Number(parts[3]) > 1) {
+          getOrCreateHit(activeMoveEvent, target.side, target.slot).hitCount = Number(parts[3]);
+        }
+        if (cmd === '-fail' || cmd === '-notarget' || cmd === '-nothing') activeMoveEvent.failed = true;
+        if (cmd === '-prepare') activeMoveEvent.preparing = true;
       }
 
       if (cmd === 'turn') {
@@ -1324,6 +1452,13 @@ export class RogueBattleSession {
               target: dexMove.exists ? dexMove.target : undefined,
               isZOrMax: isZOrMax || undefined,
             };
+            if (moveEvent.category === 'Status') {
+              const spread = extraTags.find(tag => tag.startsWith('[spread] '));
+              for (const ident of spread?.slice(9).split(/[,\s]+/) ?? []) {
+                const t = parseIdentTarget(ident);
+                if (t) (moveEvent.targetResults ??= []).push({ ...t, result: 'support' });
+              }
+            }
             this.lastTurnMoves.push(moveEvent);
             activeMoveEvent = moveEvent;
           }
@@ -1532,15 +1667,12 @@ export class RogueBattleSession {
           const t = parseIdentTarget(parts[2]);
           if (t && parts[3]) {
             const hit = getOrCreateHit(activeMoveEvent, t.side, t.slot);
-            if (parts[3].includes('fnt')) {
-              hit.hpAfter = 0;
-              hit.fainted = true;
-            } else {
-              const hpMatch = /^(\d+)\s*\/\s*(\d+)/.exec(parts[3].trim());
-              if (hpMatch) {
-                hit.hpAfter = Number(hpMatch[1]);
-                hit.maxHp = Number(hpMatch[2]);
-              }
+            const health = readHealth(parts[3]);
+            hit.uid = uidFor(parts[2]);
+            if (health) {
+              hit.hpAfter = health.hp;
+              hit.maxHp = health.maxHp;
+              hit.fainted = health.hp === 0;
             }
           }
         }
@@ -1801,6 +1933,8 @@ export class RogueBattleSession {
           const targetSideMap = targetSim.side.id === 'p1' ? this.p1SimToMon : this.p2SimToMon;
           const targetShiny = Boolean(targetSideMap.get(targetSim)?.shiny ?? targetSim.set?.shiny);
           this.transformedShinyMap.set(actorSim, targetShiny);
+          const shape = visibleSpecies(parts[3].split(': ')[1] ?? '') ?? visibleSpecies(targetSim.species.id);
+          if (shape) rememberForm(parts[2], { ...shape, shiny: targetShiny });
         }
         const actor = this.formatActor(parts[2]);
         const targetSpeciesId = targetSim?.species.id ?? (parts[3].split(': ')[1] ?? parts[3]);
@@ -1814,6 +1948,8 @@ export class RogueBattleSession {
         const prevActor = this.formatActor(ident);
         if (simMon) this.activeIllusionSpecies.delete(simMon);
         replacedIllusionIdents.add(ident);
+        const revealed = visibleSpecies(realSpecies);
+        if (revealed) rememberForm(ident, { ...revealed, shiny: details.includes(', shiny') });
         const realZh = getSpeciesZh(realSpecies, realSpecies);
         pushLog(
           ident.startsWith('p2')
@@ -1867,6 +2003,8 @@ export class RogueBattleSession {
         }
       } else if ((cmd === '-formechange' || cmd === 'detailschange') && parts[2] && parts[3]) {
         const rawDetails = parts[3].split(',')[0]?.trim() ?? '';
+        const shape = visibleSpecies(rawDetails);
+        if (shape) rememberForm(parts[2], shape);
         const isMegaDetail =
           cmd === 'detailschange' &&
           (/-mega(?:-?[xyz])?$/i.test(rawDetails) || isMegaSpecies(Dex.species.get(rawDetails)));
@@ -2091,6 +2229,7 @@ export class RogueBattleSession {
         const actor = this.formatActor(parts[2]);
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
         const teraType = parts[3].trim();
+        rememberForm(parts[2], { terastallizedType: teraType });
         if (simMon) {
           if (!this.teraMap.has(simMon)) {
             this.teraMap.set(simMon, { teraType, originalTypes: [...simMon.baseSpecies.types] });
@@ -2133,9 +2272,14 @@ export class RogueBattleSession {
         if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
           const t = parseIdentTarget(parts[2]);
           if (t) {
-            const hit = getOrCreateHit(activeMoveEvent, t.side, t.slot);
-            hit.hpAfter = 0;
-            hit.fainted = true;
+            // Recoil, poison or hazards can cause a faint after a move. Do not
+            // turn those into a second direct hit on the move's last target.
+            const uid = uidFor(parts[2]);
+            const hit = activeMoveEvent.hits?.find(h => h.side === t.side && h.slot === t.slot && h.uid === uid);
+            if (hit?.hpAfter === 0) hit.fainted = true;
+            else if (!this.turnCues.some(c => c.kind === 'hp' && c.uid === uid && c.hp === 0)) {
+              rememberHealth(parts[2], '0 fnt');
+            }
           }
         }
       } else if (cmd === 'switch' || cmd === 'drag') {
@@ -2151,6 +2295,29 @@ export class RogueBattleSession {
           }
         }
         if (!isInitialEntry) {
+          const target = parseIdentTarget(parts[2]);
+          const health = readHealth(parts[4]);
+          const key = parts[2].slice(0, 3);
+          const entrant = entries.get(key) === i ? finalOccupant(parts[2]) ?? simMon : simMon;
+          if (entrant) occupants.set(key, entrant);
+          const appearance = visibleSpecies(detailsSpecies);
+          if (target && health && entrant && appearance) {
+            const src = (target.side === 'enemy' ? this.p2SimToMon : this.p1SimToMon).get(entrant);
+            const level = src?.level ?? entrant.level;
+            this.turnCues.push({
+              kind: 'entry', beforeMove: this.lastTurnMoves.length, ...target,
+              // Never read end-of-turn boosts, ailments, item loss or future
+              // changes of form into the entry frame.
+              mon: {
+                ...appearance, uid: src?.uid ?? entrant.name, level,
+                prevLevelExp: expForLevel(level), exp: src?.exp ?? expForLevel(level),
+                nextLevelExp: src?.nextLevelExp ?? expForLevel(level + 1),
+                hp: health.hp, maxHp: health.maxHp ?? entrant.maxhp,
+                status: parts[4].trim().split(/\s+/)[1] ?? '', fainted: health.hp === 0,
+                shiny: parts[3]?.includes(', shiny') ?? false, boosts: {},
+              },
+            });
+          }
           const actor = this.formatActor(parts[2]);
           const isShinySwitch = Boolean(parts[3]?.includes(', shiny'));
           if (cmd === 'drag') {
@@ -2598,8 +2765,10 @@ export class RogueBattleSession {
           (this.battle.p1 as unknown as { slotConditions?: Array<Record<string, unknown>> }).slotConditions?.[idx]?.futuremove
         );
         const tera = String((p as unknown as { terastallized?: string }).terastallized || '');
-        const ab = String(p.ability || '');
-        return `${p.species.id}:${p.status || ''}:${p.item || ''}:${tera}:${ab}:${hasFm ? 1 : 0}`;
+        const uid = this.p1SimToMon.get(p)?.uid ?? `p1:${this.battle.p1.pokemon.indexOf(p)}`;
+        const seen = this.playerIntelTracker.getRecord(uid);
+        const species = p.illusion?.species.id ?? p.species.id;
+        return `${species}:${p.status || ''}:${seen?.item ?? ''}:${tera}:${seen?.ability ?? ''}:${hasFm ? 1 : 0}`;
       })
       .join('|');
     const w = String(this.battle.field?.weather || '');
@@ -2642,18 +2811,7 @@ export class RogueBattleSession {
     const livingEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
     if (livingEnemies.length === 0) return;
 
-    const enemyChoiceStr = chooseEnemyAction(this.battle, this.config.kind, {
-      difficulty: this.config.difficulty,
-      stage: this.config.stage,
-      isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-      // Free-turn execution uses direct actions.useMove without Showdown gimmick resolution,
-      // so disable gimmick scoring here to avoid picking weak base moves expecting Z/Tera boost.
-      enabledGimmicks: [],
-      aceSim: this.enemyAceSim,
-      failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
-      rng: this.battleRng,
-      hookConfig: this.getSerializableHookConfig(),
-    });
+    const enemyChoiceStr = this.chooseLocalEnemyAction('free');
     const enemyTokens = enemyChoiceStr.split(',').map((s) => s.trim());
     const p2ActiveReq = (
       this.battle.p2.activeRequest as
@@ -2823,13 +2981,7 @@ export class RogueBattleSession {
         const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
         const r2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[] } | undefined;
         if (r1?.wait && r2?.forceSwitch) {
-          const p2Switch = chooseEnemyAction(this.battle, this.config.kind, {
-            difficulty: this.config.difficulty,
-            stage: this.config.stage,
-            isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-            aceSim: this.enemyAceSim,
-            rng: this.battleRng,
-          });
+          const p2Switch = this.chooseLocalEnemyAction('free');
           try {
             this.battle.makeChoices('', p2Switch);
           } catch {
@@ -2882,9 +3034,16 @@ export class RogueBattleSession {
     return 0;
   }
 
-  private finalizeTurnChoices(p1ChoiceStr: string) {
+  private finalizeTurnChoices(p1ChoiceStr: string, hasHpHealAvailable?: boolean) {
     const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[] } | undefined;
     const req2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[]; wait?: boolean } | undefined;
+
+    const pendingHabits = this.resolvedAiTier.role === 'OTHER' || req1?.forceSwitch
+      ? this.habitObserver
+      : this.habitObserver.afterChoices(
+          this.battle, p1ChoiceStr,
+          hasHpHealAvailable === true && !this.config.activeCurses?.includes('curse_no_battle_heal')
+        );
 
     // Activate deferred player Gen 9 Dynamax volatile right before makeChoices so Doubles Undo is 100% reversible! (D5)
     if (this.pendingDoublesDynamaxSlots.size > 0) {
@@ -2906,27 +3065,6 @@ export class RogueBattleSession {
         }
       }
     } else {
-      // Plan A: enemies only use Battle Gimmicks in eligible key battles when enabled (or Victory Lap)
-      const enemyAllowedGimmicks = this.getEnemyAllowedGimmicks();
-      const computeLegacyP2 = () =>
-        chooseEnemyAction(this.battle, this.config.kind, {
-          difficulty: this.config.difficulty,
-          stage: this.config.stage,
-          isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-          enabledGimmicks: enemyAllowedGimmicks,
-          dynamaxAvailable: !this.enemyDynamaxUsed && enemyAllowedGimmicks.includes('dynamax'),
-          zMoveChargeAvailable:
-            this.isEnemyGimmickEligible() &&
-            this.enemyEnabledBattleGimmicks.includes('zmove') &&
-            !this.enemyUsedZMove,
-          usedGimmickMons: this.enemyUsedGimmickSims,
-          ultraBurstBonusZSim: this.enemyUltraBurstBonusZSim,
-          aceSim: this.enemyAceSim,
-          failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
-          rng: this.battleRng,
-          hookConfig: this.getSerializableHookConfig(),
-        });
-
       let p2Choice: string;
       if (this.precomputedChoice && this.precomputedChoice.turn === this.battle.turn) {
         p2Choice = this.precomputedChoice.choice;
@@ -2934,16 +3072,18 @@ export class RogueBattleSession {
       } else if (this.needsAsyncAi()) {
         const decReq = this.buildEnemyDecisionRequest();
         if (decReq) {
-          const decRes = this.enemyDecider.resolveDecisionSync(decReq, computeLegacyP2);
+          const decRes = this.enemyDecider.resolveDecisionSync(decReq, () =>
+            this.chooseLocalEnemyAction('turn', decReq.battleSnapStr)
+          );
           this.aiDecisionMsSamples.push(decRes.ms);
           if (decRes.timedOut) this.aiTimeoutCount += 1;
           if (decRes.fallback) this.aiFallbackCount += 1;
           p2Choice = decRes.choice;
         } else {
-          p2Choice = computeLegacyP2();
+          p2Choice = this.chooseLocalEnemyAction();
         }
       } else {
-        p2Choice = computeLegacyP2();
+        p2Choice = this.chooseLocalEnemyAction();
       }
       // Track voluntary enemy switch turns for search anti-oscillation tempo
       if (/\bswitch\s+\d+/i.test(p2Choice)) {
@@ -2953,10 +3093,12 @@ export class RogueBattleSession {
       p2Choice = this.sanitizeAndPrepareEnemyChoice(p2Choice);
       try {
         this.battle.makeChoices(p1ChoiceStr, p2Choice);
+        this.habitObserver = pendingHabits;
       } catch {
         // Fallback: retry with Showdown-safe default on whichever side rejected the choice
         try {
           this.battle.makeChoices(p1ChoiceStr, 'default');
+          this.habitObserver = pendingHabits;
         } catch {
           try {
             this.battle.makeChoices('default', 'default');
@@ -2976,15 +3118,7 @@ export class RogueBattleSession {
       const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
       const r2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[] } | undefined;
       if (r1?.wait && r2?.forceSwitch) {
-        const p2Switch = this.needsAsyncAi()
-          ? pickBestForceSwitch(this.battle, 'p2')
-          : chooseEnemyAction(this.battle, this.config.kind, {
-              difficulty: this.config.difficulty,
-              stage: this.config.stage,
-              isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-              aceSim: this.enemyAceSim,
-              rng: this.battleRng,
-            });
+        const p2Switch = this.chooseLocalEnemyAction('replacement');
         try {
           this.battle.makeChoices('', p2Switch);
         } catch {
@@ -3007,14 +3141,10 @@ export class RogueBattleSession {
     }
   }
 
-  public async submitActionAsync(action: BattlePlayerAction): Promise<BattleSnapshot> {
+  public async submitActionAsync(action: BattlePlayerAction, hasHpHealAvailable?: boolean): Promise<BattleSnapshot> {
     if (this.outcome !== 'ONGOING') {
       return this.getSnapshot();
     }
-    if (action.type === 'heal') {
-      this.playerUsedHealInBattle = true;
-    }
-
     const isSimultaneousMoveOrSwitch = action.type === 'move' || action.type === 'switch';
     const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[] } | undefined;
     const isForceSwitch = Boolean(req1?.forceSwitch);
@@ -3033,26 +3163,9 @@ export class RogueBattleSession {
     if (willFinalizeTurn && this.needsAsyncAi()) {
       const decReq = this.buildEnemyDecisionRequest();
       if (decReq) {
-        const enemyAllowedGimmicks = this.getEnemyAllowedGimmicks();
-        const fallbackFn = () =>
-          chooseEnemyAction(this.battle, this.config.kind, {
-            difficulty: this.config.difficulty,
-            stage: this.config.stage,
-            isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-            enabledGimmicks: enemyAllowedGimmicks,
-            dynamaxAvailable: !this.enemyDynamaxUsed && enemyAllowedGimmicks.includes('dynamax'),
-            zMoveChargeAvailable:
-              this.isEnemyGimmickEligible() &&
-              this.enemyEnabledBattleGimmicks.includes('zmove') &&
-              !this.enemyUsedZMove,
-            usedGimmickMons: this.enemyUsedGimmickSims,
-            ultraBurstBonusZSim: this.enemyUltraBurstBonusZSim,
-            aceSim: this.enemyAceSim,
-            failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
-            rng: this.battleRng,
-            hookConfig: this.getSerializableHookConfig(),
-          });
-        const decRes = await this.enemyDecider.resolveDecision(decReq, fallbackFn);
+        const decRes = await this.enemyDecider.resolveDecision(decReq, () =>
+          this.chooseLocalEnemyAction('turn', decReq.battleSnapStr)
+        );
         this.aiDecisionMsSamples.push(decRes.ms);
         if (decRes.timedOut) this.aiTimeoutCount += 1;
         if (decRes.fallback) this.aiFallbackCount += 1;
@@ -3060,36 +3173,19 @@ export class RogueBattleSession {
       }
     }
 
-    return this.submitAction(action);
+    return this.submitAction(action, hasHpHealAvailable);
   }
 
-  public submitAction(action: BattlePlayerAction): BattleSnapshot {
+  public submitAction(action: BattlePlayerAction, hasHpHealAvailable?: boolean): BattleSnapshot {
+    // A queued doubles choice or a rejected action must not replay the preceding move.
+    this.lastTurnMoves = [];
+    this.turnCues = [];
+    this.itemRecovery = undefined;
     this.lastBallRejected = false;
     this.lastHealRejected = false;
     if (this.outcome !== 'ONGOING') {
       return this.getSnapshot();
     }
-    if (this.resolvedAiTier.role !== 'OTHER' && action.type !== 'undo' && action.type !== 'run') {
-      const slot = this.getCurrentControlSlot();
-      const activePlayer = this.battle.p1.active[slot];
-      const enemyActives = this.battle.p2.active.filter((p): p is SimPokemon => Boolean(p && !p.fainted));
-      const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[]; active?: Array<{ moves?: Array<{ id: string }> } | null> } | undefined;
-      if (!req1?.forceSwitch) {
-        const moveId =
-          action.type === 'move' ? req1?.active?.[slot]?.moves?.[action.moveSlot - 1]?.id : undefined;
-        this.habitObserver.observePlayerAction({
-          actionType: action.type,
-          moveId,
-          playerActive: activePlayer,
-          enemyActives,
-          battle: this.battle,
-        });
-      }
-    }
-    if (action.type === 'heal') {
-      this.playerUsedHealInBattle = true;
-    }
-
     if (action.type === 'undo') {
       if (this.doubles && this.pendingDoublesChoices.length > 0) {
         this.pendingDoublesChoices = [];
@@ -3381,6 +3477,19 @@ export class RogueBattleSession {
           this.appendLog(`${getSpeciesZh(simMon.species.id, simMon.name)} 当前无需使用 ${item.nameZh}。`, 'system');
           return this.getSnapshot();
         }
+        if (healed > 0 && this.resolvedAiTier.role !== 'OTHER' && this.battle.p1.active.includes(simMon)) {
+          this.habitObserver.observeHpRecovery(before, simMon.maxhp);
+        }
+        const slot = this.battle.p1.active.indexOf(simMon);
+        if (slot >= 0 && healed > 0) {
+          this.itemRecovery = {
+            uid: this.p1SimToMon.get(simMon)?.uid ?? simMon.name,
+            slot,
+            hp: simMon.hp,
+            maxHp: simMon.maxhp,
+            status: simMon.status || '',
+          };
+        }
         this.appendLog(
           item.amount > 0
             ? `对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，回复了 ${healed} 点体力！`
@@ -3388,6 +3497,7 @@ export class RogueBattleSession {
           'status'
         );
       }
+      this.playerUsedHealInBattle = true;
       this.pendingDoublesChoices = [];
       this.pendingDoublesLabels = [];
       this.pendingDoublesDynamaxSlots.clear();
@@ -3492,7 +3602,7 @@ export class RogueBattleSession {
       } else {
         p1Choice = `switch ${action.partySlot}`;
       }
-      this.finalizeTurnChoices(p1Choice);
+      this.finalizeTurnChoices(p1Choice, hasHpHealAvailable);
       return this.getSnapshot();
     }
 
@@ -3638,7 +3748,7 @@ export class RogueBattleSession {
     );
 
     if (allReady) {
-      this.finalizeTurnChoices(this.pendingDoublesChoices.slice(0, totalSlots).join(', '));
+      this.finalizeTurnChoices(this.pendingDoublesChoices.slice(0, totalSlots).join(', '), hasHpHealAvailable);
     }
 
     return this.getSnapshot();
@@ -3977,6 +4087,56 @@ export class RogueBattleSession {
             getDynamaxRequest?: (skip?: boolean) => { maxMoves?: Array<{ move: string; target: string; disabled?: boolean }> } | null;
           } | undefined)?.getDynamaxRequest?.(true)?.maxMoves ?? [])
         : []);
+    const matchup = (effectiveMoveId: string, moveType: string, category: string, effectiveTarget?: string) => {
+      let effectivenessByTarget: Record<number, number> | undefined;
+      if (category !== 'Status') {
+        effectivenessByTarget = {};
+        for (let foeIdx = 0; foeIdx < this.battle.p2.active.length; foeIdx++) {
+          const foeSim = this.battle.p2.active[foeIdx];
+          if (foeSim && !foeSim.fainted) {
+            effectivenessByTarget[foeIdx + 1] = computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              foeSim,
+              true,
+              this.battle
+            );
+          }
+        }
+        if (this.doubles && (effectiveTarget === 'normal' || effectiveTarget === 'any')) {
+          const allyIdx = activeControlSlot === 0 ? 1 : 0;
+          const allySim = this.battle.p1.active[allyIdx];
+          if (allySim && !allySim.fainted) {
+            effectivenessByTarget[-(allyIdx + 1)] = computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              allySim,
+              true,
+              this.battle
+            );
+          }
+        }
+      }
+      const primaryEff =
+        category !== 'Status' && enemyActiveSim
+          ? computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              enemyActiveSim,
+              true,
+              this.battle
+            )
+          : undefined;
+      return {
+        isStab: category !== 'Status' && playerStabTypes.includes(moveType),
+        effectiveness: primaryEff,
+        effectivenessByTarget,
+      };
+    };
+
     const availableMoves: BattleMoveChoice[] = rawMoves.map((m, idx) => {
       const baseDexMove = Dex.moves.get(m.id);
       const effectiveMoveId = isDynamaxed && maxMovesArr[idx]?.move ? maxMovesArr[idx].move : m.id;
@@ -4102,51 +4262,8 @@ export class RogueBattleSession {
           ? maxMovesArr[idx].target
           : (m.target ?? (dexMove.exists ? dexMove.target : undefined));
 
-      let effectivenessByTarget: Record<number, number> | undefined;
-      if (category !== 'Status') {
-        effectivenessByTarget = {};
-        for (let foeIdx = 0; foeIdx < this.battle.p2.active.length; foeIdx++) {
-          const foeSim = this.battle.p2.active[foeIdx];
-          if (foeSim && !foeSim.fainted) {
-            effectivenessByTarget[foeIdx + 1] = computeEffectiveTypeMultiplier(
-              effectiveMoveId,
-              moveType,
-              playerActiveSim,
-              foeSim,
-              true,
-              this.battle
-            );
-          }
-        }
-        if (this.doubles && (effectiveTarget === 'normal' || effectiveTarget === 'any')) {
-          const allyIdx = activeControlSlot === 0 ? 1 : 0;
-          const allySim = this.battle.p1.active[allyIdx];
-          if (allySim && !allySim.fainted) {
-            effectivenessByTarget[-(allyIdx + 1)] = computeEffectiveTypeMultiplier(
-              effectiveMoveId,
-              moveType,
-              playerActiveSim,
-              allySim,
-              true,
-              this.battle
-            );
-          }
-        }
-      }
-      const primaryEff =
-        category !== 'Status' && enemyActiveSim
-          ? computeEffectiveTypeMultiplier(
-              effectiveMoveId,
-              moveType,
-              playerActiveSim,
-              enemyActiveSim,
-              true,
-              this.battle
-            )
-          : undefined;
-
       const basePriority = isDynamaxed
-        ? 0
+        ? (dexMove.exists ? dexMove.priority : 0)
         : patchMove?.prio !== undefined
           ? patchMove.prio
           : playerActiveSim && dexMove.exists
@@ -4178,9 +4295,7 @@ export class RogueBattleSession {
         maxPp: maxPpVal,
         disabled: disabledVal,
         priority: effectivePriority,
-        isStab: category !== 'Status' && playerStabTypes.includes(moveType),
-        effectiveness: primaryEff,
-        effectivenessByTarget,
+        ...matchup(effectiveMoveId, moveType, category, effectiveTarget),
       };
     });
 
@@ -4260,6 +4375,8 @@ export class RogueBattleSession {
         basePower: bp,
         accuracy: true,
         shortDesc: formatZMoveDesc(zId, zDex, baseMv, zType),
+        priority: baseMv?.category === 'Status' ? availableMoves[idx]?.priority : (zDex.priority ?? 0),
+        ...matchup(zId, zType, baseMv?.category ?? zDex.category, z.target ?? zDex.target),
       };
     });
     const maxMoveNames = maxMovesArr.map((mm) =>
@@ -4287,6 +4404,8 @@ export class RogueBattleSession {
               basePower: bp,
               accuracy: true,
               shortDesc: getMoveDescZh(mm.move, mDex.exists ? mDex.shortDesc : ''),
+              priority: mDex.exists ? mDex.priority : 0,
+              ...matchup(mm.move, mDex.type, maxCategory, mm.target ?? mDex.target),
             };
           })
         : undefined;
@@ -4451,6 +4570,8 @@ export class RogueBattleSession {
       ...(this.lastHealRejected ? { lastHealRejected: true } : {}),
       pendingSwitchUids: pendingSwitchUids.length > 0 ? pendingSwitchUids : undefined,
       pendingDoublesChoices: pendingDoublesChoicesList.length > 0 ? pendingDoublesChoicesList : undefined,
+      itemRecovery: this.itemRecovery,
+      turnCues: this.turnCues.length ? [...this.turnCues] : undefined,
       lastTurnMoves: this.lastTurnMoves.length > 0 ? [...this.lastTurnMoves] : undefined,
       canCatch:
         this.config.kind === 'WILD' &&

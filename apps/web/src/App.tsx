@@ -25,7 +25,9 @@ import { BattleEntryProvider } from './components/BattleEntry';
 import { apiFetch, baseRequest } from './utils/basePath';
 import { actions } from './utils/actionClient';
 import { ActionNotice } from './components/ActionNotice';
+import { SafariDepartureNotice } from './components/SafariDeparture';
 import { useProfileSession } from './utils/useProfileSession';
+import { isPreparingFromReceipt, type AdventureEntry } from './utils/adventureEntry';
 import { ProfileGate } from './components/ProfileGate';
 import { profileUi } from './data/uiStrings';
 import {
@@ -120,6 +122,8 @@ function loadLaunchConfig(): RunLaunchConfig {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('adventure');
+  const [adventureEntry, setAdventureEntry] = useState<AdventureEntry>({ label: '冒险' });
+  const [prepareFromRunId, setPrepareFromRunId] = useState<string>();
   const [profileInitialSection, setProfileInitialSection] = useState<'wardrobe' | 'backup' | undefined>(undefined);
   const [settingsTab, setSettingsTab] = useState<SettingsPageTab | null>(null);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
@@ -166,6 +170,8 @@ export default function App() {
   }, []);
 
   const handleBound = useCallback(() => {
+    setAdventureEntry({ label: '冒险' });
+    setPrepareFromRunId(undefined);
     setTopBarMeta(undefined);
     setTopBarBalls(0);
     setToastQueue([]);
@@ -307,7 +313,8 @@ export default function App() {
     }
   }, []);
 
-  const handleSelectTab = useCallback((tab: NavTab) => {
+  const handleSelectTab = useCallback((tab: NavTab, settledRunId?: string) => {
+    if (tab === 'adventure') setPrepareFromRunId(settledRunId);
     setProfileInitialSection(undefined);
     setSettingsTab(null);
     setLeaderboardOpen(false);
@@ -414,6 +421,10 @@ export default function App() {
     profile && !profile.hasClaimedInitialStarter && (profile.safariMons?.length ?? 0) === 0
   );
   const lockedTabs: NavTab[] | undefined = needsStarterLock ? ['safari', 'pc'] : undefined;
+  const noStarter = !profile.safariMons?.length && !profile.safariSpeciesIds?.length;
+  const adventureLabel = noStarter && adventureEntry.label === '备战' ? '领养搭档' : adventureEntry.label;
+  const goAdventure = () => handleSelectTab('adventure', adventureEntry.settledRunId);
+  const preparing = isPreparingFromReceipt(adventureEntry.settledRunId, prepareFromRunId);
 
   return (
     <>
@@ -443,9 +454,10 @@ export default function App() {
       onToggleLeaderboard={handleToggleLeaderboard}
       settingsActive={Boolean(settingsTab)}
       onToggleSettings={handleToggleSettings}
-      topBarMeta={!settingsTab && !leaderboardOpen && activeTab === 'adventure' ? topBarMeta : undefined}
+        topBarMeta={!settingsTab && !leaderboardOpen && activeTab === 'adventure' && !preparing ? topBarMeta : undefined}
       profileNotice={(
         <>
+          <SafariDepartureNotice key={session.revision} profile={profile} />
           <ActionNotice probe={probe} onOpenBackup={handleGoBackup} />
           {session.notice && (
             <NoticeBar
@@ -457,6 +469,17 @@ export default function App() {
               {session.notice.text}
             </NoticeBar>
           )}
+          {activeToast && (
+            <NoticeBar
+              tone="warning"
+              variant="inline"
+              className="mx-3 mt-1.5 shrink-0"
+              icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-[#d97706] dark:text-[#fde047]" />}
+              onDismiss={() => setToastQueue((prev) => prev.slice(1))}
+            >
+              解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
+            </NoticeBar>
+          )}
         </>
       )}
     >
@@ -466,16 +489,6 @@ export default function App() {
           {lockedNavNotice && (
             <NoticeBar tone="info" variant="floating" onDismiss={() => setLockedNavNotice(null)}>
               {lockedNavNotice}
-            </NoticeBar>
-          )}
-          {activeToast && (
-            <NoticeBar
-              tone="warning"
-              variant="floating"
-              icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-[#d97706] dark:text-[#fde047]" />}
-              onDismiss={() => setToastQueue((prev) => prev.slice(1))}
-            >
-              解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
             </NoticeBar>
           )}
           <UpdateBanner
@@ -505,6 +518,8 @@ export default function App() {
         onProfileUpdated={updateProfile}
         onAchievementsUnlocked={handleAchievementsUnlocked}
         onTopBarStatusChange={handleAdventureTopBarStatus}
+        onAdventureEntryChange={setAdventureEntry}
+        prepareFromRunId={prepareFromRunId}
         launchConfig={launchConfig}
         onLaunchConfigChange={handleLaunchConfigChange}
         onTogglePatchMode={handleTogglePatchMode}
@@ -543,7 +558,8 @@ export default function App() {
             focusDistrict={townFocusDistrict}
             focusStyle={townFocusStyle}
             onGoPcBox={() => handleSelectTab('pc')}
-            onGoAdventure={() => handleSelectTab('adventure')}
+            adventureLabel={adventureLabel}
+            onGoAdventure={goAdventure}
             onGoSafari={() => handleSelectTab('safari')}
             onGoPokedexExotic={() => {
               setSettingsTab(null);
@@ -559,7 +575,8 @@ export default function App() {
             ensureProfile={ensureProfile}
             onProfileUpdated={updateProfile}
             onGoPcBox={() => handleSelectTab('pc')}
-            onGoAdventure={() => handleSelectTab('adventure')}
+            adventureLabel={adventureLabel}
+            onGoAdventure={goAdventure}
             onGoTown={() => handleSelectTab('town')}
           />
         )}
@@ -567,7 +584,8 @@ export default function App() {
           <PcBoxPage
             profile={profile}
             onProfileUpdated={updateProfile}
-            onGoAdventure={() => handleSelectTab('adventure')}
+            adventureLabel={adventureLabel}
+            onGoAdventure={goAdventure}
             onGoTown={() => handleSelectTab('town')}
           />
         )}

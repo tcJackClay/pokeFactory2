@@ -90,6 +90,7 @@ import { AdventureDepartureGate } from '../components/AdventureDepartureGate';
 import { AdventurePathMap } from '../components/AdventurePathMap';
 import { getShortWeatherZh, useLiveBattleField } from '../utils/battleField';
 import { uiPrefs } from '../utils/uiPrefs';
+import { getAdventureEntry, isPreparingFromReceipt, type AdventureEntry } from '../utils/adventureEntry';
 import { EmbarkRevealOverlay } from '../components/EmbarkRevealOverlay';
 import { AdventureRecovery, AdventureRecoveryPanel, lazyAdventure as lazy } from '../components/AdventureRecovery';
 import type { BattleFinishPayload } from '../components/BattleArena';
@@ -110,6 +111,7 @@ import { ReststopShopView, type ShopBuyOptions } from '../components/ReststopSho
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
 import { PartyMonCard } from '../components/PartyMonCard';
 import type { PrepTab } from '../components/PartyPrepDrawer';
+import { SafariCapacityWarning } from '../components/SafariDeparture';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { PrepTriggerButton } from '../components/PrepTriggerButton';
 import { getPartyReadyEvoEntries } from '../utils/partyEvolution';
@@ -129,6 +131,8 @@ import { progressUi } from '../data/uiStrings';
 import { useBattleEntry } from '../components/BattleEntry';
 import { rentalRoster } from '../utils/battleEntry';
 import { validProfile } from '../utils/profileSession';
+import { rentalWagerAmounts } from '../utils/wagerPreview';
+import { nurseMessage, rivalWinMessage } from '../utils/recoveryFeedback';
 import { validScout, validShop } from '../utils/roomValidation';
 import {
   captureReceipt, CheckpointRejected, quickLeadChange, readRunCheckpoint, requestCheckpoint, validEntry, validRun,
@@ -182,6 +186,8 @@ function formatSubTypeZh(subType?: string): string {
 
 interface AdventureMapPageProps {
   profile: PlayerProfile | null;
+  onAdventureEntryChange?: (entry: AdventureEntry) => void;
+  prepareFromRunId?: string;
   profileHydrated?: boolean;
   saveSyncNonce?: number;
   restoredCheckpoint?: RecoveredCheckpoint;
@@ -218,6 +224,8 @@ function AdventureScreen({
   onProfileUpdated,
   onAchievementsUnlocked,
   onTopBarStatusChange,
+  onAdventureEntryChange,
+  prepareFromRunId,
   launchConfig,
   onLaunchConfigChange,
   onTogglePatchMode,
@@ -560,6 +568,18 @@ function AdventureScreen({
   const [hofNameSaving, setHofNameSaving] = useState(false);
   const [hofNameSaved, setHofNameSaved] = useState(false);
   const [hofNameError, setHofNameError] = useState<string | null>(null);
+
+  const summaryRun = run && run.status !== 'ACTIVE' ? run : !run ? settledPreviewRun : null;
+  const editingSignature = summaryRun?.status === 'VICTORY' && summaryRun.difficulty !== 'EASY' &&
+    !summaryRun.seasonalEventId && (hofNameSaving || !!hofNameError || hofNicknameInput !== profile?.nickname);
+  const { label, settledRunId } = runHydrating || reviewNeeded || runLoadError
+    ? { label: '冒险' as const, settledRunId: undefined }
+    : getAdventureEntry(run ?? settledPreviewRun, !!activeNodeData || editingSignature);
+  // Show the gate for this receipt only. Do not discard the checkpoint or perform an action on navigation.
+  const preparing = isPreparingFromReceipt(settledRunId, prepareFromRunId);
+  useEffect(() => {
+    onAdventureEntryChange?.({ label, settledRunId });
+  }, [onAdventureEntryChange, label, settledRunId]);
 
   useEffect(() => {
     if (profile?.nickname) {
@@ -1504,7 +1524,7 @@ function AdventureScreen({
       battleAudio.playHeal();
       if (data.shopItems) setActiveNodeData(prev => prev && { ...prev, shopItems: data.shopItems });
       const text = options?.isHealService
-        ? '已全队恢复并补满水壶'
+        ? nurseMessage(data.run)
         : options?.itemLabel
           ? qty > 1
             ? `已购买「${options.itemLabel}」×${qty}`
@@ -1625,6 +1645,7 @@ function AdventureScreen({
         <Suspense fallback={null}>
           <PartyPrepDrawer
             profileId={profile.id}
+            profile={profile}
             run={run}
             initialMonUid={prepTarget?.monUid}
             initialTab={prepTarget?.tab}
@@ -1754,6 +1775,7 @@ function AdventureScreen({
         )}
         <div className="min-h-0 flex-1">
           <CatchingContestView
+            profile={profile}
             saveRoomStep={saveRoomStep}
             nodeId={activeNodeData.node.id}
             run={run}
@@ -2055,14 +2077,12 @@ function AdventureScreen({
     // 1b. BATTLE_SIM Pre-Battle Fair 3v3 Rental Preview + True-Risk Wager Card (Option A)
     if (rType === 'BATTLE_SIM' && !encounterConfirmed) {
       const wp = enc.battleSimWagerPreview;
-      const moneyWin = wp?.moneyWin ?? 2000 + run.stage * 300;
-      const moneyLosePct = wp?.moneyLosePct ?? 40;
+      const amounts = rentalWagerAmounts(run, wp);
       const ivWinDelta = wp?.ivWinDelta ?? 8;
       const ivLoseDelta = wp?.ivLoseDelta ?? 6;
       const itemPrizeNameZh = wp?.itemPrizeNameZh ?? '精选携带物';
       const itemPrizeId = wp?.itemPrizeId ?? 'leftovers';
       const itemWinBonus = wp?.itemWinBonusMoney ?? 400;
-      const itemLoseCount = wp?.itemLoseCount ?? 2;
 
       const wagers: Array<{
         id: 'money' | 'held_item' | 'iv_boost';
@@ -2075,14 +2095,14 @@ function AdventureScreen({
           id: 'held_item',
           title: '精选携带物',
           winText: `${itemPrizeNameZh} ×1 + ₽${itemWinBonus}`,
-          loseText: `没收 ${itemLoseCount} 件常规补给，不足扣 25% 现金`,
+          loseText: amounts.itemLoseText,
           itemKey: itemPrizeId,
         },
         {
           id: 'money',
           title: '高额赏金',
-          winText: `+₽${moneyWin.toLocaleString()}`,
-          loseText: `扣除 ${moneyLosePct}% 局内现金`,
+          winText: amounts.winText,
+          loseText: amounts.loseText,
           itemKey: 'amulet-coin',
         },
         {
@@ -2691,12 +2711,7 @@ function AdventureScreen({
             if (result.outcome === 'WIN') {
               setActiveNodeData((prev) => (prev ? { ...prev, reststopRival: undefined } : prev));
               battleAudio.playHeal();
-              const chargeDrop = (run.enabledGimmicks?.length ?? 0) > 0 ? ' · 获得星愿充能核 ×1' : '';
-              setShopToast(
-                `击败 ${reststopRival.enemyName} · 出口解封 · ${
-                  run.healingFlaskEnabled ? '存活队友 +50% HP' : '全队满恢复'
-                }${chargeDrop}`
-              );
+              setShopToast(rivalWinMessage(reststopRival.enemyName, run));
             }
           }}
           onReviewProgress={reviewProgress}
@@ -3670,6 +3685,10 @@ function AdventureScreen({
           {/* LAB: Flat Single-Panel 3-Pick Showcase */}
           {labOffers && labOffers.length > 0 && (
             <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+              {[false, true].map(legendary => labOffers.some(offer =>
+                isLegendaryOrMythicalSpecies(offer.speciesId) === legendary &&
+                (partyFull || !hasSpeciesClauseCurse || !run.party.some(m => m.speciesId === offer.speciesId))
+              ) && <SafariCapacityWarning key={String(legendary)} profile={profile} legendary={legendary} />)}
               {labOffers.map((offer) => {
                 const isFallenReunion = Boolean(run.fallenMons?.some((f) => f.speciesId === offer.speciesId));
                 const isDupBlocked =
@@ -3752,6 +3771,7 @@ function AdventureScreen({
             onClose={() => setPendingLabAdopt(null)}
             panelClassName="max-w-[410px] md:!rounded-2xl"
           >
+              <SafariCapacityWarning profile={profile} legendary={isLegendaryOrMythicalSpecies(pendingLabAdopt.speciesId)} />
               <p className="mb-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">携带物退还背包</p>
               <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m, idx) => {
@@ -3792,8 +3812,7 @@ function AdventureScreen({
   }
 
   // 4. Victory / Defeat Summary View (Extracted to RunSettlementView.tsx)
-  const summaryRun = run && run.status !== 'ACTIVE' ? run : !run ? settledPreviewRun : null;
-  if (summaryRun) {
+  if (summaryRun && !preparing) {
     const isPreviewOnly = !run && Boolean(settledPreviewRun);
     return (
       <RunSettlementView
@@ -3823,7 +3842,7 @@ function AdventureScreen({
   }
 
   // 5. No Active Run -> Clean Game-First Adventure Departure Gate (Extracted to AdventureDepartureGate.tsx)
-  if (!run) {
+  if (!run || preparing) {
     return (
       <AdventureDepartureGate
         profile={profile}
@@ -3885,21 +3904,6 @@ function AdventureScreen({
           </NoticeBar>
         </div>
       )}
-      {(battleSimToast || syncNotice) && (
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-40">
-          <NoticeBar
-            tone={battleSimToast ? 'warning' : 'success'}
-            variant="floating"
-            action={!battleSimToast ? renderSyncNoticeAction() : undefined}
-            onDismiss={() => {
-              setBattleSimToast(null);
-              setSyncNotice(null);
-            }}
-          >
-            {battleSimToast || syncNotice?.text}
-          </NoticeBar>
-        </div>
-      )}
       {pendingContest && (
         <div className="pointer-events-none absolute inset-x-3 top-2 z-30">
           <NoticeBar
@@ -3944,6 +3948,22 @@ function AdventureScreen({
         readyEvoUids={readyEvoUids}
         todoMonUids={todoMonUids}
         onRequestAbandon={() => setConfirmAbandon(true)}
+        mapNotice={
+          (battleSimToast || syncNotice) && (
+            <NoticeBar
+              tone={battleSimToast ? 'warning' : 'success'}
+              variant="inline"
+              className="mx-2 my-1.5 shrink-0"
+              action={!battleSimToast ? renderSyncNoticeAction() : undefined}
+              onDismiss={() => {
+                setBattleSimToast(null);
+                setSyncNotice(null);
+              }}
+            >
+              {battleSimToast || syncNotice?.text}
+            </NoticeBar>
+          )
+        }
         fallenNotice={fallenNotice}
         onDismissFallenNotice={() => setFallenNotice([])}
       />

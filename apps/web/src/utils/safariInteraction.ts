@@ -1,7 +1,8 @@
 import type { SafariShopItemKind, SafariZoneArea } from '@rogue/shared';
+import type { SwipeResult } from './safariSwipe';
 
 export type SafariNotice =
-  | { kind: 'aim'; area: SafariZoneArea; uid: string; text: string }
+  | { kind: 'aim'; area: SafariZoneArea; uid: string; text: string; sling?: { x: number; y: number; swipe: SwipeResult } }
   | { kind: 'message' | 'error' | 'collected' | 'refund'; text: string };
 
 interface FieldState {
@@ -31,6 +32,16 @@ export function safariFieldView(state: FieldState) {
     showPc: notice?.kind === 'collected',
     emptyAction: blocked || state.roaming.size > 0 ? null : state.poolSize === 0 ? 'adventure' : 'refresh',
   };
+}
+
+// A released sling picks an individual. Confirming must never retarget a neighbour.
+export function masterBallDecision(
+  uid: string, aimedUid: string | null, swiped: boolean, confirmingUid?: string,
+) {
+  if (confirmingUid !== undefined) {
+    return swiped && confirmingUid === uid && aimedUid === uid ? 'throw' : 'stale';
+  }
+  return !swiped && aimedUid === uid ? 'throw' : 'aim';
 }
 
 // Keep the actual feedback chip within the field, independently of the

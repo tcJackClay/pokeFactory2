@@ -22,6 +22,8 @@ export interface EnemyAiContext {
   ultraBurstBonusZSim?: SimPokemon | null;
   aceSim?: SimPokemon | null;
   failedMoveIdsBySlot?: Array<Set<string> | string[]>;
+  /** Stable key for voluntary-switch cooldowns when each decision has a fresh public copy. */
+  switchHistory?: object;
   disableSimProbe?: boolean;
   rng?: () => number;
   /** Side that this AI controls (defaults to 'p2'; 'p1' is supported for mirrored Arena benchmarks & opponent modeling). */
@@ -1556,7 +1558,7 @@ export function scoreStatusMove(
 }
 
 const OFFENSIVE_PIVOT_MOVES = new Set(['uturn', 'voltswitch', 'flipturn']);
-const lastVoluntarySwitchTurnBySide = new WeakMap<Battle['p1'], number>();
+const lastVoluntarySwitchTurnBySide = new WeakMap<object, number>();
 
 /**
  * Estimates entry hazard HP loss fraction (and Toxic Spikes pressure) for switching a bench mon into its own side.
@@ -1763,7 +1765,8 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   let usedTeraThisTurn = false;
   const aceSim = aiCtx?.aceSim ?? mySide.pokemon[mySide.pokemon.length - 1];
   const livingEnemiesCount = mySide.pokemon.filter((p) => !p.fainted).length;
-  const lastSwitchTurn = lastVoluntarySwitchTurnBySide.get(mySide) ?? -99;
+  const switchHistory = aiCtx?.switchHistory ?? mySide;
+  const lastSwitchTurn = lastVoluntarySwitchTurnBySide.get(switchHistory) ?? -99;
 
   let battleSnapStr: string | null = null;
   let totalSimProbesUsed = 0;
@@ -1972,7 +1975,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           ) {
             usedVoluntarySwitchSlots.add(bestBench.slot);
             switchedThisTurn = true;
-            lastVoluntarySwitchTurnBySide.set(mySide, battle.turn);
+            lastVoluntarySwitchTurnBySide.set(switchHistory, battle.turn);
             choices.push(`switch ${bestBench.slot}`);
             continue;
           }
@@ -2028,6 +2031,23 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       pickedTargetSlot = randTarget?.slot ?? 1;
     } else {
       let bestScore = -Infinity;
+      const dangerousSpread = new Set<string>();
+      const saferHit = { score: 0, candidate: picked, target: pickedTargetSlot, useZ: false };
+      const consider = (candidate: typeof picked, target: number, score: number, useZ: boolean) => {
+        if (score > bestScore) {
+          bestScore = score;
+          picked = candidate;
+          pickedTargetSlot = target;
+          pickedUseZ = useZ;
+        }
+        // Reuse the score and target. Re-scoring would consume another random draw.
+        if (!allyMon || score <= saferHit.score || (!useZ && dangerousSpread.has(candidate.m.id))) return;
+        if (Dex.moves.get(candidate.m.id).category === 'Status') return;
+        saferHit.score = score;
+        saferHit.candidate = candidate;
+        saferHit.target = target;
+        saferHit.useZ = useZ;
+      };
 
       const scoreMoveAgainstTarget = (
         baseMoveData: ReturnType<typeof Dex.moves.get>,
@@ -2213,6 +2233,9 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
               const allyEst = estimateExpectedDamage(baseMoveData, enemyActive, allyMon, undefined, battle, false);
               if (allyEst.eff > 0) {
                 total -= allyEst.hpFrac >= 0.9 ? 220 : allyEst.maxHpFrac * 130;
+                // An opposing KO bonus can outweigh the flat penalty even when
+                // the spread hit is also likely to knock out our own partner.
+                if (allyEst.hpFrac * spreadScale >= 0.9) dangerousSpread.add(baseMoveData.id);
               }
             }
           }
@@ -2254,12 +2277,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
             maxMoveSlot,
             moveData.id === 'terablast' ? plannedTeraType : undefined
           );
-          if (baseScore > bestScore) {
-            bestScore = baseScore;
-            picked = candidate;
-            pickedTargetSlot = tEntry.slot;
-            pickedUseZ = false;
-          }
+          consider(candidate, tEntry.slot, baseScore, false);
         }
 
         if (canUseZHere) {
@@ -2278,14 +2296,14 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
               undefined,
               zMoveName
             );
-            if (zScore > bestScore) {
-              bestScore = zScore;
-              picked = candidate;
-              pickedTargetSlot = tEntry.slot;
-              pickedUseZ = true;
-            }
+            consider(candidate, tEntry.slot, zScore, true);
           }
         }
+      }
+      if (!pickedUseZ && dangerousSpread.has(picked.m.id) && saferHit.score > 0) {
+        picked = saferHit.candidate;
+        pickedTargetSlot = saferHit.target;
+        pickedUseZ = saferHit.useZ;
       }
     }
 
@@ -2296,7 +2314,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       kind !== 'WILD' &&
       (STATUS_PIVOT_MOVES.has(pickedMoveData.id) || OFFENSIVE_PIVOT_MOVES.has(pickedMoveData.id))
     ) {
-      lastVoluntarySwitchTurnBySide.set(mySide, battle.turn);
+      lastVoluntarySwitchTurnBySide.set(switchHistory, battle.turn);
     }
     const spDmaxCheck = enemyActive.species as unknown as { cannotDynamax?: boolean };
     const cannotDmaxSpecies =

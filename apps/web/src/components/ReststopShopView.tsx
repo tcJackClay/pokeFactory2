@@ -710,42 +710,6 @@ export function ReststopShopView({
 
   return (
     <div key="view-reststop" className="relative flex h-full flex-col text-[var(--wf-ink)]">
-      {/* Floating feedback pinned to Reststop viewport top so scrolling never hides toasts/errors */}
-      {(launchError || shopToast || stallNotice) && (
-        <div className="pointer-events-none absolute inset-x-3 top-2 z-40 flex flex-col gap-1.5">
-          {launchError && (
-            <NoticeBar
-              tone="error"
-              variant="floating"
-              className="!bg-[var(--wf-bg-panel)]"
-              onDismiss={onDismissLaunchError}
-            >
-              {launchError}
-            </NoticeBar>
-          )}
-          {shopToast && (
-            <NoticeBar
-              tone="success"
-              variant="floating"
-              className="!bg-[var(--wf-bg-panel)]"
-              onDismiss={onDismissShopToast}
-            >
-              {shopToast}
-            </NoticeBar>
-          )}
-          {stallNotice && (
-            <NoticeBar
-              tone={stallNotice.tone}
-              variant="floating"
-              className="!bg-[var(--wf-bg-panel)]"
-              onDismiss={() => setStallNotice(null)}
-            >
-              {stallNotice.text}
-            </NoticeBar>
-          )}
-        </div>
-      )}
-
       {/* Compact Fixed Station Controls (Middle Area Header — Zero Duplicate Party/Prep Chrome) */}
       <div className="shrink-0 space-y-2 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-3 py-2">
         <div className="flex items-center justify-between gap-2">
@@ -890,6 +854,27 @@ export function ReststopShopView({
           </div>
         )}
       </div>
+
+      {/* Leave the station controls and the exit button in place while feedback is visible. */}
+      {(launchError || shopToast || stallNotice) && (
+        <div className="max-h-[min(18dvh,7.5rem)] shrink-0 space-y-1.5 overflow-y-auto overscroll-contain px-3 py-1">
+          {launchError && (
+            <NoticeBar tone="error" onDismiss={onDismissLaunchError}>
+              {launchError}
+            </NoticeBar>
+          )}
+          {shopToast && (
+            <NoticeBar tone="success" onDismiss={onDismissShopToast}>
+              {shopToast}
+            </NoticeBar>
+          )}
+          {stallNotice && (
+            <NoticeBar tone={stallNotice.tone} onDismiss={() => setStallNotice(null)}>
+              {stallNotice.text}
+            </NoticeBar>
+          )}
+        </div>
+      )}
 
       {/* Sticky Bottom Leave Reststop / Rival Gatekeeper CTA */}
       <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3 py-2">
